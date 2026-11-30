@@ -70,6 +70,11 @@ carry-forward anti-pattern #16 (`docs/process/FUTURE_PROJECTS.md`: use semantic
 allowlist is closed by design: a typo like `<storng>` must fail loudly rather than
 vanish from the page.
 
+_(Amended 2026-11-30, template issue 184:)_ a `<strong>` whose whole text names a control
+(Check, Reset, Show answers, Listen, Play, Semantic, Alphabetical, Hide {language}) shows
+that control's glyph before it and stays on one line, as in the exercise box. The list is
+`src/components/shell/control-glyphs.ts`; any other bold text renders as before.
+
 Nesting is allowed (`<strong>très <em>très</em> formel</strong>`). Unclosed and
 mismatched tags are errors. _(Amended 2026-10-15, TODO §E10:)_ the one exception is a
 control inside a control. A link, popup link, hover term or audio icon may not sit
