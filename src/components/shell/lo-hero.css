@@ -10,6 +10,8 @@
  *   - over art: --hero-title-ink, one dark ink in BOTH themes, because the <img> does
  *     not change with the theme. The cost is an authoring rule: art must keep the
  *     title's top-left corner light (CONTRIBUTING.md). Verified on the placeholder.
+ *     Art that cannot opts into `hero.titleBackdrop`, a --hero-title-scrim fade
+ *     behind the title (added 2026-11-30 for Russian's full-bleed banners).
  *     The box itself carries --hero-art-ground, a light, unthemed fill, so the title
  *     stays legible while the image loads or if it fails — and so contrast checkers,
  *     which cannot see an image, measure ink against a light ground, not the dark page.
@@ -62,6 +64,18 @@
     display: inline-block;
     max-inline-size: 100%;
     color: var(--hero-title-ink);
+  }
+
+  /* Opt-in scrim (`hero.titleBackdrop`) for art that breaks the light-corner rule. A
+     soft fade, not a panel: solid behind the title, gone by the bottom of the band, so
+     the art still reads beneath it. Padding below the title gives the fade room. */
+  .lo-hero[data-title-backdrop] .lo-hero-inner {
+    padding-block-end: 2.5rem;
+    background-image: linear-gradient(
+      to bottom,
+      var(--hero-title-scrim) calc(100% - 2.5rem),
+      transparent
+    );
   }
 
   .lo-hero[data-variant='band'] .lo-hero-title {

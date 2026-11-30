@@ -51,6 +51,29 @@ describe('LoHero — image variant', () => {
   });
 });
 
+// Art whose top-left corner is busy (Russian PR 48) opts into a scrim behind the title.
+// The flag rides on the hero box as a data attribute, so the CSS owns the look and the
+// static markup stays the final markup.
+describe('LoHero — title backdrop', () => {
+  test('marks the hero when the author asks for a backdrop', () => {
+    const html = renderToStaticMarkup(
+      <LoHero title="First Contact" hero={{ src: 'images/x.webp', titleBackdrop: true }} />,
+    );
+    expect(html).toMatch(/<div class="lo-hero" data-variant="image" data-title-backdrop=""/);
+  });
+
+  test('leaves the hero unmarked by default and when set to false', () => {
+    const plain = renderToStaticMarkup(
+      <LoHero title="First Contact" hero={{ src: 'images/x.webp' }} />,
+    );
+    const off = renderToStaticMarkup(
+      <LoHero title="First Contact" hero={{ src: 'images/x.webp', titleBackdrop: false }} />,
+    );
+    expect(plain).not.toContain('data-title-backdrop');
+    expect(off).not.toContain('data-title-backdrop');
+  });
+});
+
 describe('LoHero — band variant (no hero art)', () => {
   const html = renderToStaticMarkup(<LoHero title="First Contact" />);
 

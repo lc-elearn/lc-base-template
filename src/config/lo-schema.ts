@@ -368,10 +368,15 @@ export type LoSection = z.infer<typeof LoSectionSchema>;
  * Strict, so a misspelt key (`scr`) fails at load instead of silently dropping the art.
  * `src` sits under a key guard d already collects (`ASSET_KEYS`), so a missing file
  * fails the suite with no guard change.
+ *
+ * `titleBackdrop` is opt-in: `true` lays a light scrim behind the title, for art whose
+ * top-left corner is not light (the authoring rule the title's single dark ink relies
+ * on). Absent or `false` leaves the art bare, as before.
  */
 export const LoHeroSchema = z.strictObject({
   src: z.string().min(1),
   alt: z.string().min(1).optional(),
+  titleBackdrop: z.boolean().optional(),
 });
 export type LoHero = z.infer<typeof LoHeroSchema>;
 

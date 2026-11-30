@@ -85,6 +85,27 @@ test('lo-schema: manifest accepts a hero with an authored alt', () => {
   expect(parsed.hero?.alt).toBe('A café terrace in Lyon');
 });
 
+// Opt-in scrim behind the title, for art whose top-left corner is not light (Russian
+// PR 48's banners). A boolean only: `"yes"` or `1` is an authoring slip, not a request.
+test('lo-schema: manifest accepts a hero with titleBackdrop', () => {
+  const parsed = LoManifestSchema.parse({
+    title: 'Salutations',
+    hero: { src: 'images/lo-01/hero.webp', titleBackdrop: true },
+    sections: oneSection,
+  });
+  expect(parsed.hero?.titleBackdrop).toBe(true);
+});
+
+test('lo-schema: manifest rejects a titleBackdrop that is not a boolean', () => {
+  expect(() =>
+    LoManifestSchema.parse({
+      title: 'Salutations',
+      hero: { src: 'images/lo-01/hero.webp', titleBackdrop: 'yes' },
+      sections: oneSection,
+    }),
+  ).toThrow();
+});
+
 test('lo-schema: manifest without a hero parses, leaving it undefined', () => {
   const parsed = LoManifestSchema.parse({ title: 'Salutations', sections: oneSection });
   expect(parsed.hero).toBeUndefined();

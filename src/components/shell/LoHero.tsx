@@ -13,6 +13,10 @@
  * (`nav-outside-header`) a second header to reason about. The hero introduces no
  * section and needs no landmark of its own.
  *
+ * `hero.titleBackdrop` marks the box with `data-title-backdrop`, and lo-hero.css lays a
+ * light scrim behind the title. It is for art that breaks the light-corner rule; the
+ * look lives in the CSS, so the markup stays static.
+ *
  * The image is alt="" unless the author supplies `hero.alt` — the <h1> already names
  * the page. alt="" alone is the repo's decorative-<img> convention; no aria-hidden.
  *
@@ -36,7 +40,11 @@ interface LoHeroProps {
 
 export default function LoHero({ title, hero }: LoHeroProps) {
   return (
-    <div className="lo-hero" data-variant={hero === undefined ? 'band' : 'image'}>
+    <div
+      className="lo-hero"
+      data-variant={hero === undefined ? 'band' : 'image'}
+      data-title-backdrop={hero?.titleBackdrop === true ? '' : undefined}
+    >
       {hero === undefined ? null : (
         <img
           className="lo-hero-image"
