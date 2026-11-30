@@ -24,6 +24,14 @@ describe('ExerciseInstructions', () => {
     expect(html).not.toContain('**');
   });
 
+  // Template issue 184: on a phone "Show" ended one line and "answers" began the next.
+  test('keeps each bold button name, with its glyph, on one line', () => {
+    const html = renderToStaticMarkup(
+      <ExerciseInstructions text="Select **Show answers** or **Got it**." />,
+    );
+    expect(html.match(/<strong class="[^"]*whitespace-nowrap/g)).toHaveLength(2);
+  });
+
   // TODO §E21: the pointer goes with the cards' corners once three are turned.
   test('fades the Tap to flip pointer while the corners leave, keeping the words', () => {
     const html = renderToStaticMarkup(
