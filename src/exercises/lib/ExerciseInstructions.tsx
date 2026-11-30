@@ -63,7 +63,9 @@ function renderWithBold(text: string, flipGlyph: FlipCuePhase) {
     return (
       // Kept as normal inline text (not inline-flex) so the label sits on the same
       // baseline as the surrounding prose; only the icon is nudged to align with it.
-      <strong key={index} className="font-semibold text-foreground">
+      // whitespace-nowrap keeps a two-word name and its glyph on one line: on a phone
+      // "Show" ended one line and "answers" began the next (template issue 184).
+      <strong key={index} className="font-semibold whitespace-nowrap text-foreground">
         {glyph ? (
           <glyph.Icon className={`mr-1 inline size-4 align-[-0.2em] ${glyph.color}${leaving}`} />
         ) : null}

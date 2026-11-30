@@ -7,7 +7,8 @@
  *   - Each engine `type` has built-in default copy in EXERCISE_INSTRUCTIONS.
  *   - An author may override it per exercise via `content.instructions`.
  *     - `''` (empty) or explicit `null` → render nothing (suppress the box).
- *     - a non-empty string → use it verbatim.
+ *     - a non-empty string → use it, followed by the type's BUTTON_HELP unless the
+ *       text already names a button in bold (template issue 184).
  *     - absent / `undefined` → fall back to the type default.
  *
  * EXERCISE_INSTRUCTIONS is an exhaustive Record over EXERCISE_TYPE_KEYS, so adding
@@ -31,41 +32,105 @@ import { z } from 'zod';
 import { type ExerciseType } from '@/config/exercise-types';
 
 /**
- * Default instruction copy for every engine type. `**word**` marks a button name
- * for bolding at render time. Exhaustive over EXERCISE_TYPE_KEYS by construction.
+ * What each engine asks the learner to do, without its buttons. `**word**` marks a
+ * button name for bolding at render time.
  */
-export const EXERCISE_INSTRUCTIONS: Record<ExerciseType, string> = {
-  select:
-    'Choose the correct option for each gap from the drop-down menus. Select **Check** to mark your answers, **Reset** to start over, or **Show answers** to reveal the correct choices.',
-  'inline-choice':
-    'Pick the correct option for each gap. Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct choices.',
-  'radio-quiz':
-    'Select one answer for each question. Choose **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct choices.',
-  'inline-gap':
-    'Type your answer into each gap; press Enter to jump to the next one. Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct answers.',
-  'typed-transform':
-    'Rewrite each sentence in the box as instructed. Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct answers.',
-  dictation:
-    'Play the audio and type what you hear. Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct text.',
-  'word-order':
-    'Drag or click the words to arrange them into the correct sentence. Select **Check** to mark your answer, **Reset** to start over, or **Show answers** to reveal the correct order.',
-  'phrase-reorder':
-    'Put the phrases in the correct order. Select **Check** to mark your answer, **Reset** to start over, or **Show answers** to reveal the correct order.',
-  'drag-fill-gaps':
-    'Drag each word into the gap where it belongs. Select **Check** to mark your answers, **Reset** to return the words, or **Show answers** to reveal the correct placement.',
-  'line-match':
-    'Match each item on the left with its pair on the right. Select **Check** to mark your matches, **Reset** to clear them, or **Show answers** to reveal the correct pairs.',
+const EXERCISE_TASKS: Record<ExerciseType, string> = {
+  select: 'Choose the correct option for each gap from the drop-down menus.',
+  'inline-choice': 'Pick the correct option for each gap.',
+  'radio-quiz': 'Select one answer for each question.',
+  'inline-gap': 'Type your answer into each gap; press Enter to jump to the next one.',
+  'typed-transform': 'Rewrite each sentence in the box as instructed.',
+  dictation: 'Play the audio and type what you hear.',
+  'word-order': 'Drag or click the words to arrange them into the correct sentence.',
+  'phrase-reorder': 'Put the phrases in the correct order.',
+  'drag-fill-gaps': 'Drag each word into the gap where it belongs.',
+  'line-match': 'Match each item on the left with its pair on the right.',
   'memory-match':
-    '**Tap to flip** two cards at a time (or click them) to find the matching pairs. Matched pairs stay face up. After two misses you can select **Show answers** to see every pair; select **Reset** to shuffle and start again.',
-  'word-spot':
-    'Click every part of the text that matches the target. Select **Check** to mark your selection, **Reset** to clear it, or **Show answers** to reveal the correct parts.',
-  flashcards:
-    'Read the card, then **Tap to flip** it over (or click it). Rate yourself: **Again** if you missed it (the card comes back later) or **Got it** if you knew it. Each circle shows how you rated a card. Switch the direction above the card to change which language shows first, and select **Reset** to start the round again.',
-  conjugation:
-    'Type the correct verb form for each person; press Enter to jump to the next one. Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct forms.',
-  reading:
-    'Read the passage, then answer each question below it. Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct choices.',
+    '**Tap to flip** two cards at a time (or click them) to find the matching pairs. Matched pairs stay face up.',
+  'word-spot': 'Click every part of the text that matches the target.',
+  flashcards: 'Read the card, then **Tap to flip** it over (or click it).',
+  conjugation: 'Type the correct verb form for each person; press Enter to jump to the next one.',
+  reading: 'Read the passage, then answer each question below it.',
 };
+
+/**
+ * The sentence naming each engine's own buttons and what they do. It ends every default
+ * copy, and is added to an author's own `content.instructions` when that text names no
+ * button (template issue 184): German wrote its own text for 76 of 80 exercises, and
+ * every one of them had lost it. Exhaustive over EXERCISE_TYPE_KEYS by construction.
+ */
+export const BUTTON_HELP: Record<ExerciseType, string> = {
+  select:
+    'Select **Check** to mark your answers, **Reset** to start over, or **Show answers** to reveal the correct choices.',
+  'inline-choice':
+    'Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct choices.',
+  'radio-quiz':
+    'Choose **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct choices.',
+  'inline-gap':
+    'Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct answers.',
+  'typed-transform':
+    'Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct answers.',
+  dictation:
+    'Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct text.',
+  'word-order':
+    'Select **Check** to mark your answer, **Reset** to start over, or **Show answers** to reveal the correct order.',
+  'phrase-reorder':
+    'Select **Check** to mark your answer, **Reset** to start over, or **Show answers** to reveal the correct order.',
+  'drag-fill-gaps':
+    'Select **Check** to mark your answers, **Reset** to return the words, or **Show answers** to reveal the correct placement.',
+  'line-match':
+    'Select **Check** to mark your matches, **Reset** to clear them, or **Show answers** to reveal the correct pairs.',
+  'memory-match':
+    'After two misses you can select **Show answers** to see every pair; select **Reset** to shuffle and start again.',
+  'word-spot':
+    'Select **Check** to mark your selection, **Reset** to clear it, or **Show answers** to reveal the correct parts.',
+  flashcards:
+    'Rate yourself: **Again** if you missed it (the card comes back later) or **Got it** if you knew it. Each circle shows how you rated a card. Switch the direction above the card to change which language shows first, and select **Reset** to start the round again.',
+  conjugation:
+    'Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct forms.',
+  reading:
+    'Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct choices.',
+};
+
+/**
+ * Default instruction copy for every engine type: its task, then its button help.
+ * Exhaustive over EXERCISE_TYPE_KEYS by construction.
+ */
+export const EXERCISE_INSTRUCTIONS = Object.fromEntries(
+  Object.entries(EXERCISE_TASKS).map(([type, task]) => [
+    type,
+    `${task} ${BUTTON_HELP[type as ExerciseType]}`,
+  ]),
+) as Record<ExerciseType, string>;
+
+/**
+ * The button names whose presence in bold (`**Check**`, any case) means an author's text
+ * already explains the buttons, so no help is added. "Tap to flip" is left out: it names
+ * the card's corner, not a button that marks or clears anything.
+ */
+const BUTTON_NAMES = new Set([
+  'check',
+  'reset',
+  'show answers',
+  'again',
+  'got it',
+  'clear saved progress',
+]);
+
+/** Whether `text` names one of the exercise buttons in bold. */
+function namesAButton(text: string): boolean {
+  return text
+    .split('**')
+    .some((segment, index) => index % 2 === 1 && BUTTON_NAMES.has(segment.trim().toLowerCase()));
+}
+
+/** An author's own text, followed by the button help when it names no button itself. */
+function withButtonHelp(text: string, type: ExerciseType, savesProgress = false): string {
+  if (namesAButton(text)) return text;
+  const help = `${text} ${BUTTON_HELP[type]}`;
+  return savesProgress ? `${help} ${SAVED_PROGRESS_INSTRUCTIONS}` : help;
+}
 
 /**
  * Added to the default copy of an exercise that saves progress (`options.srs`, only
@@ -106,7 +171,11 @@ export function resolveInstructions(
   context: { savesProgress?: boolean; useDefault?: boolean } = {},
 ): string | null {
   if (override === '' || override === null) return null;
-  if (typeof override === 'string' && override.trim() !== '') return override;
+  if (typeof override === 'string' && override.trim() !== '') {
+    // In a set's tab the box above the tabs already explains the buttons (E57 S3).
+    if (context.useDefault === false) return override;
+    return withButtonHelp(override, type, context.savesProgress);
+  }
   if (context.useDefault === false) return null;
   const copy = EXERCISE_INSTRUCTIONS[type];
   return context.savesProgress ? `${copy} ${SAVED_PROGRESS_INSTRUCTIONS}` : copy;
@@ -125,9 +194,13 @@ export function resolveSetInstructions(
   types: readonly ExerciseType[],
   context: { savesProgress?: boolean } = {},
 ): string | null {
-  if (instructions !== undefined) return instructions;
   const [first, ...rest] = types;
-  if (first === undefined || rest.some((type) => type !== first)) return null;
+  const oneEngine = first !== undefined && rest.every((type) => type === first);
+  if (instructions !== undefined) {
+    // Tabs of different engines share no button help, so their set text stands alone.
+    return oneEngine ? withButtonHelp(instructions, first, context.savesProgress) : instructions;
+  }
+  if (!oneEngine) return null;
   const copy = EXERCISE_INSTRUCTIONS[first];
   return context.savesProgress ? `${copy} ${SAVED_PROGRESS_INSTRUCTIONS}` : copy;
 }

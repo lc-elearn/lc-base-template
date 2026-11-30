@@ -4,6 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import { EXERCISE_TYPE_KEYS } from '@/config/exercise-types';
 import {
+  BUTTON_HELP,
   EXERCISE_INSTRUCTIONS,
   SAVED_PROGRESS_INSTRUCTIONS,
   resolveInstructions,
@@ -49,14 +50,41 @@ describe('EXERCISE_INSTRUCTIONS', () => {
   );
 });
 
+describe('BUTTON_HELP', () => {
+  test("every type's default copy ends with its button help", () => {
+    for (const type of EXERCISE_TYPE_KEYS) {
+      expect(EXERCISE_INSTRUCTIONS[type].endsWith(BUTTON_HELP[type])).toBe(true);
+      expect(BUTTON_HELP[type]).toMatch(/\*\*Reset\*\*/);
+    }
+  });
+});
+
 describe('resolveInstructions', () => {
   test('returns the type default when override is absent', () => {
     expect(resolveInstructions('select')).toBe(EXERCISE_INSTRUCTIONS.select);
     expect(resolveInstructions('select', undefined)).toBe(EXERCISE_INSTRUCTIONS.select);
   });
 
-  test('returns a non-empty override verbatim', () => {
-    expect(resolveInstructions('select', 'Do this thing.')).toBe('Do this thing.');
+  // Template issue 184: a custom instruction used to drop the button help, so 76 of
+  // German's 80 exercises never said what Check, Reset and Show answers do.
+  test("adds the type's button help to an override that names no button", () => {
+    expect(resolveInstructions('select', 'Do this thing.')).toBe(
+      `Do this thing. ${BUTTON_HELP.select}`,
+    );
+  });
+
+  test('returns an override that names a button in bold verbatim', () => {
+    const own = 'Choose, then select **Check**.';
+    expect(resolveInstructions('select', own)).toBe(own);
+    expect(resolveInstructions('select', 'Use **show answers** if stuck.')).toBe(
+      'Use **show answers** if stuck.',
+    );
+  });
+
+  test('an unknown bold word is not a button, so the help is still added', () => {
+    expect(resolveInstructions('select', 'Find the **verb**.')).toBe(
+      `Find the **verb**. ${BUTTON_HELP.select}`,
+    );
   });
 
   test('suppresses (null) when override is an empty string', () => {
@@ -89,8 +117,10 @@ describe('flashcards instructions', () => {
     expect(SAVED_PROGRESS_INSTRUCTIONS).toMatch(/even after \*\*Reset\*\*/);
   });
 
-  test('an author override still wins, saved progress or not', () => {
-    expect(resolveInstructions('flashcards', 'Mine.', { savesProgress: true })).toBe('Mine.');
+  test('an author override keeps the button help and the saved-progress note', () => {
+    expect(resolveInstructions('flashcards', 'Mine.', { savesProgress: true })).toBe(
+      `Mine. ${BUTTON_HELP.flashcards} ${SAVED_PROGRESS_INSTRUCTIONS}`,
+    );
   });
 
   test("savesProgress reads a deck's options.srs off an unknown config", () => {
@@ -110,10 +140,17 @@ describe('flashcards instructions', () => {
 });
 
 describe('an exercise set (E57)', () => {
-  test('its own instructions show above the tabs', () => {
+  test('its own instructions show above the tabs, verbatim when the engines differ', () => {
     expect(resolveSetInstructions('Do both parts.', ['select', 'inline-choice'])).toBe(
       'Do both parts.',
     );
+  });
+
+  test("its own instructions over tabs of one engine gain that engine's button help", () => {
+    expect(resolveSetInstructions('Do both parts.', ['select', 'select'])).toBe(
+      `Do both parts. ${BUTTON_HELP.select}`,
+    );
+    expect(resolveSetInstructions('Then **Check**.', ['select', 'select'])).toBe('Then **Check**.');
   });
 
   test('without them, tabs of one engine show that engine default copy (S2)', () => {
