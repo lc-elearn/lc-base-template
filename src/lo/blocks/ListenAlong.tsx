@@ -1,6 +1,6 @@
 /**
  * ListenAlong.tsx — a listen-along list (E66): the long player above rows of cells, the
- * row being heard lit, and every row able to play just its own slice. Thin: the timing
+ * row being heard lit, and every row able to jump the player to it and play on. Thin: the timing
  * is listen-along-timing.ts, the playback useListenAlong.ts. Rendered by the
  * `listen-along` block and by a tab's `listenAlong`.
  *
@@ -34,7 +34,7 @@ interface RowProps {
   readonly index: number;
   readonly isLit: boolean;
   readonly isPlaying: boolean;
-  /** 0 to 1, while this row's slice plays. */
+  /** 0 to 1: how far the player is through this row's slice while it is heard. */
   readonly progress: number;
   readonly onPlay: (row: number) => void;
   readonly labels?: UiStringsOverride | undefined;

@@ -21,6 +21,12 @@ tab "Alphabet")
 > table semantics. (D4) The hook tells its own seek from the learner's by the target time,
 > not by event order: Firefox and WebKit fire `play` before `seeking` for a seek and a play
 > made together, Chromium after. Found by the real-playback check; pinned by a unit test.
+> (D5, 2026-11-30, the maintainer's decision) **A row press plays on to the end.** It moves
+> the long player to the row's start and keeps playing, so the light walks on through the
+> list; it no longer plays only that row's slice. The held row, slice mode and D4's seek
+> check are gone. The speaker of the row being heard shows as playing during any playback
+> and pausing it pauses the player. The pressed row is not scrolled to; later rows are.
+> Where §2, §4 and §6 below speak of a slice stop, D5 replaces it.
 
 ## 1. Why
 
@@ -40,7 +46,7 @@ times.
    Nothing is lit before the first row's start or in trailing audio after the last row.
 2. Each row has a small speaker button, the same as a rich-text table's.
 3. A click anywhere on a row (E62), or on its speaker, moves the long player to that row's
-   start and plays **only that row's slice**, then stops. The player's own progress bar
+   start and plays on from there to the end (D5; first built as **only that row's slice**, then stop). The player's own progress bar
    shows the jump: one `<audio>` element, one timeline.
 4. Pressing the speaker of the row whose slice is playing pauses it (as every speaker does).
 5. On a wide screen a list of 8 rows or more splits into two columns side by side, first
