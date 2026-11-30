@@ -87,6 +87,11 @@ describe('ExerciseInstructions', () => {
     }
   });
 
+  test("names the vocabulary's buttons with their glyphs too", () => {
+    const html = renderToStaticMarkup(<ExerciseInstructions text="Use **Alphabetical**." />);
+    expect(html).toMatch(/lucide-arrow-down-a-?z/);
+  });
+
   test('bolds an unknown button name without a glyph', () => {
     const html = renderToStaticMarkup(<ExerciseInstructions text="Press **Submit** now." />);
     expect(html).toContain('>Submit</strong>');

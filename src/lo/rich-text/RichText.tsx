@@ -19,6 +19,8 @@ import { resolveAsset } from '@/lib/assets';
 import type { RichTextNode } from './rich-text-nodes';
 import { ModalLink } from './modal/ModalLink';
 import { HoverTerm } from './hover/HoverTerm';
+import { ControlGlyph } from '@/components/shell/ControlGlyph';
+import { controlGlyph } from '@/components/shell/control-glyphs';
 
 /** A speaker inside a line of text: 36px, so the line keeps its rhythm. Stand-alone
  *  speakers are 54px (maintainer, 2026-10-08). */
@@ -29,12 +31,26 @@ function RichTextNodeView({ node }: { node: RichTextNode }) {
   switch (node.kind) {
     case 'text':
       return node.value;
-    case 'strong':
+    case 'strong': {
+      // A bold control name ("<strong>Semantic</strong>") carries that control's glyph,
+      // as in the exercise box, and stays on one line with it (template issue 184).
+      const [only] = node.children;
+      const glyph =
+        node.children.length === 1 && only?.kind === 'text' ? controlGlyph(only.value) : undefined;
+      if (glyph === undefined) {
+        return (
+          <strong>
+            <RichText nodes={node.children} />
+          </strong>
+        );
+      }
       return (
-        <strong>
+        <strong className="whitespace-nowrap">
+          <ControlGlyph glyph={glyph} />
           <RichText nodes={node.children} />
         </strong>
       );
+    }
     case 'em':
       return (
         <em>

@@ -34,6 +34,18 @@ describe('text and emphasis', () => {
     expect(renderAuthored('Bonjour')).toContain('Bonjour');
   });
 
+  // Template issue 184, item 3: lesson text names a control the way the exercise box
+  // does, so "<strong>Semantic</strong>" shows the Semantic button's icon.
+  test('a bold control name carries its glyph and stays on one line', () => {
+    const html = renderAuthored(
+      'by meaning (<strong>Semantic</strong>), or <strong>Hide Russian</strong>',
+    );
+    expect(html).toMatch(
+      /<strong class="[^"]*whitespace-nowrap[^"]*"><svg[^>]*lucide-layers[^>]*>[\s\S]*?<\/svg>Semantic<\/strong>/,
+    );
+    expect(html).toMatch(/<svg[^>]*lucide-eye-off[^>]*>[\s\S]*?<\/svg>Hide Russian<\/strong>/);
+  });
+
   test('renders strong and em as their semantic elements', () => {
     const html = renderAuthored('<strong>a</strong> and <em>b</em>');
     expect(html).toContain('<strong>a</strong>');

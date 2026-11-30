@@ -16,6 +16,7 @@
  * Once three cards are turned the pointer fades with the corners, then goes, and the
  * words stay (`flipGlyph`, TODO §E21).
  * **Listen** and **Play** carry a speaker, in --primary (2026-11-30).
+ * The list of names and glyphs is shared with lesson text (`control-glyphs.ts`).
  * Unknown bold names (custom overrides) render bold, no icon.
  *
  * a11y: `role="note"` (this is course-author guidance, not a live alert). The text
@@ -25,10 +26,11 @@
  *
  * Spec: docs/process/2026-07-02-instructions-box-handover.md §3.
  */
-import { Fragment, type ComponentType } from 'react';
-import { CircleCheck, Eye, RotateCcw, SplinePointer, Volume2 } from 'lucide-react';
+import { Fragment } from 'react';
 
 import Callout from '@/components/shell/Callout';
+import { ControlGlyph } from '@/components/shell/ControlGlyph';
+import { controlGlyph } from '@/components/shell/control-glyphs';
 import type { FlipCuePhase } from './flip-cue-phase';
 
 interface ExerciseInstructionsProps {
@@ -37,20 +39,6 @@ interface ExerciseInstructionsProps {
   /** The flip cue's phase: the Tap to flip pointer fades while `leaving`, then goes. */
   flipGlyph?: FlipCuePhase;
 }
-
-/** A control's inline glyph + its identity colour, keyed by the name the copy bolds. */
-const BUTTON_GLYPHS: Record<
-  string,
-  { Icon: ComponentType<{ className?: string }>; color: string }
-> = {
-  check: { Icon: CircleCheck, color: 'text-success' },
-  reset: { Icon: RotateCcw, color: 'text-destructive' },
-  'show answers': { Icon: Eye, color: 'text-primary' },
-  'tap to flip': { Icon: SplinePointer, color: 'text-primary' },
-  // An instruction that says to listen shows the speaker (maintainer, 2026-11-30).
-  listen: { Icon: Volume2, color: 'text-primary' },
-  play: { Icon: Volume2, color: 'text-primary' },
-};
 
 const FLIP_NAME = 'tap to flip';
 
@@ -62,7 +50,7 @@ function renderWithBold(text: string, flipGlyph: FlipCuePhase) {
 
     // Odd segments are button names → bold, with the matching control glyph.
     const name = segment.trim().toLowerCase();
-    const glyph = name === FLIP_NAME && flipGlyph === 'gone' ? undefined : BUTTON_GLYPHS[name];
+    const glyph = name === FLIP_NAME && flipGlyph === 'gone' ? undefined : controlGlyph(name);
     const leaving = name === FLIP_NAME && flipGlyph === 'leaving' ? ' flip-cue-glyph-leaving' : '';
     return (
       // Kept as normal inline text (not inline-flex) so the label sits on the same
@@ -70,9 +58,7 @@ function renderWithBold(text: string, flipGlyph: FlipCuePhase) {
       // whitespace-nowrap keeps a two-word name and its glyph on one line: on a phone
       // "Show" ended one line and "answers" began the next (template issue 184).
       <strong key={index} className="font-semibold whitespace-nowrap text-foreground">
-        {glyph ? (
-          <glyph.Icon className={`mr-1 inline size-4 align-[-0.2em] ${glyph.color}${leaving}`} />
-        ) : null}
+        {glyph ? <ControlGlyph glyph={glyph} className={leaving} /> : null}
         {segment}
       </strong>
     );

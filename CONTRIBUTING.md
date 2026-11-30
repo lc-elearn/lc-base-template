@@ -289,6 +289,10 @@ two exercises.
   button in bold, for example `Select **Check** when you are done.`; the box then shows
   your text alone. `""` still hides the box. `**Listen**` and `**Play**` in bold show a
   small speaker beside the word.
+- Lesson text can name the same controls with `<strong>`: `<strong>Semantic</strong>`,
+  `<strong>Alphabetical</strong>`, `<strong>Hide Russian</strong>`, `<strong>Check</strong>`,
+  `<strong>Listen</strong>` and so on show the control's icon before the word. The list
+  is in `src/components/shell/control-glyphs.ts`; other bold text is unchanged.
 - Each tab keeps its own Check, Reset, Show answers and score. Answers stay when a
   learner switches tabs and back.
 - `media` is the tabs block's (image, audio, transcript), except that audio may come
