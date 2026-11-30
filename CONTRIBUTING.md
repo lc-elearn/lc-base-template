@@ -172,7 +172,9 @@ banner already carries the LO title as the page's `<h1>`. Add `"alt"` only when 
 says something the title does not, and never write `"alt": ""`, which the schema rejects.
 The title is printed straight onto the art in one dark ink, in both themes, so **keep
 the art's top-left corner light and calm** behind the title. Dark art there fails
-contrast. Omit `hero` entirely and the banner renders as a plain brand-coloured band.
+contrast. When the art cannot keep that corner light (a night scene, or a busy picture that
+phones crop to its centre), add `"titleBackdrop": true` to `hero`: a light scrim fades down
+behind the title so it reads over any art. Omit `hero` entirely and the banner renders as a plain brand-coloured band.
 `lo-00-example` points at `images/lo-00-example/hero.svg`.
 
 ### Course order has one source: the folder ordinal

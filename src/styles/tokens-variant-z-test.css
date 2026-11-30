@@ -88,6 +88,13 @@
     --hero-title-ink: var(--slate-4);
     --hero-art-ground: var(--cam-light-blue);
 
+    /* The scrim an LO lays behind its hero title with `hero.titleBackdrop` (lo.json), for
+       art whose top-left corner is busy or dark. Unthemed for the same reason as the ink:
+       it sits on an <img> that does not change with the theme. 78% white: over even pure
+       black art that blends to about #c7c7c7, where --hero-title-ink holds 8.9:1, so AA
+       holds whatever the art behind it, and the art still shows through. */
+    --hero-title-scrim: color-mix(in oklab, var(--white) 78%, transparent);
+
     /* The grounds a mark drawn for a light or a dark background is shown on, in the
        sandbox's image comparison (E20). Not themed: a light-ground mark needs a light
        ground whichever theme is on, so there is no .dark copy. */

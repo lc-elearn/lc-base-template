@@ -128,6 +128,12 @@ tokens only (guards f and g).
   the dark page — that was a real WAVE/axe failure in dark mode, fixed 2026-10-05
   (13.07:1). Measured on the placeholder: worst pixel 12.38:1 at
   1440, 5.67:1 at 375 where the title crosses a bubble stroke.
+- **Amended 2026-11-30: an opt-in title backdrop.** Russian's new full-bleed banners
+  have no light corner, and phones crop them to their centre, so the title ran over busy
+  art. `hero.titleBackdrop: true` sets `data-title-backdrop` on the box, and
+  `.lo-hero-inner` gets a `--hero-title-scrim` fade (78% white, unthemed) behind the
+  title. Over pure black that is about 8.9:1 for `--hero-title-ink`. It is opt-in, so
+  art that keeps the light-corner rule stays bare, as the maintainer chose on 2026-10-05.
 - **The `<h1>` keeps its current type styles**, moving with it unchanged. Restyling the
   title (for example a coloured display serif like the reference) is a separate design
   decision and is not bundled in here.
