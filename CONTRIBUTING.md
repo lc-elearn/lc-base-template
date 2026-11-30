@@ -287,7 +287,8 @@ two exercises.
   over tabs of one engine are followed by that engine's button sentence (what Check,
   Reset and Show answers do, with their icons). To write that sentence yourself, name a
   button in bold, for example `Select **Check** when you are done.`; the box then shows
-  your text alone. `""` still hides the box.
+  your text alone. `""` still hides the box. `**Listen**` and `**Play**` in bold show a
+  small speaker beside the word.
 - Each tab keeps its own Check, Reset, Show answers and score. Answers stay when a
   learner switches tabs and back.
 - `media` is the tabs block's (image, audio, transcript), except that audio may come
