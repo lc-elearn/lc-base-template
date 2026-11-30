@@ -50,6 +50,17 @@ describe('LessonRail', () => {
     expect(html).toContain('href="/greetings.html"');
   });
 
+  // Each link is the lesson's title and nothing else. The list used to lead each title
+  // with a 01, 02 … counter; the course teams asked for it to go (German PR 20), since
+  // the order is already the list's own order and the titles carry the meaning.
+  test('each lesson link is its title alone, with no ordinal in front', () => {
+    const html = renderToStaticMarkup(<LessonRail lessons={LESSONS} />);
+    const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
+
+    expect(nav).not.toMatch(/>0\d</);
+    expect(nav).toMatch(/<a [^>]*href="\/greetings.html"[^>]*><span>Greetings<\/span><\/a>/);
+  });
+
   // Closed means UNREACHABLE, not just translated out of view: `inert` pulls the
   // links out of the tab order and the AT tree together, so a keyboard user cannot
   // tab into an invisible panel (the axe "aria-hidden with focusable descendants"
