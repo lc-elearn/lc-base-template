@@ -4,7 +4,7 @@
  *
  * It does not depend on playback: Playwright's Chromium has no AAC decoder, and CI
  * playback is unreliable. So it checks the row click's seek and its `play()` call, the
- * layout, and axe with a row lit. The slice stop, the held row and the light following a
+ * layout, and axe with a row lit. Playing on past the pressed row and the light following a
  * seek are unit-tested in src/lo/blocks/ListenAlong.test.tsx.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';

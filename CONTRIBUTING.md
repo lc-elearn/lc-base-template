@@ -409,7 +409,7 @@ Plan and decisions:
 
 One recording and a list of what it says, row by row: an alphabet, numbers, a word
 list. While the recording plays, the row being heard is lit. A click anywhere on a row,
-or on its speaker, moves the player to that row and plays only that row, then stops. A
+or on its speaker, moves the player to that row and plays on from there to the end. A
 list of 8 rows or more sits in two columns on a wide screen (first half, second half)
 and one on a phone. Add it as a `blocks/NN-listen-along/block.json` folder, or inside a
 tab as `listenAlong` (below).

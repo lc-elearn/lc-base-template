@@ -3,7 +3,7 @@
  * ListenAlong.test.tsx — the listen-along list's behaviour (E66, spec §2, §5–§6), on a
  * fake media element: happy-dom plays nothing, so `currentTime`, `paused`, `play()` and
  * `pause()` are replaced per element and fire the events a browser would. Animation
- * frames are queued and run by hand, so the slice stop is deterministic.
+ * frames are queued and run by hand, so the light's progress is deterministic.
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -202,48 +202,41 @@ describe('a row press', () => {
     expect(lit()).toEqual([2]);
   });
 
-  test('the row’s own seek is told apart even when the browser reports it after play', () => {
-    // Firefox and WebKit fire `play` before `seeking` for a seek and a play made together.
+  test('playback goes on past the pressed row to the end, and the light follows', () => {
     const { audio, media } = mount(letters(8));
-    Object.defineProperty(audio, 'currentTime', {
-      configurable: true,
-      get: () => media.time,
-      set: (value: number) => {
-        media.time = value;
-      },
-    });
     clickRow(2);
-    fire(audio, 'seeking');
-    fire(audio, 'seeked');
     media.time = 5;
-    runFrames();
-    expect(audio.pause).toHaveBeenCalledTimes(1);
-    expect(lit()).toEqual([2]);
-  });
-
-  test('the slice stops at its end, and the row just heard stays lit', () => {
-    const { audio, media } = mount(letters(8));
-    clickRow(2);
-    media.time = 4.99;
     runFrames();
     expect(audio.pause).not.toHaveBeenCalled();
-    media.time = 5;
-    runFrames();
-    expect(audio.pause).toHaveBeenCalledTimes(1);
+    expect(lit()).toEqual([3]);
     expect(playing(2)).toBe(false);
-    expect(lit()).toEqual([2]);
+    expect(playing(3)).toBe(true);
+    media.time = 11.9;
+    runFrames();
+    expect(lit()).toEqual([7]);
   });
 
-  test('pressing the playing row’s speaker again pauses it', () => {
+  test('pressing another row while playing jumps there and plays on', () => {
+    const { audio, media } = mount(letters(8));
+    clickRow(0);
+    clickRow(4);
+    expect(media.time).toBe(6.5);
+    expect(audio.pause).not.toHaveBeenCalled();
+    expect(lit()).toEqual([4]);
+    expect(playing(4)).toBe(true);
+  });
+
+  test('pressing the speaker of the row being heard pauses the player', () => {
     const { audio } = mount(letters(8));
     act(() => speaker(1).click());
     expect(playing(1)).toBe(true);
     act(() => speaker(1).click());
     expect(audio.pause).toHaveBeenCalledTimes(1);
     expect(playing(1)).toBe(false);
+    expect(lit()).toEqual([1]);
   });
 
-  test('another clip starting stops the slice and ends slice mode', () => {
+  test('another clip starting stops the player', () => {
     const { audio, media } = mount(letters(8));
     clickRow(1);
     act(() => AudioManager.stopAll());
@@ -255,34 +248,13 @@ describe('a row press', () => {
     expect(lit()).toEqual([4]);
   });
 
-  test('a seek by the learner ends slice mode: playback goes on past the row', () => {
-    const { audio, media } = mount(letters(8));
-    clickRow(0);
-    seek(audio, 6.6);
-    expect(lit()).toEqual([4]);
-    media.time = 8.1;
-    runFrames();
-    expect(audio.pause).not.toHaveBeenCalled();
-    fire(audio, 'timeupdate');
-    expect(lit()).toEqual([5]);
-  });
-
-  test('the learner’s own play after a held row plays on as ordinary playback', () => {
-    const { audio, media } = mount(letters(8));
-    clickRow(0);
-    media.time = 2;
-    runFrames();
-    expect(lit()).toEqual([0]);
-    act(() => void audio.play());
-    fire(audio, 'timeupdate');
-    expect(lit()).toEqual([1]);
-    expect(playing(0)).toBe(false);
-  });
-
-  test('a row press does not scroll', () => {
-    mount(letters(8));
+  test('the pressed row does not scroll; the rows after it do as playback reaches them', () => {
+    const { media } = mount(letters(8));
     clickRow(5);
     expect(scrolled).toEqual([]);
+    media.time = 9.6;
+    runFrames();
+    expect(scrolled).toEqual([rows()[6]]);
   });
 });
 
