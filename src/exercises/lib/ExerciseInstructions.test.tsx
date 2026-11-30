@@ -73,6 +73,20 @@ describe('ExerciseInstructions', () => {
     expect(html).not.toContain('style=');
   });
 
+  // Maintainer, 2026-11-30: an instruction that says to listen shows the speaker.
+  test('prefixes Listen and Play with a speaker glyph', () => {
+    const html = renderToStaticMarkup(
+      <ExerciseInstructions text="**Listen** first, then **Play** it again." />,
+    );
+    for (const name of ['Listen', 'Play']) {
+      expect(html).toMatch(
+        new RegExp(
+          `<strong[^>]*><svg[^>]*lucide-volume-2[^>]*text-primary[^>]*>[\\s\\S]*?</svg>${name}</strong>`,
+        ),
+      );
+    }
+  });
+
   test('bolds an unknown button name without a glyph', () => {
     const html = renderToStaticMarkup(<ExerciseInstructions text="Press **Submit** now." />);
     expect(html).toContain('>Submit</strong>');

@@ -59,6 +59,12 @@ describe('BUTTON_HELP', () => {
   });
 });
 
+describe('dictation instructions', () => {
+  test('name Play in bold, so the box shows the speaker beside it', () => {
+    expect(EXERCISE_INSTRUCTIONS.dictation).toMatch(/^\*\*Play\*\* the audio/);
+  });
+});
+
 describe('resolveInstructions', () => {
   test('returns the type default when override is absent', () => {
     expect(resolveInstructions('select')).toBe(EXERCISE_INSTRUCTIONS.select);

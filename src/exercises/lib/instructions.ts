@@ -41,7 +41,7 @@ const EXERCISE_TASKS: Record<ExerciseType, string> = {
   'radio-quiz': 'Select one answer for each question.',
   'inline-gap': 'Type your answer into each gap; press Enter to jump to the next one.',
   'typed-transform': 'Rewrite each sentence in the box as instructed.',
-  dictation: 'Play the audio and type what you hear.',
+  dictation: '**Play** the audio and type what you hear.',
   'word-order': 'Drag or click the words to arrange them into the correct sentence.',
   'phrase-reorder': 'Put the phrases in the correct order.',
   'drag-fill-gaps': 'Drag each word into the gap where it belongs.',

@@ -15,6 +15,7 @@
  * carries its pointer, in --primary (the corner's Dark Blue would vanish in dark mode).
  * Once three cards are turned the pointer fades with the corners, then goes, and the
  * words stay (`flipGlyph`, TODO §E21).
+ * **Listen** and **Play** carry a speaker, in --primary (2026-11-30).
  * Unknown bold names (custom overrides) render bold, no icon.
  *
  * a11y: `role="note"` (this is course-author guidance, not a live alert). The text
@@ -25,7 +26,7 @@
  * Spec: docs/process/2026-07-02-instructions-box-handover.md §3.
  */
 import { Fragment, type ComponentType } from 'react';
-import { CircleCheck, Eye, RotateCcw, SplinePointer } from 'lucide-react';
+import { CircleCheck, Eye, RotateCcw, SplinePointer, Volume2 } from 'lucide-react';
 
 import Callout from '@/components/shell/Callout';
 import type { FlipCuePhase } from './flip-cue-phase';
@@ -46,6 +47,9 @@ const BUTTON_GLYPHS: Record<
   reset: { Icon: RotateCcw, color: 'text-destructive' },
   'show answers': { Icon: Eye, color: 'text-primary' },
   'tap to flip': { Icon: SplinePointer, color: 'text-primary' },
+  // An instruction that says to listen shows the speaker (maintainer, 2026-11-30).
+  listen: { Icon: Volume2, color: 'text-primary' },
+  play: { Icon: Volume2, color: 'text-primary' },
 };
 
 const FLIP_NAME = 'tap to flip';
