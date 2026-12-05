@@ -18,6 +18,9 @@
  *
  * A SET TAB'S MEDIA (E57, spec S5) keeps every rule but one: audio may come without a
  * transcript, because the exercise's own lines are the text and Show answers fills the gaps.
+ * And it adds one: its picture, portrait or figure, always has real alt text. A portrait's
+ * `""` leaned on the transcript to carry the scene; a set tab's transcript is optional, so
+ * a picture in an exercise describes itself (maintainer's rule, 2026-12-05).
  *
  * Every path is under the key `src`, which guard d already collects, so a missing
  * file fails the build too. STRICT throughout: a misspelt key fails.
@@ -36,7 +39,7 @@ export const MediaImageSchema = z.strictObject({
   kind: z.enum(['portrait', 'figure']),
   /** Project-relative asset path; rendered through `resolveAsset()`. */
   src: z.string().min(1),
-  /** Required. `""` is allowed on a portrait only — see the header. */
+  /** Required. `""` is allowed on a tabs-block portrait only — see the header. */
   alt: z.string(),
   /** A figure's visible caption. */
   caption: z.string().min(1).optional(),
@@ -97,7 +100,18 @@ export const MediaSchema = MediaShape.superRefine((media, ctx) => {
 });
 export type Media = z.infer<typeof MediaSchema>;
 
-/** An exercise-set tab's media (E57 S5): audio may come without a transcript. */
+/**
+ * An exercise-set tab's media (E57 S5): audio may come without a transcript, and a
+ * picture of either kind needs real alt text.
+ */
 export const SetTabMediaSchema = MediaShape.superRefine((media, ctx) => {
   for (const issue of mediaIssues(media, false)) ctx.addIssue({ code: 'custom', ...issue });
+  const { image } = media;
+  if (image?.kind === 'portrait' && image.alt.trim() === '') {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['image', 'alt'],
+      message: 'a picture in an exercise needs a description — write alt text for it',
+    });
+  }
 });

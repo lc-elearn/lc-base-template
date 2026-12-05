@@ -85,7 +85,9 @@ In `lo.json`, a section's `exercises` array holds refs and set objects in page o
 - **A tab's label is its exercise's `title`**, which `exercise.json` already requires.
   Labels are unique within a set: they are what a learner tells tabs apart by.
 - `media` — as the tabs block's (`src/lo/blocks/media-schema.ts`), except that `audio`
-  may come without a `transcript` (S5).
+  may come without a `transcript` (S5), and a picture's `alt` may not be `""`, portrait or
+  figure (added 2026-12-05: with no transcript to carry the scene, a picture in an
+  exercise describes itself).
 - Strict objects throughout: a misspelt key fails the build.
 
 Every path in `media` sits under `src`, which guard d already collects from every `.json`
