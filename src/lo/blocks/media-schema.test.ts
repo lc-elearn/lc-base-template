@@ -85,3 +85,28 @@ test('a set tab keeps every other media rule', () => {
   expect(SetTabMediaSchema.safeParse({}).success).toBe(false);
   expect(SetTabMediaSchema.safeParse({ image: { ...figure, alt: '' } }).success).toBe(false);
 });
+
+// 2026-12-05 (Russian issue 56): a picture in an exercise tab always needs a description.
+// A portrait's "" relied on the transcript carrying the scene, but a set tab's transcript
+// is optional, so its picture must describe itself.
+test('a set tab picture needs real alt text, even a portrait', () => {
+  const result = SetTabMediaSchema.safeParse({ image: portrait, audio: setAudio });
+  expect(result.success).toBe(false);
+  expect(result.error?.issues.map((issue) => issue.path)).toEqual([['image', 'alt']]);
+  expect(result.error?.issues[0]?.message).toContain(
+    'a picture in an exercise needs a description',
+  );
+  expect(
+    SetTabMediaSchema.safeParse({ image: { ...portrait, alt: '  ' }, audio: setAudio }).success,
+  ).toBe(false);
+  expect(
+    SetTabMediaSchema.safeParse({
+      image: { ...portrait, alt: 'Two friends chatting over coffee' },
+      audio: setAudio,
+    }).success,
+  ).toBe(true);
+});
+
+test('a tabs-block portrait may still be decorative', () => {
+  expect(MediaSchema.safeParse({ image: portrait, audio, transcript }).success).toBe(true);
+});
