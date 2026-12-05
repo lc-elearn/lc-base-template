@@ -22,7 +22,8 @@
  *     body with no script — the no-JS path is never broken.
  *   - With JS: we intercept the <summary> click so BOTH directions animate (native
  *     close would snap), animating the body's height in pixels through the Web
- *     Animations API. Closing keeps `open` set until the animation finishes.
+ *     Animations API. Closing keeps `open` set until the animation finishes, then
+ *     removes it before the next frame can paint (see handleSummaryClick).
  *
  * WHY pixels and WAAPI, rather than the CSS `grid-template-rows: 0fr → 1fr`
  * transition this component shipped with: in Chrome 148 that transition completes but
@@ -40,6 +41,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { headingId } from '@/lib/heading-id';
 import { prefersReducedMotion } from '@/lib/prefers-reduced-motion';
 import InstructionsCallout from './InstructionsCallout';
@@ -61,11 +63,20 @@ interface LoAccordionProps {
 const ANIMATION_MS = 250;
 const ANIMATION_EASING = 'cubic-bezier(0, 0, 0.2, 1)';
 
-/** Animate `element`'s height between two pixel values. */
-function animateHeight(element: HTMLElement, fromPx: number, toPx: number): Animation {
+/**
+ * Animate `element`'s height between two pixel values. `fill: 'forwards'` keeps the
+ * end height after the animation finishes, until the caller cancels it.
+ */
+function animateHeight(
+  element: HTMLElement,
+  fromPx: number,
+  toPx: number,
+  fill: FillMode = 'auto',
+): Animation {
   return element.animate([{ height: `${fromPx}px` }, { height: `${toPx}px` }], {
     duration: ANIMATION_MS,
     easing: ANIMATION_EASING,
+    fill,
   });
 }
 
@@ -125,12 +136,18 @@ export default function LoAccordion({
     }
 
     // Collapse first; drop `open` only once the animation has actually finished.
-    const closing = animateHeight(inner, inner.scrollHeight, 0);
+    // The animation holds 0px after it ends (fill: forwards) and `open` goes in the same
+    // microtask (flushSync), so no frame can paint between the two. Without both, the
+    // finished animation released its 0px while `open` was still set and React removed
+    // `open` a task later: the body flashed back to full height before it vanished,
+    // which people saw on slower Windows laptops.
+    const closing = animateHeight(inner, inner.scrollHeight, 0, 'forwards');
     animationRef.current = closing;
     closing.finished.then(
       () => {
         animationRef.current = null;
-        setIsOpen(false);
+        flushSync(() => setIsOpen(false));
+        closing.cancel(); // `open` is gone, so release the held 0px for the next reveal
       },
       () => {
         /* cancelled by another click — stay open */
