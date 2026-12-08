@@ -35,6 +35,23 @@ appearance and behaviour.
 Work lands as small pull requests to `main` in waves (§10). Each one keeps the LTR site's
 appearance and behaviour, proved by the existing gate.
 
+**M1 deliverables.** M1 is done when all of these exist and pass the gate. Nothing is
+published until Ped says so (§5.6).
+
+| Deliverable                                   | Contents                                                                                                                  | Section    |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| RTL landing page                              | Course title and landing copy as segments, Arabic parts marked; the lesson listing                                        | §5.3       |
+| Arabic example lesson (`lo-00-example`)       | Every content block and every supported engine, Arabic content, English instructions, the §9.3 cases                      | §5.3       |
+| Placeholder lesson (`lo-01-placeholder`)      | The smallest valid lesson, the shape to copy                                                                              | §5.3       |
+| Debug sandbox, exercise showcase, UI showcase | Built in the RTL profile; Arabic fixtures; unsupported engines labelled, not rendered; font samples                       | §5.4       |
+| The supported-engine list                     | `RTL_SUPPORTED` and the doc that renders it: line-match, flashcards, word-order, phrase-reorder, radio-quiz, memory-match | §5.5, §6.1 |
+| Both profiles in CI                           | Isolated builds; the full gate, deploy-base variants and `DEBUG=1` for each                                               | §5.2       |
+| Automated checks                              | Units, geometry, axe, hydration and the unmarked-text check, with the §9.3 matrix                                         | §9         |
+| Acceptance record, started                    | `docs/process/rtl-acceptance-ar.md` with every manual check "not yet verified"                                            | §9.5       |
+
+M1 makes no language "supported": that is M2 for Arabic, and a separate assessment for each
+other language.
+
 ## 2. Decisions
 
 | #   | Decision                                                                                                                                                                                                                                                                           | Status                                                                                                   |
@@ -411,14 +428,20 @@ Each patch can be accepted on its own. Nothing changes without `--write`.
 ### 8.4 Media for M3
 
 - **Rights:** owned by the Language Centre (**Decided**, Ped, 8 Dec).
-- **Size:** about 169 MB of lesson media in all, 143 MB of it the Alphabet lesson's 90
-  letter videos; no file near GitHub's 100 MB limit; the whole course fits under the
+- **Counts** (recounted 8 Dec, without `__MACOSX/` metadata or the MediaElement library;
+  per lesson in [`RIGHT-TO-LEFT.md`](../process/RIGHT-TO-LEFT.md), "Media"): 546 MP3
+  files, 17.49 MB; 112 lesson MP4 files, 151.27 MB (101 distinct videos: 90 in Alphabet,
+  11 in Numbers, whose 11 are stored twice); `video/test.mp4`, 27.57 MB.
+- **Size:** 168.8 MB of lesson media, 196.3 MB with one copy of `test.mp4`. The largest
+  file is 27.6 MB, far under GitHub's 100 MB limit, and a whole course fits under the
   Pages site limit. No LFS, no outside hosting. Re-encoding is optional, judged on the
   Alphabet videos.
-- **Dropped:** MediaElement demo files, the Flash and Silverlight players, and the five
-  unused copies of `video/test.mp4`.
-- **Open:** whether `video/test.mp4` (27.6 MB, used by one video modal in Greetings) is
-  lesson content (§11).
+- **`video/test.mp4` is retained pending inspection.** Greetings uses it in one video
+  modal; the other five lessons hold byte-identical copies they never use. The copy
+  Greetings references is kept until Ped has inspected it (§11); only the five unused
+  duplicates are left out.
+- **Not migrated:** the MediaElement library and its demo media, the Flash and
+  Silverlight players, `__MACOSX/` metadata.
 
 ## 9. Testing
 
@@ -448,9 +471,19 @@ Each patch can be accepted on its own. Nothing changes without `--write`.
 
 ### 9.3 Mixed-language matrix
 
-Arabic, Persian, Urdu and Hebrew text (the last three as explicit spans in the Arabic
-profile, and in the resolver's tests), each case in a title segment, a rich-text span and
-an engine field:
+Four scripts' languages, each checked automatically in M1:
+
+| Language | Where it appears in M1                                                                   | Font loaded       | Checks                                                                          |
+| -------- | ---------------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------- |
+| Arabic   | course language: engine fields, blocks, title segments, rich-text spans                  | yes               | all of §9.1, §9.2, §9.4, every case below                                       |
+| Persian  | `lang='fa'` title segments and rich-text spans in the example lesson and the UI showcase | yes, by its spans | resolver, markup, unmarked-text check, rendering in three browsers, cases below |
+| Urdu     | the same, `lang='ur'`                                                                    | yes, by its spans | the same                                                                        |
+| Hebrew   | the same, `lang='he'`                                                                    | Open Sans         | the same                                                                        |
+
+Engine fields inherit the course language, so in M1 only Arabic is tested inside engines;
+Persian, Urdu and Hebrew are tested in segments and spans. None of the three is declared
+supported by M1: each needs its own course profile, font confirmation (§7.4) and manual
+acceptance (§9.5). Each case below appears in every place its language appears:
 
 | Case                 | Example of what is checked                                    |
 | -------------------- | ------------------------------------------------------------- |
@@ -583,8 +616,8 @@ with its own approval (migration tool 1–2 days, plus the lessons).
 - **P6:** one span node became segments for titles plus the span for rich text (§4).
 - **The PR sequence** follows the starter's waves, not engine kinds (§10); typed engines
   (review PR 5) move to release 2.
-- **The notes' media size** ("about 0.9 GB" in `RIGHT-TO-LEFT.md`) was wrong; corrected
-  there (§8.4).
+- **The notes' media figures** (about 0.9 GB; 412 audio references; 92 and 24 videos)
+  were not reproducible; recounted in `RIGHT-TO-LEFT.md` and §8.4.
 
 **On approval:** E67 in [`TODO.md`](../process/TODO.md); ROADMAP item 1 shrinks to a
 pointer here and loses its rule "wherever `lang` goes, `dir` goes too" (review §2, item
