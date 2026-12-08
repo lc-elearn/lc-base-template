@@ -1,11 +1,12 @@
 # Right to left — working notes
 
-**The entry point for the right-to-left (RTL) work.** Start here, then read the review it
-links to. Not a spec: the spec comes out of the brainstorm that follows these notes, and
-when it lands, the work gets an E-number in [`TODO.md`](TODO.md) and ROADMAP item 1
+**The entry point for the right-to-left (RTL) work.** Start here. The design is
+[`../specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md), a draft awaiting
+Ped's approval; its §2 is the single list of decisions, so this file only summarises them.
+When the spec is approved, the work gets E67 in [`TODO.md`](TODO.md) and ROADMAP item 1
 shrinks to a pointer (as [`../ROADMAP.md`](../ROADMAP.md) says items do).
 
-Last updated 8 December 2026.
+Last updated 8 December 2026, after the brainstorm.
 
 ## Decided so far
 
@@ -15,14 +16,21 @@ Last updated 8 December 2026.
 - **Arabic is the first RTL course** (Ped, 8 December 2026). Persian follows; the design
   must not let Arabic decisions become Persian ones by default.
 - **The work goes into this template,** not a separate RTL template; course repos take it
-  through the usual template update ([the review](2026-12-08-rtl-review.md), §1).
+  through the usual template update ([the review](2026-12-08-rtl-review.md), §1). A second
+  RTL starter site is built from the same code, with its own Arabic content and
+  configuration (Ped, 8 December 2026).
+- **Everything else decided in the brainstorm** is in the spec's §2: release-1 scope,
+  explicit language markup, D2, D3, D6, D7, D8, D10, D11, media rights. The spec's
+  milestones: M1 the RTL starter (the immediate one), M2 Arabic supported, M3 migrating
+  these eight lessons (later, with its own approval).
 
 ## What to read
 
-1. [`2026-12-08-rtl-review.md`](2026-12-08-rtl-review.md) — the code-verified review of
+1. The spec (above), then
+   [`2026-12-08-rtl-review.md`](2026-12-08-rtl-review.md) — the code-verified review of
    Ped's RTL brief at `3171bca`: corrections to ROADMAP item 1, fourteen risks, a minimal
    design (P1–P10), the engine and block acceptance matrix, twelve pull requests with
-   estimates, and the decisions D1–D11. D1 is now answered: Arabic.
+   estimates, and the decisions D1–D11. Where the spec differs, the spec wins (its §13).
 2. The brief it answers: `~/Desktop/___/LC-Base-Template-RTL-Review-Brief.md` (outside
    the repo).
 3. The old Arabic lessons below: `~/Desktop/___/arabic/*.zip` (outside the repo).
@@ -42,14 +50,41 @@ Telling Time, Arabic Alphabet. Read as data only (text files extracted, nothing 
   `index_test.html`); only `index.html` is the lesson.
 - **Shape of a lesson:** an introduction, content sections in accordion panels, then
   "Exercises تمارين". Headings are bilingual in one line ("Introduction مقدمة", "Arabic
-  Greetings التحيّات العربية"). Vocabulary tables with an audio button per row (412 audio
-  references in all), conversations with audio, grammar notes, and video modals
-  (letter-writing animations: 92 videos in the Alphabet lesson, 24 in Numbers).
-- **Size (corrected 8 December 2026; this file first said about 0.9 GB):** about 0.49 GB
-  unzipped in all, of which about 169 MB is lesson media: 143 MB of it the Alphabet
-  lesson's 90 letter videos, about 17 MB of MP3s. About 276 MB is leftovers: MediaElement
-  demo files, Flash and Silverlight players, and `video/test.mp4` (27.6 MB) in six lessons,
-  used only by one video modal in Greetings.
+  Greetings التحيّات العربية"). Vocabulary tables with an audio button per row,
+  conversations with audio, grammar notes, and video modals (letter-writing animations in
+  the Alphabet and Numbers lessons). Counts are under "Media" below.
+- **Media:** see the next section.
+
+### Media (recounted 8 December 2026)
+
+Counted from each zip's listing, leaving out `__MACOSX/` metadata and the MediaElement
+library folder. This replaces earlier figures in this file (about 0.9 GB in all; 412
+audio references; 92 and 24 videos), which were not reproducible: the first draft
+counted macOS metadata files and the library's demo media.
+
+| Lesson        | MP3 files | MP3 MB | Lesson MP4 files       | MP4 MB | `video/test.mp4` |
+| ------------- | --------- | ------ | ---------------------- | ------ | ---------------- |
+| Getting       | 35        | 2.26   | 0                      | 0      | present, unused  |
+| Greetings     | 40        | 0.96   | 0                      | 0      | **referenced**   |
+| Jobs          | 70        | 2.19   | 0                      | 0      | present, unused  |
+| Nationalities | 21        | 1.96   | 0                      | 0      | present, unused  |
+| Numbers       | 129       | 4.28   | 22 (11 names, twice)   | 8.77   | absent           |
+| Alphabet      | 51        | 0.85   | 90                     | 142.50 | absent           |
+| Time          | 175       | 4.35   | 0                      | 0      | present, unused  |
+| Title         | 25        | 0.64   | 0                      | 0      | present, unused  |
+| **Total**     | **546**   | 17.49  | **112** (101 distinct) | 151.27 | 6 copies         |
+
+- **References in the pages:** each `index.html` names an `.mp3` 450 times in all and
+  `main.js` 29 times (string occurrences, repeats included). Videos: Alphabet names 90
+  distinct MP4s, Numbers 11.
+- **`video/test.mp4`:** 27.57 MB, the six copies byte-identical (same SHA-1). Only
+  Greetings uses it, in one video modal. **Retained pending inspection** by Ped: it may be
+  lesson content. The five unused copies are duplicates.
+- **Lesson media in all:** 168.8 MB (MP3 and lesson MP4), or 196.3 MB with one copy of
+  `test.mp4`. The largest file is 27.6 MB.
+- **Leftovers, not migrated:** the MediaElement library and its demo media, the Flash
+  (`.swf`) and Silverlight (`.xap`) players, `__MACOSX/` metadata. Zips total 488 MB
+  unzipped (24–164 MB each).
 
 ### Exercises, and the engine each might become
 
@@ -109,21 +144,21 @@ through.
   columns in Arabic, phrase-reorder and word-order, radio-quiz with an audio prompt, the
   vocabulary block with row audio, media and listen-along for the conversations and
   videos. Typed engines and the comparison policy (review P8, PR 5) move after them.
-- **The rich-text language span (review P6) is needed early, and in titles.** Every
-  lesson's section headings mix English and Arabic in one line. Check whether lesson and
-  section titles in `lo.json` are plain strings; if so, they need a way to mark the Arabic
-  part too.
-- **An import step:** NFC-normalise, then run guard i, on every converted string.
+- **Arabic inside English, in titles and text.** Titles in `lo.json` were plain strings
+  (checked). Settled in the spec's §4: titles take ordered segments, rich text a language
+  span, both explicit.
+- **An import step:** NFC-normalise, then run guard i, on every converted string. Settled
+  in the spec's §8.3 (the migration tool, for M3), with normalisation reported separately.
 - **Media rights and size** before anything moves into a course repo: confirm the
   recordings and videos belong to the Language Centre (credits are in each lesson's
-  modal), and check the repo and hosting can carry the media (about 169 MB without the
-  leftovers above), or what to re-encode. Drop the leftovers. Settled in the spec (below):
-  the Language Centre owns all of it, and it fits without LFS.
+  modal), and check the repo and hosting can carry the media. Settled: the Language
+  Centre owns all of it (Ped, 8 December 2026), and about 196 MB fits without LFS (spec
+  §8.4). `test.mp4` stays pending inspection.
 - **The font decision (D8) uses real text from these lessons:** fully vowelled words,
-  tatweel letter forms, Arabic-Indic digits.
+  tatweel letter forms, Arabic-Indic digits. Settled as provisional fonts confirmed from
+  samples (spec §7).
 
 ## Next step
 
-The brainstorm is done. Its result is the spec,
-[`../specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md), which records
-every decision taken and every one still open. No code until Ped approves it.
+Ped reviews the spec. No code and no publishing until he approves it. Then the first
+milestone is M1, the RTL starter (spec §10); these eight lessons move later (M3).
