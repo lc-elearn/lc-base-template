@@ -90,5 +90,67 @@ for (const colorScheme of ['light', 'dark'] as const) {
         .boundingBox();
       expect(active?.height).toBeCloseTo(inactive?.height ?? 0, 0);
     });
+
+    // Template issue 193: selecting a tab used to animate it down onto the panel, and its
+    // bold label pushed the tabs to its right sideways. Boxes are read twice once the new
+    // tab is selected: two frames in, while any transition would still be running, and
+    // after it has settled. They are measured from the tab row, because the click may
+    // scroll the page.
+    test('selecting a tab moves no tab, not even for a moment', async ({ page }) => {
+      const tabs = page.locator('[role="tablist"]:visible').first().locator('[role="tab"]');
+      const boxesOf = () =>
+        tabs.evaluateAll((all) =>
+          all.map((tab) => {
+            const row = tab.closest('[role="tablist"]')?.getBoundingClientRect();
+            const { x, y, width, height } = tab.getBoundingClientRect();
+            return { x: x - (row?.x ?? 0), y: y - (row?.y ?? 0), width, height };
+          }),
+        );
+      const before = await boxesOf();
+      const target = tabs.and(page.locator('[aria-selected="false"]')).first();
+      const name = await target.textContent();
+      await target.click();
+      await expect(tabs.filter({ hasText: name ?? '' })).toHaveAttribute('aria-selected', 'true');
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          }),
+      );
+      const during = await boxesOf();
+      await animationsSettled(page);
+      const after = await boxesOf();
+      for (const [moment, boxes] of [
+        ['during', during],
+        ['after', after],
+      ] as const) {
+        boxes.forEach((box, index) => {
+          for (const side of ['x', 'y', 'width', 'height'] as const) {
+            expect(box[side], `${moment}: tab ${index + 1} ${side}`).toBeCloseTo(
+              before[index]?.[side] ?? 0,
+              0,
+            );
+          }
+        });
+      }
+    });
+
+    test('hovering an unselected tab leaves the rule beneath it unbroken', async ({ page }) => {
+      const row = page.locator('[role="tablist"]:visible').first();
+      const rule = await row.evaluate((element) => getComputedStyle(element).borderBottomColor);
+      const tab = row.locator('[role="tab"][aria-selected="false"]').first();
+      await tab.hover();
+      const box = await tab.boundingBox();
+      const middle = Math.floor((box?.width ?? 0) / 2);
+      await expectPixels(
+        tab,
+        [
+          [middle, -1],
+          [middle, -2],
+        ],
+        rule,
+        'hovered tab: rule',
+      );
+    });
   });
 }
