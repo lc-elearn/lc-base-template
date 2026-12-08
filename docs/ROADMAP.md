@@ -17,6 +17,11 @@ start.
 
 ## 1. Right-to-left languages (Persian, Arabic)
 
+**Status (2026-12-08).** Design spec in review, not approved for implementation:
+[`docs/specs/2026-12-08-rtl-design.md`](specs/2026-12-08-rtl-design.md), working notes in
+[`docs/process/RIGHT-TO-LEFT.md`](process/RIGHT-TO-LEFT.md). Where the spec and this
+section differ, the spec wins.
+
 **Why.** The template teaches left-to-right languages only. A Persian or Arabic course
 built today would show its text without a direction: punctuation, digits and English
 words inside a sentence land on the wrong side, and the default fonts have no Arabic
