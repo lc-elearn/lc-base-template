@@ -48,10 +48,12 @@ function Source({ item }: { item: SourceItem }) {
           <span className="sr-only">{`${resolveLabel(LABEL_KEYS[item.kind])} `}</span>
           <RichText nodes={item.citation} />
         </p>
+        {/* A side remark on the citation, not a paragraph: a short <p> set wholly in
+            italic reads as a heading to WAVE ("possible heading", 2026-12-09). */}
         {item.note === undefined ? null : (
-          <p className="mt-1.5 text-sm text-muted-foreground italic">
+          <small className="mt-1.5 block text-sm text-muted-foreground italic">
             <RichText nodes={item.note} />
-          </p>
+          </small>
         )}
       </div>
     </li>

@@ -174,7 +174,16 @@ test('the kind icon sits in a tinted chip that is itself hidden', () => {
 });
 
 test('an extract note is small, italic and muted', () => {
-  expect(classesOf(renderSources(valid), /<p class="([^"]*)">This extract/)).toEqual(
-    expect.arrayContaining(['text-sm', 'italic', 'text-muted-foreground']),
+  expect(classesOf(renderSources(valid), /<small class="([^"]*)">This extract/)).toEqual(
+    expect.arrayContaining(['block', 'text-sm', 'italic', 'text-muted-foreground']),
   );
+});
+
+// WAVE flagged each note as a "possible heading": a short <p> set wholly in italic, at a
+// course's larger text size, reads as one (2026-12-09). The note is a side remark on
+// the citation above it, so it is a <small> in the same list item, not a paragraph.
+test('an extract note is a side remark on its citation, not a paragraph', () => {
+  const html = renderSources(valid);
+  expect(html).not.toMatch(/<p[^>]*>This extract/);
+  expect(html).toMatch(/<li[^>]*>(?:(?!<\/li>).)*<small[^>]*>This extract(?:(?!<li).)*<\/li>/);
 });
