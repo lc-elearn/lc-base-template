@@ -268,9 +268,13 @@ is too low`, and the guard fails closed, so every Claude edit was blocked — an
   PulseAudio come to ~120 MB of Ubuntu packages, which the runner's Azure mirror
   sometimes serves at 50–100 kB/s without ever failing, until the job's 15 minutes
   cancel a required check. So one step installs them, on every run: the downloaded
-  packages are cached (keyed by runner image version), each try has two minutes, a
-  failed try drops the Azure mirror for `archive.ubuntu.com`, and three tries fit
-  inside the step's eight minutes. `src/docs/ci-workflow.test.ts` holds those limits
+  packages are cached (keyed by runner image version), each try has three and a half
+  minutes (a healthy install takes two, 90 s of it the dbus-broker trigger, measured
+  2026-12-09), a failed try drops the Azure mirror for `archive.ubuntu.com`, and two
+  tries fit inside the step's nine minutes. Before the second try the step waits, at
+  most 90 s, until no dpkg or apt process from the first is left (apt runs dpkg in its
+  own session, so `timeout` stopping apt can leave dpkg holding the lock), and fails
+  rather than start over one. No lock file is ever removed. `src/docs/ci-workflow.test.ts` holds those limits
   and the five check names `main` requires (`docs/BRANCH_PROTECTION.md`). The reasons
   are in the comments on the steps in `ci.yml`.
 - **Not in the pre-push hook**, which stays fast. **In the verify gate**, after `build`.

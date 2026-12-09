@@ -135,23 +135,32 @@ jobs:
           restore-keys: |
             apt-${{ runner.os }}-${{ steps.playwright.outputs.image }}-
 
-      # Each try gets TRY_SECONDS (an uncached install takes under a minute), run as
-      # root so `timeout` stops apt itself, not only the sudo in front of it. A try that
-      # fails or runs out drops the Azure mirror, so the next goes to archive.ubuntu.com
-      # (the runner's second mirror, /etc/apt/apt-mirrors.txt), and apt keeps every
-      # package already downloaded. Every try fits in timeout-minutes, and that in the
-      # job's 15 (src/docs/ci-workflow.test.ts). Then autoclean drops packages Ubuntu
-      # has replaced, so the cache does not grow.
+      # Each try gets TRY_SECONDS, run as root so `timeout` stops apt itself, not only the
+      # sudo in front of it. A healthy install takes about two minutes: ~25 s of packages,
+      # then ~90 s in which the dbus-broker trigger waits on systemd (116-126 s measured
+      # 2026-12-09), so a try has room for that. apt runs dpkg in its own session, so a
+      # try that runs out can leave dpkg working after `timeout` has stopped apt. Before
+      # another try the step therefore waits, at most LOCK_WAIT_SECONDS, until no dpkg or
+      # apt process is left, and fails rather than start over one; it never removes a
+      # lock file. apt itself waits up to 60 s for a lock anything else holds. A try that
+      # fails drops the Azure mirror, so the next goes to archive.ubuntu.com (the
+      # runner's second mirror, /etc/apt/apt-mirrors.txt), and apt keeps every package
+      # already downloaded. A last try that fails fails the step. Every try and wait fits
+      # in timeout-minutes, and that in the job's 15 (src/docs/ci-workflow.test.ts). Then
+      # autoclean drops packages Ubuntu has replaced, so the cache does not grow.
       - name: Install browser system libraries
-        timeout-minutes: 8
+        timeout-minutes: 9
         env:
-          TRIES: 3
-          TRY_SECONDS: 120
+          TRIES: 2
+          TRY_SECONDS: 210
+          LOCK_WAIT_SECONDS: 90
         run: |
           mkdir -p ~/.cache/apt-archives
           if compgen -G ~/.cache/apt-archives/'*.deb' > /dev/null; then
             sudo cp ~/.cache/apt-archives/*.deb /var/cache/apt/archives/
           fi
+          echo 'DPkg::Lock::Timeout "60";' | sudo tee /etc/apt/apt.conf.d/90ci-lock-timeout > /dev/null
+          packages_idle() { ! pgrep -x 'dpkg|apt|apt-get' > /dev/null; }
           for try in $(seq "$TRIES"); do
             if sudo env "PATH=$PATH" timeout --kill-after=10s "${TRY_SECONDS}s" sh -c \
               'bunx playwright install-deps chromium firefox webkit && apt-get install -y --no-install-recommends pulseaudio'; then
@@ -159,6 +168,16 @@ jobs:
             fi
             if [ "$try" -eq "$TRIES" ]; then exit 1; fi
             echo "::warning::System packages: try $try of $TRIES failed or ran out of time. Trying again without the Azure mirror."
+            waited=0
+            until packages_idle; do
+              if [ "$waited" -ge "$LOCK_WAIT_SECONDS" ]; then
+                echo "::error::A package operation from try $try was still running after ${LOCK_WAIT_SECONDS}s; not starting another over it."
+                pgrep -a -x 'dpkg|apt|apt-get'
+                exit 1
+              fi
+              sleep 5
+              waited=$((waited + 5))
+            done
             sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
             sudo dpkg --configure -a
           done

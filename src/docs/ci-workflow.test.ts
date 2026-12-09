@@ -14,6 +14,14 @@
  * that inside the job's. The packages it downloads are cached in a folder that step
  * reads, under a key that changes with the runner image.
  *
+ * Recovery between tries (2026-12-09, PR 204): a healthy install takes about two minutes,
+ * 90 s of it the dbus-broker trigger, so a try limit of two minutes cut healthy installs
+ * off. apt runs dpkg in its own session, so `timeout` stopping apt left dpkg running, and
+ * the next `dpkg --configure -a` failed at once on its lock. So each try leaves room for a
+ * healthy install, and before another try the step waits, for a bounded time, until no
+ * dpkg or apt process is left, failing rather than starting over one. It never removes a
+ * lock file, and a last try that fails still fails the step.
+ *
  * Reads the workflow as YAML and the doc as text. Not in src/guards/: see the header of
  * docs-tree.test.ts for what that folder holds.
  */
@@ -91,6 +99,9 @@ const e2e = workflow.jobs.e2e;
 const APT = /apt-get|install-deps|--with-deps|dpkg/;
 const SYSTEM_PACKAGES = 'Install browser system libraries';
 const install = e2e.steps.find((step) => step.name === SYSTEM_PACKAGES);
+const installRun = install?.run ?? '';
+/** A healthy install on the runner, measured 2026-12-09: 116–126 s across 9 jobs. */
+const HEALTHY_INSTALL_SECONDS = 130;
 
 describe('ci.yml — the checks main requires', () => {
   it('reports exactly the five check names docs/BRANCH_PROTECTION.md requires', () => {
@@ -117,8 +128,37 @@ describe('ci.yml — the browser job’s system packages', () => {
     expect(tries).toBeGreaterThan(1);
     expect(trySeconds).toBeGreaterThan(0);
     expect(killAfter).toBeGreaterThan(0);
-    expect(tries * (trySeconds + killAfter)).toBeLessThanOrEqual(stepMinutes * 60);
+    const lockWait = Number(install?.env?.LOCK_WAIT_SECONDS);
+    expect(lockWait).toBeGreaterThan(0);
+    expect(tries * (trySeconds + killAfter) + (tries - 1) * lockWait).toBeLessThanOrEqual(
+      stepMinutes * 60,
+    );
     expect(stepMinutes).toBeLessThan(e2e['timeout-minutes'] ?? Infinity);
+  });
+
+  it('gives each try room for a healthy install, dbus-broker trigger included', () => {
+    expect(Number(install?.env?.TRY_SECONDS)).toBeGreaterThanOrEqual(HEALTHY_INSTALL_SECONDS * 1.5);
+  });
+
+  it('never starts a package operation over one still running, and waits for it only so long', () => {
+    // apt waits, bounded, for a lock someone else holds instead of failing at once.
+    expect(installRun).toMatch(/DPkg::Lock::Timeout "\d+"/);
+    // Before another try: a bounded wait until no dpkg or apt process is left, and an
+    // explicit failure if one still is, all before `dpkg --configure -a` touches the lock.
+    const retry = installRun.slice(installRun.indexOf('Trying again'));
+    const wait = retry.indexOf('until packages_idle');
+    const configure = retry.indexOf('dpkg --configure -a');
+    expect(installRun).toMatch(/packages_idle\(\) \{ ! pgrep -x 'dpkg\|apt\|apt-get'/);
+    expect(wait).toBeGreaterThan(-1);
+    expect(configure).toBeGreaterThan(wait);
+    expect(retry.slice(wait, configure)).toMatch(/-ge "\$LOCK_WAIT_SECONDS"/);
+    expect(retry.slice(wait, configure)).toMatch(/::error::[^\n]*\n[^\n]*\n\s*exit 1/);
+  });
+
+  it('keeps a real failure a failure, and never removes a lock file', () => {
+    expect(installRun).toContain('if [ "$try" -eq "$TRIES" ]; then exit 1; fi');
+    expect(installRun).not.toMatch(/\|\|\s*true/);
+    expect(installRun).not.toMatch(/rm\b[^\n]*lock/);
   });
 
   it('caches the downloaded packages in the folder that step reads, refreshed per runner image', () => {
