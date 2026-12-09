@@ -13,9 +13,19 @@
  * Spec: docs/specs/lo-semantic-structure.md §3.
  */
 import { courseConfig } from '../config/course.config';
+import { langInfo } from './lang-dir';
 
 /** The language being taught (e.g. "es"). Wrap learner content, never UI chrome. */
 export const TARGET_LANG = courseConfig.languageCode;
+
+const TARGET_INFO = langInfo(TARGET_LANG);
+/**
+ * The course language's direction, from the generated language map (RTL spec §4.1).
+ * Nothing renders it yet: PR 2 of the RTL work starts using it in markup.
+ */
+export const TARGET_DIR = TARGET_INFO.dir;
+/** The course language's script, ISO 15924 (e.g. "Latn", "Arab"), for fonts (spec §7). */
+export const TARGET_SCRIPT = TARGET_INFO.script;
 
 /** The learner's own language, which is also the UI language (`<html lang="en">`). */
 export const NATIVE_LANG = 'en';
