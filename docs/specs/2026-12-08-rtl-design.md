@@ -126,11 +126,20 @@ resolveLanguage(tag: string): { ok: true; tag: string; script: string; dir: 'ltr
      client, so they cannot disagree (hard constraint 4). A tag missing from the map at
      run time is a load error, never a guess.
 - **How a tag resolves at build time**, in this order:
-  1. **Syntax.** BCP 47 shape: language (2–3 letters), optional script (4 letters),
-     optional region (2 letters or 3 digits), optional variants; case normalised.
-     Extensions and private use are rejected in release 1.
+  1. **Syntax.** The course accepts one form: language (2–3 letters), optional script
+     (4 letters), optional region (2 letters or 3 digits). Two different errors: a tag
+     that is not well-formed BCP 47 at all (`a`, `ar_EG`), and a well-formed tag in a
+     form the course does not accept (extended language, variant, extension or private
+     use: `ar-Arabic`, whose `arabic` is a variant subtag, `ar-u-nu-arab`, `ar-x-foo`).
+     Release 1 accepts no variants. Case is normalised for lookup, and the written form
+     must then be canonical (step 2).
   2. **Aliases.** Deprecated codes are canonicalised from CLDR's aliases (`iw` → `he`,
      `ji` → `yi`), and the content check asks the author to write the canonical form.
+     A replacement keeps every subtag it carries: `sh` → `sr-Latn` resolves to Latn,
+     not to Serbian's default Cyrl; `prs` → `fa-AF` keeps its region. A subtag the
+     author wrote wins over the replacement's (`sh-Cyrl` → `sr-Cyrl`).
+     `und` ("undetermined") is CLDR's fallback key, not a language: it is rejected with
+     its own message, whatever its likely subtags say.
   3. **Script subtag wins** when present and known: `ar-Latn` → Latn, LTR
      (transliteration); `pa-Arab` → Arab, RTL; `pa-Guru` → Guru, LTR; `az-Latn` → Latn,
      LTR.
@@ -154,14 +163,17 @@ resolveLanguage(tag: string): { ok: true; tag: string; script: string; dir: 'ltr
 
   | Situation                                                                                                                                                                                                                | Behaviour                                                                                                                         |
   | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-  | Malformed tag (`a`, `ar_EG`, `ar-Arabic`)                                                                                                                                                                                | Validation error naming the file and the tag                                                                                      |
+  | Malformed tag (`a`, `ar_EG`), or a well-formed one in a form the course does not accept (`ar-Arabic`, `ar-u-nu-arab`), or `und`                                                                                          | Validation error naming the file and the tag, and saying which of these it is                                                     |
   | Tag that resolves: a known script subtag; a language and region the pinned data maps to one script; or a bare language that is not direction-ambiguous                                                                   | Deterministic `{ script, dir }`                                                                                                   |
   | Valid tag whose script cannot be resolved reliably: a language missing from the pinned data, an unknown script subtag, or a **direction-ambiguous language** with no script subtag and no regional entry that decides it | Validation error asking for an explicit script subtag (`pa-Guru` or `pa-Arab`). Never a silent LTR, and never CLDR's bare default |
 
   **Direction-ambiguous languages** are those whose CLDR likely subtags, for the bare
   language and for its language–region entries, give scripts of both directions. The
   list is generated from the pinned data, not kept by hand; for CLDR 49 it is `az`,
-  `ha`, `kk`, `ku`, `ky`, `mey`, `ms`, `pa`, `sd`, `tg`, `ug`, `uz`. A bare code for any
+  `ha`, `kk`, `ku`, `ky`, `mey`, `ms`, `pa`, `sd`, `tg`, `ug`, `uz`. CLDR's `und` keys
+  (`und-PK` → `ur-Arab-PK`, `und-IR` → `fa-Arab-IR`) are a fallback table across
+  languages, so `und` would come out "ambiguous" too; the generator leaves it out and
+  step 2 rejects it on its own terms. A bare code for any
   of them is always an error, even where CLDR's bare default is what the author means:
   the author writes the script. A language whose scripts differ but share a direction
   (`sr`: Cyrl or Latn) is not ambiguous for direction; its script, and so its font, is
@@ -846,17 +858,30 @@ The collector gathers every tag from:
 - every string value at any depth in those files: each `lang="…"` or `lang='…'`
   attribute inside rich text;
 - the profile being built (`profiles/<name>/`, from PR 6), by the same rules;
-- `src/build/lang-baseline.json`: tags used only by fixtures and tests in `src/` (for
-  PR 1: `en`, `ar`, `fa`, `he`, `ur`, `pa-Arab`, `pa-Guru`, `ar-Latn`).
+- `src/build/lang-baseline.json`: the tags that code, fixtures and tests in `src/`
+  declare (for PR 1, what `src/` holds today: `el`, `en`, `es`, `ru`). Each later PR
+  adds the tags its own fixtures bring.
 
-A scan test fails if any tag found in content, profiles or `src` fixtures is missing
-from the generated map, so a source the collector does not know about is noticed.
+Two checks keep these honest, and neither trusts the list it checks:
+
+- **The baseline against `src/`.** A test reads every `.ts`, `.tsx` and `.json` file
+  under `src/` for language declarations (`lang`, `languageCode` and `…Lang` keys and
+  attributes), independently of the baseline, and fails both ways: a declared tag the
+  baseline lacks, and a baseline tag nothing declares. The resolver's own tests, whose
+  tags are inputs to the functions under test and never rendered, are the one named
+  exclusion.
+- **The map against the content.** A test collects the tags in `course.json`,
+  `lo-config/` and the profile, and fails if the generated map lacks any.
 
 **Dev.** A small Vite plugin, `src/build/lang-map-plugin.ts`, watches `course.json`,
 `lo-config/` and the active profile. On a change it regenerates the map; if the bytes
 changed it triggers a full reload, and if they did not it does nothing, so an edit that
-adds no tag costs nothing and there is no reload loop. An invalid tag shows in Vite's
-error overlay with the file and the tag; fixing it clears the overlay.
+adds no tag costs nothing and there is no reload loop. Invalid JSON or an invalid tag
+shows in Vite's error overlay with the file and the tag, and the map keeps its last good
+version. The first good regeneration after an error reloads the page even when the bytes
+did not change (correcting a tag back to one already in the map), because the reload is
+what clears the overlay. A test runs this on a real Vite dev server, without restarting
+it, through a field the schemas accept today (a modal's `lang`).
 
 ### 14.3 PR dependencies and the minimal early fixture
 
@@ -885,7 +910,18 @@ ambiguity check runs before any bare-language fallback. The tests that pin it ar
 listed in the PR 1 plan,
 [`docs/process/2026-12-08-rtl-pr1-plan.md`](../process/2026-12-08-rtl-pr1-plan.md).
 
-### 14.5 Still gated
+### 14.5 PR 1 plan review (Ped, 2026-12-09)
+
+The review approved PR 1's scope and architecture and found four defects in the
+plan's code, each checked against the pinned CLDR 49 data and corrected above: `und`
+came out of the ambiguity generator (§4.1); the parser accepted `ar-Arabic` as a
+variant while its test expected a rejection (§4.1 step 1); an alias's script was lost,
+so `sh` would have resolved to Cyrl (§4.1 step 2); and the fixture check compared the
+map with the same hand-kept list that generated it (§14.2). It also replaced the dev
+check with one on a real server through a modal's `lang`, since span grammar arrives
+in PR 2.
+
+### 14.6 Still gated
 
 Implementation of any PR, publishing the RTL site, M2 language acceptance and M3 lesson
 migration each need Ped's separate go-ahead. This addendum and the PR 1 plan approve
