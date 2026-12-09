@@ -122,6 +122,10 @@ test.describe('select: answer, check, edit, reveal, reset', () => {
 
   test('starts with nothing answered', async () => {
     await expectFreshStart(exercise);
+    // Every unanswered box says what to do (2026-12-09).
+    await expect(exercise.locator('[data-select-placeholder]')).toHaveText(
+      Array(3).fill('Select answer'),
+    );
   });
 
   test('Check grades and offers Show answers; fixing the wrong one gives full marks', async () => {
@@ -141,9 +145,9 @@ test.describe('select: answer, check, edit, reveal, reset', () => {
     await choose('de Madrid', 'eres');
     await button(exercise, 'Check').click();
     await button(exercise, 'Show answers').click();
-    // The shown value is the trigger's `lang` span: the trigger's own text also holds
-    // the chevron icon's fallback glyph.
-    const shown = (words: string): Locator => blankIn(words).locator('span[lang]');
+    // The shown value is the trigger's value slot: the trigger's own text also holds
+    // the chevron icon's fallback glyph and the hidden copies that size the box.
+    const shown = (words: string): Locator => blankIn(words).locator('[data-slot="select-value"]');
     await expect(shown('de Madrid')).toHaveText('soy');
     await expect(shown('muy amable')).toHaveText('eres');
     await expect(shown('profesora de español')).toHaveText('es');

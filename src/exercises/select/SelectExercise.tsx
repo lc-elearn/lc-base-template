@@ -36,7 +36,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ExerciseOptionsSchema, type ExerciseOptions } from '@/config/lo-schema';
-import type { UiStringsOverride } from '@/config/ui-strings';
+import { resolveLabel, type UiStringsOverride } from '@/config/ui-strings';
 import { canRevealAnswers } from '@/exercises/lib/reveal';
 import {
   commitCheck,
@@ -67,9 +67,6 @@ import { TARGET_LANG } from '@/lib/lang';
 import { SelectExerciseConfigSchema, type SelectItem as SelectItemContent } from './select-schema';
 import { fillSelectAnswers, gradeSelect } from './select-grading';
 
-/** Trigger placeholder. Engine-specific UI text, not shared chrome — kept local. */
-const PLACEHOLDER = 'Select…';
-
 interface SelectState extends ScoringState {
   /** blankIndex → selected option index (as a string, base-ui's value type). */
   values: Record<number, string>;
@@ -89,6 +86,43 @@ const buildState = (
   preparedItems: prepareChoiceItems(items, options, mulberry32(seed)),
   seed,
 });
+
+/**
+ * Holds the shown value and, invisibly in the same grid cell, every option and the
+ * placeholder. The cell is as wide as the widest of them, so the closed box fits its
+ * longest option before and after a choice and does not jump when one is made
+ * (2026-12-09, the Russian course's set expressions). Hidden copies are `aria-hidden`
+ * and `invisible`: never read, never clicked, only measured. At phone width the box
+ * caps at its line (`max-w-full`) and the text wraps instead of overflowing.
+ */
+function SelectSizer({
+  options,
+  placeholder,
+  children,
+}: {
+  options: readonly string[];
+  placeholder: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className="grid min-w-0 flex-1 text-left *:col-start-1 *:row-start-1">
+      {children}
+      <span
+        data-select-sizer=""
+        aria-hidden="true"
+        className="invisible grid *:col-start-1 *:row-start-1"
+      >
+        <span>{placeholder}</span>
+        {options.map((option, index) => (
+          // Options repeat across blanks, never within one: the index keeps keys unique.
+          <span key={index} lang={TARGET_LANG}>
+            {option}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
 
 export default function SelectExercise({ config }: ExerciseComponentProps) {
   const uid = useId();
@@ -128,30 +162,53 @@ export default function SelectExercise({ config }: ExerciseComponentProps) {
     );
   }
 
+  const placeholder = resolveLabel('selectPlaceholder', labels);
+
   const renderBlank = (blankIndex: number, blanksMeta: ChoiceMeta[]): ReactNode => {
     const meta = blanksMeta[blankIndex];
     const value = state.values[blankIndex] ?? '';
     const selectId = `${uid}-blank-${blankIndex}`;
 
     return (
-      <span className="mx-1 inline-flex align-middle" key={selectId}>
+      <span className="mx-1 inline-flex max-w-full align-middle" key={selectId}>
         <label className="sr-only" htmlFor={selectId}>{`Answer for blank ${blankIndex + 1}`}</label>
-        <Select value={value} onValueChange={(next) => handleSelectChange(blankIndex, next ?? '')}>
+        {/* No answer is `null`, not '': base-ui shows a placeholder only for null. */}
+        <Select
+          value={value === '' ? null : value}
+          onValueChange={(next) => handleSelectChange(blankIndex, next ?? '')}
+        >
           <SelectTrigger
             id={selectId}
-            className="min-w-32 cursor-pointer hover:border-primary/60 hover:bg-muted/60 hover:[&_svg]:text-foreground"
+            className="max-w-full min-w-32 cursor-pointer gap-3 py-1.5 leading-snug data-[size=default]:h-auto data-[size=default]:min-h-8 pr-2.5 pl-3 whitespace-normal hover:border-primary/60 hover:bg-muted/60 hover:[&_svg]:text-foreground hover:[&_[data-select-placeholder]]:text-foreground data-popup-open:[&_[data-select-placeholder]]:text-foreground"
           >
-            <SelectValue placeholder={PLACEHOLDER}>
-              {(v) =>
-                v == null || v === '' ? null : (
-                  <span lang={TARGET_LANG}>{meta?.options[Number(v)] ?? null}</span>
-                )
-              }
-            </SelectValue>
+            <SelectSizer options={meta?.options ?? []} placeholder={placeholder}>
+              <SelectValue>
+                {(v) =>
+                  v == null || v === '' ? (
+                    // Muted at rest; full colour on the hovered or open trigger, whose darker
+                    // background in dark mode leaves muted text below 4.5:1 (axe, WebKit).
+                    <span data-select-placeholder="" className="text-muted-foreground">
+                      {placeholder}
+                    </span>
+                  ) : (
+                    <span lang={TARGET_LANG}>{meta?.options[Number(v)] ?? null}</span>
+                  )
+                }
+              </SelectValue>
+            </SelectSizer>
           </SelectTrigger>
-          <SelectContent lang={TARGET_LANG}>
+          {/* As wide as its longest option, never narrower than the box, never wider
+              than the screen. */}
+          <SelectContent
+            lang={TARGET_LANG}
+            className="w-max max-w-(--available-width) min-w-(--anchor-width)"
+          >
             {meta?.options.map((option, optionIndex) => (
-              <SelectItem key={`${selectId}-${optionIndex}`} value={String(optionIndex)}>
+              <SelectItem
+                key={`${selectId}-${optionIndex}`}
+                value={String(optionIndex)}
+                className="py-1.5 pl-3"
+              >
                 {option}
               </SelectItem>
             ))}

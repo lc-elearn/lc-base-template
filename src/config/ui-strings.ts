@@ -74,6 +74,8 @@ export const UiStringsSchema = z.strictObject({
   alsoAccepted: z.string().min(1),
   // Accessible names for controls with no readable text of their own
   blank: z.string().min(1),
+  // The select engine's closed box before an answer is chosen (2026-12-09)
+  selectPlaceholder: z.string().min(1),
   // Audio controls (listening / dictation exercises)
   play: z.string().min(1),
   pause: z.string().min(1),
@@ -141,6 +143,7 @@ const raw: UiStrings = {
   answerKey: 'Highlighted: what differs from yours',
   alsoAccepted: 'Also accepted:',
   blank: 'Blank',
+  selectPlaceholder: 'Select answer',
   play: 'Play',
   pause: 'Pause',
   listen: 'Listen',
