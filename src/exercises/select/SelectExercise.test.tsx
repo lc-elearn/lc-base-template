@@ -38,6 +38,14 @@ describe('SelectExercise closed box', () => {
     );
   });
 
+  // axe in dark mode (WebKit, CI): muted text on the hovered or open trigger's darker
+  // background measured 4.38:1. There the placeholder takes the full text colour.
+  test('the placeholder is full colour on a hovered or open box', () => {
+    const html = render('select-long');
+    expect(html).toContain('hover:[&amp;_[data-select-placeholder]]:text-foreground');
+    expect(html).toContain('data-popup-open:[&amp;_[data-select-placeholder]]:text-foreground');
+  });
+
   test('the placeholder can be reworded per exercise', () => {
     const fixture = selectFixtures.find((f) => f.id === 'select-long');
     const config = { ...(fixture?.config as object), labels: { selectPlaceholder: 'Elige' } };
