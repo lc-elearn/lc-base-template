@@ -29,6 +29,14 @@ const STEP_TIMEOUT = 20_000;
 /** beforeAll: server start plus the readiness check. */
 const SETUP_TIMEOUT = 30_000;
 const SENTINEL = 'lo-config/lo-01-test/modals/.watch-sentinel';
+/**
+ * The watcher Vite bundles (chokidar) drops a second `change` to the same file within
+ * 50 ms of the first: `_throttle(EV_CHANGE, path, 50)`, with no trailing event. An author
+ * edits seconds apart; the steps rewrite one file right after the last message, so each
+ * step write first waits out that window. One write per step, never a retry.
+ */
+const CHANGE_THROTTLE_MS = 50;
+const STEP_GAP_MS = CHANGE_THROTTLE_MS + 50;
 
 describe('isLangSource', () => {
   it.each([
@@ -86,12 +94,36 @@ describe('langMapPlugin on a real dev server', { timeout: STEP_TIMEOUT }, () => 
     (
       JSON.parse(readFileSync(join(root, LANG_MAP_PATH), 'utf8')) as { tags: { tag: string }[] }
     ).tags.map((t) => t.tag);
+  /** One step's single write, after the watcher's per-file throttle window. */
+  const writeStep = async (path: string, text: string) => {
+    await new Promise((resolve) => setTimeout(resolve, STEP_GAP_MS));
+    write(path, text);
+  };
   const mapBytes = () => readFileSync(join(root, LANG_MAP_PATH), 'utf8');
   /** Waits for the next message after `from` and returns it. */
-  const nextMessage = async (from: number) => {
-    await vi.waitFor(() => expect(sent.length).toBeGreaterThan(from), WAIT);
-    return sent[from];
+  /**
+   * Waits until a message has arrived since `from` and the latest one matches `expected`.
+   * The latest, not the first: one write can reach the watcher as two events (truncate,
+   * then write), so a late duplicate of the previous step's message may arrive first.
+   * A duplicate repeats the previous step's message, so it can never match this one.
+   */
+  const settle = async (from: number, expected: unknown) => {
+    await vi.waitFor(() => {
+      expect(sent.length).toBeGreaterThan(from);
+      expect(sent.at(-1)).toEqual(expected);
+    }, WAIT);
   };
+  const reload = { type: 'full-reload' };
+  const overlay = (message: string | RegExp) => ({
+    type: 'error',
+    err: {
+      message:
+        typeof message === 'string'
+          ? expect.stringContaining(message)
+          : expect.stringMatching(message),
+      stack: '',
+    },
+  });
 
   beforeAll(async () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'lang-map-dev-')));
@@ -134,53 +166,51 @@ describe('langMapPlugin on a real dev server', { timeout: STEP_TIMEOUT }, () => 
 
   it('adds a language absent from the map, and reloads', async () => {
     const from = sent.length;
-    write(MODAL, JSON.stringify({ content: ['x'], lang: 'fa' }));
-    expect(await nextMessage(from)).toEqual({ type: 'full-reload' });
+    await writeStep(MODAL, JSON.stringify({ content: ['x'], lang: 'fa' }));
+    await settle(from, reload);
     expect(mapTags()).toEqual(['en', 'es', 'fa']);
   });
 
   it('shows invalid JSON in the overlay, naming the file, and keeps the last good map', async () => {
     const before = mapBytes();
     const from = sent.length;
-    write(MODAL, '{ "content": ["x"], "lang": ');
-    const message = await nextMessage(from);
-    expect(message.type).toBe('error');
-    expect(message.err?.message).toContain(`${MODAL}: invalid JSON`);
+    await writeStep(MODAL, '{ "content": ["x"], "lang": ');
+    await settle(from, overlay(`${MODAL}: invalid JSON`));
     expect(mapBytes()).toBe(before);
   });
 
   it('shows a direction-ambiguous tag in the overlay, asking for a script', async () => {
     const from = sent.length;
-    write(MODAL, JSON.stringify({ content: ['x'], lang: 'pa' }));
-    const message = await nextMessage(from);
-    expect(message.type).toBe('error');
-    expect(message.err?.message).toMatch(
-      new RegExp(`${MODAL}: "pa": .*explicit script subtag \\(pa-Arab or pa-Guru\\)`),
+    await writeStep(MODAL, JSON.stringify({ content: ['x'], lang: 'pa' }));
+    await settle(
+      from,
+      overlay(new RegExp(`${MODAL}: "pa": .*explicit script subtag \\(pa-Arab or pa-Guru\\)`)),
     );
   });
 
   it('recovers when the tag is corrected back to one already in the map', async () => {
     const before = mapBytes();
     const from = sent.length;
-    write(MODAL, JSON.stringify({ content: ['x'], lang: 'fa' }));
+    await writeStep(MODAL, JSON.stringify({ content: ['x'], lang: 'fa' }));
     // No byte changes, yet the page reloads: the reload is what clears the overlay.
-    expect(await nextMessage(from)).toEqual({ type: 'full-reload' });
+    await settle(from, reload);
     expect(mapBytes()).toBe(before);
   });
 
   it('keeps working without a restart, and is quiet when nothing changes', async () => {
     let from = sent.length;
-    write(MODAL, JSON.stringify({ content: ['y'], lang: 'ar' }));
-    expect(await nextMessage(from)).toEqual({ type: 'full-reload' });
+    await writeStep(MODAL, JSON.stringify({ content: ['y'], lang: 'ar' }));
+    await settle(from, reload);
     expect(mapTags()).toEqual(['ar', 'en', 'es']);
 
     from = sent.length;
-    write(MODAL, JSON.stringify({ content: ['z'], lang: 'ar' }));
-    write('lo-config/lo-01-test/lo.json', JSON.stringify({ title: 'Renamed' }));
+    await writeStep(MODAL, JSON.stringify({ content: ['z'], lang: 'ar' }));
+    await writeStep('lo-config/lo-01-test/lo.json', JSON.stringify({ title: 'Renamed' }));
     // A later real change proves the quiet edits above were seen and sent nothing.
-    write('course.json', JSON.stringify({ languageCode: 'he' }));
-    expect(await nextMessage(from)).toEqual({ type: 'full-reload' });
-    expect(sent.slice(from)).toEqual([{ type: 'full-reload' }]);
+    await writeStep('course.json', JSON.stringify({ languageCode: 'he' }));
+    await settle(from, reload);
+    // Duplicate events of an unchanged, valid map send nothing, so exactly one reload.
+    expect(sent.slice(from)).toEqual([reload]);
     expect(mapTags()).toEqual(['ar', 'en', 'es', 'he']);
   });
 });
