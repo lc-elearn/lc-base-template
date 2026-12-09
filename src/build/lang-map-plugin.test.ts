@@ -5,6 +5,11 @@
  * `lang` (a field the schemas accept today; span grammar arrives in PR 2). Each step
  * edits a file on disk and waits for the real watcher, so this proves regeneration and
  * recovery end to end, not just the helpers.
+ *
+ * Before the first step, a sentinel handshake proves the watcher is live in the folder the
+ * steps write to: the sentinel (not JSON, so the plugin ignores it) is rewritten until the
+ * watcher reports it, within READY_MS, or the hook fails saying so. The steps themselves
+ * write once each and are never retried, so the first real write must be observed.
  */
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,7 +20,15 @@ import { LANG_BASELINE_PATH, LANG_MAP_PATH, regenerateLangMap } from './lang-map
 import { isLangSource, langMapPlugin } from './lang-map-plugin';
 
 const MODAL = 'lo-config/lo-01-test/modals/02-new/modal.json';
+/** How long one step waits for the watcher's message. */
 const WAIT = { timeout: 10_000, interval: 50 };
+/** How long the watcher has to report the sentinel before the hook fails. */
+const READY_MS = 15_000;
+/** Each step: its wait, plus room for a slow CI runner. */
+const STEP_TIMEOUT = 20_000;
+/** beforeAll: server start plus the readiness check. */
+const SETUP_TIMEOUT = 30_000;
+const SENTINEL = 'lo-config/lo-01-test/modals/.watch-sentinel';
 
 describe('isLangSource', () => {
   it.each([
@@ -31,7 +44,36 @@ describe('isLangSource', () => {
   });
 });
 
-describe('langMapPlugin on a real dev server', () => {
+/**
+ * Rewrites `path` every 100 ms until `watcher` reports it, failing explicitly after
+ * `limitMs`. Only the sentinel is retried; it never reaches the plugin.
+ */
+async function waitForWatcher(
+  watcher: ViteDevServer['watcher'],
+  path: string,
+  touch: () => void,
+  limitMs: number,
+): Promise<void> {
+  let seen = false;
+  const onEvent = (_event: string, file: string) => {
+    if (file === path) seen = true;
+  };
+  watcher.on('all', onEvent);
+  try {
+    const start = Date.now();
+    for (let n = 0; !seen; n += 1) {
+      if (Date.now() - start > limitMs) {
+        throw new Error(`the dev server's watcher did not report ${path} within ${limitMs} ms`);
+      }
+      touch();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  } finally {
+    watcher.off('all', onEvent);
+  }
+}
+
+describe('langMapPlugin on a real dev server', { timeout: STEP_TIMEOUT }, () => {
   let root: string;
   let server: ViteDevServer;
   const sent: { type: string; err?: { message: string } }[] = [];
@@ -74,16 +116,21 @@ describe('langMapPlugin on a real dev server', () => {
       sent.push(args[0] as (typeof sent)[number]);
       return (send as (...a: unknown[]) => void)(...args);
     });
-    await new Promise<void>((resolve) => {
-      server.watcher.once('ready', () => resolve());
-      setTimeout(resolve, 1_000);
-    });
-  });
+    let touches = 0;
+    await waitForWatcher(
+      server.watcher,
+      join(root, SENTINEL),
+      () => write(SENTINEL, String((touches += 1))),
+      READY_MS,
+    );
+    // The handshake reached nothing but the sentinel: no regeneration, no message.
+    expect(sent).toEqual([]);
+  }, SETUP_TIMEOUT);
 
   afterAll(async () => {
     await server?.close();
     rmSync(root, { recursive: true, force: true });
-  });
+  }, SETUP_TIMEOUT);
 
   it('adds a language absent from the map, and reloads', async () => {
     const from = sent.length;
