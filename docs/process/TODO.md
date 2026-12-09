@@ -95,10 +95,10 @@ left, in order:
     docs brought back in line with the code (below).
 11. **E30 — DONE 2026-10-21**: a roadmap beyond the queue, right-to-left first (below).
     **RTL spec (2026-12-08): in review**, branch `claude/docs-rtl-spec-ae5a76`, not pushed:
-    [`docs/specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md). Open: the
-    addendum (language-map bootstrap, collection, dev regeneration, PR dependencies), three
-    spec fixes and the PR 1 plan. Implementation, publishing, M2 and M3 each need Ped's
-    go-ahead.
+    [`docs/specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md), with the
+    §14 addendum (2026-12-09), and the PR 1 plan
+    [`2026-12-08-rtl-pr1-plan.md`](2026-12-08-rtl-pr1-plan.md). Implementation, publishing,
+    M2 and M3 each need Ped's go-ahead.
 12. **E31 — DONE 2026-10-22**: the CULP syllabi as a read-only reference, and a
     `culp-syllabus` skill that checks a teacher's material against them (below).
 13. **E32 — DONE 2026-10-22**: no generator; the CULP notes are supplied by hand and
