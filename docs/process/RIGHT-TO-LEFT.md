@@ -5,8 +5,8 @@
 is approved in principle and PR 1 is in review as
 [PR 204](https://github.com/lc-elearn/lc-base-template/pull/204); everything after PR 1
 still needs Ped's go-ahead. Its §2 is the single list of decisions, so this file only summarises them.
-When the spec is approved, the work gets E67 in [`TODO.md`](TODO.md) and ROADMAP item 1
-shrinks to a pointer (as [`../ROADMAP.md`](../ROADMAP.md) says items do).
+The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in
+PR 14 (spec §10), as [`../ROADMAP.md`](../ROADMAP.md) says items do.
 
 Last updated 8 December 2026, after the brainstorm.
 
