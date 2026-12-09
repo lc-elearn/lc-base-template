@@ -179,12 +179,14 @@ export default function SelectExercise({ config }: ExerciseComponentProps) {
         >
           <SelectTrigger
             id={selectId}
-            className="max-w-full min-w-32 cursor-pointer gap-3 py-1.5 leading-snug data-[size=default]:h-auto data-[size=default]:min-h-8 pr-2.5 pl-3 whitespace-normal hover:border-primary/60 hover:bg-muted/60 hover:[&_svg]:text-foreground"
+            className="max-w-full min-w-32 cursor-pointer gap-3 py-1.5 leading-snug data-[size=default]:h-auto data-[size=default]:min-h-8 pr-2.5 pl-3 whitespace-normal hover:border-primary/60 hover:bg-muted/60 hover:[&_svg]:text-foreground hover:[&_[data-select-placeholder]]:text-foreground data-popup-open:[&_[data-select-placeholder]]:text-foreground"
           >
             <SelectSizer options={meta?.options ?? []} placeholder={placeholder}>
               <SelectValue>
                 {(v) =>
                   v == null || v === '' ? (
+                    // Muted at rest; full colour on the hovered or open trigger, whose darker
+                    // background in dark mode leaves muted text below 4.5:1 (axe, WebKit).
                     <span data-select-placeholder="" className="text-muted-foreground">
                       {placeholder}
                     </span>
