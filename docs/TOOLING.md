@@ -1365,8 +1365,11 @@ them". 10 tests cover the edges.
 - **LTR regression check:** `bun scripts/dist-diff.ts <before-dist> <after-dist>`
   compares two builds with Vite's asset hashes dropped (`src/build/dist-compare.ts`):
   pages, stylesheets, other text and binaries must match; changed scripts are listed,
-  not failed, since any new import renames the bundle. Behaviour is the browser suite's
-  job. Build the base commit in a scratch worktree, build the branch, compare.
+  not failed, since any new import renames the bundle. A reference to a stylesheet,
+  font or image keeps a digest of what it names, so a page that switches stylesheet is a
+  change even when both builds hold both; two scripts that share a name once hashes are
+  dropped fail the check as ambiguous rather than be guessed. Behaviour is the browser
+  suite's job. Build the base commit in a scratch worktree, build the branch, compare.
 
 ### markdown-it — the docs hub's renderer _(buildlist 18, spec §14)_
 

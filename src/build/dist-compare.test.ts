@@ -49,7 +49,13 @@ describe('compareDist', () => {
       'favicon.png': Buffer.from([1, 2, 3]),
     });
     const c = compareDist(before, after);
-    expect(c).toEqual({ missing: [], added: [], changed: [], changedScripts: ['assets/main.js'] });
+    expect(c).toEqual({
+      missing: [],
+      added: [],
+      changed: [],
+      changedScripts: ['assets/main.js'],
+      ambiguous: [],
+    });
     expect(isRegression(c)).toBe(false);
   });
 
@@ -76,8 +82,10 @@ describe('compareDist', () => {
     expect(c).toEqual({
       missing: ['assets/main.css'],
       added: ['robots.txt'],
-      changed: ['favicon.png'],
+      // index.html too: the stylesheet it names is gone, so its reference changed.
+      changed: ['favicon.png', 'index.html'],
       changedScripts: [],
+      ambiguous: [],
     });
     expect(isRegression(c)).toBe(true);
   });
@@ -88,5 +96,54 @@ describe('compareDist', () => {
     expect(isRegression(compareDist(a, b))).toBe(false);
     const c = dist({ 'assets/x-ZZZZZZZZ.css': 'a{}', 'assets/x-YYYYYYYY.css': 'c{}' });
     expect(compareDist(a, c).changed).toEqual(['assets/x.css']);
+  });
+
+  it('sees a page switch to another stylesheet even when both builds hold both', () => {
+    // Codex's counterexample (PR 204 review): same files, the page's reference moved.
+    const red = 'h1{color:red}';
+    const blue = 'h1{color:blue}';
+    const a = dist({
+      'index.html': page('main-AAAAAAAA.js', 'x-RRRRRRRR.css'),
+      'assets/main-AAAAAAAA.js': 'console.log(1)',
+      'assets/x-RRRRRRRR.css': red,
+      'assets/x-BBBBBBBB.css': blue,
+    });
+    const b = dist({
+      'index.html': page('main-AAAAAAAA.js', 'x-BBBBBBBB.css'),
+      'assets/main-AAAAAAAA.js': 'console.log(1)',
+      'assets/x-RRRRRRRR.css': red,
+      'assets/x-BBBBBBBB.css': blue,
+    });
+    const c = compareDist(a, b);
+    expect(c.changed).toContain('index.html');
+    expect(isRegression(c)).toBe(true);
+  });
+
+  it('follows a reference to the content it names, through a stylesheet to its font', () => {
+    const css = (font: string) => `@font-face{src:url(/c/assets/font-${font}.woff2)}`;
+    const a = dist({
+      'index.html': page('main-AAAAAAAA.js', 'main-CCCCCCCC.css'),
+      'assets/main-AAAAAAAA.js': 'console.log(1)',
+      'assets/main-CCCCCCCC.css': css('FFFFFFFF'),
+      'assets/font-FFFFFFFF.woff2': Buffer.from([1]),
+    });
+    const b = dist({
+      'index.html': page('main-AAAAAAAA.js', 'main-DDDDDDDD.css'),
+      'assets/main-AAAAAAAA.js': 'console.log(1)',
+      'assets/main-DDDDDDDD.css': css('GGGGGGGG'),
+      'assets/font-GGGGGGGG.woff2': Buffer.from([2]),
+    });
+    const c = compareDist(a, b);
+    expect(c.changed).toEqual(['assets/font.woff2', 'assets/main.css', 'index.html']);
+  });
+
+  it('fails explicitly when two scripts lose their hashes to the same name', () => {
+    // A script's content is expected to change, so a reference to one cannot be tied to
+    // its content: with two of one name, which one a page loads would be lost.
+    const a = dist({ 'assets/chunk-AAAAAAAA.js': '1', 'assets/chunk-BBBBBBBB.js': '2' });
+    const b = dist({ 'assets/chunk-AAAAAAAA.js': '1', 'assets/chunk-BBBBBBBB.js': '2' });
+    const c = compareDist(a, b);
+    expect(c.ambiguous).toEqual(['assets/chunk.js']);
+    expect(isRegression(c)).toBe(true);
   });
 });

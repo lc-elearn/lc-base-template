@@ -10,7 +10,7 @@ session, on either machine.
 | `2026-08-06-post-phase-d-handover.md` | state snapshot at end of Phase D, plus the §5 decision log |
 | [`../ROADMAP.md`](../ROADMAP.md)      | larger work beyond this queue, each with its trigger       |
 
-**Last updated:** 2026-12-09 · **HEAD:** see `git log` · **Suite:** 247 files · 3072 tests green
+**Last updated:** 2026-12-09 · **HEAD:** see `git log` · **Suite:** 247 files · 3081 tests green
 (Vitest) · 207 Playwright tests (69 × 3 browsers, `bun run test:e2e`; the 9 for the `home` mode not built skip) plus 171 on a `DEBUG=1` build (57 × 3, `e2e/debug/`) · CI green · `main` protected since 2026-10-21 (job E1).
 
 Non-negotiable constraints for every job below live in
