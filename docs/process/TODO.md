@@ -97,7 +97,9 @@ left, in order:
     **RTL spec (2026-12-08): in review**, branch `claude/docs-rtl-spec-ae5a76`, not pushed:
     [`docs/specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md), with the
     §14 addendum (2026-12-09), and the PR 1 plan
-    [`2026-12-08-rtl-pr1-plan.md`](2026-12-08-rtl-pr1-plan.md). Implementation, publishing,
+    [`2026-12-08-rtl-pr1-plan.md`](2026-12-08-rtl-pr1-plan.md). **PR 1 (language resolver
+    and map) implemented 2026-12-09** on `feat/rtl-lang-map`, after the plan review's
+    corrections; not pushed, no PR yet. Rendering changes (PR 2 on), pushing, publishing,
     M2 and M3 each need Ped's go-ahead.
 12. **E31 — DONE 2026-10-22**: the CULP syllabi as a read-only reference, and a
     `culp-syllabus` skill that checks a teacher's material against them (below).

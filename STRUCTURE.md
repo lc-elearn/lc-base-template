@@ -112,7 +112,8 @@ fixed `BASE_URL`, and that is what makes it work. **Guard c** checks the form;
 | `src/config/`        | **The content contract** — Zod schemas, course config (with the `home` setting and its Node reader, `course-json-disk.ts`), UI strings.                                                                                                                                                       |
 | `src/styles/`        | **The theme** — the token chain. See [`DESIGNER.md`](DESIGNER.md).                                                                                                                                                                                                                            |
 | `src/guards/`        | **The eight repo-wide invariant sweeps** (guards b–i; guard a is the Zod schemas in `src/config/` and each engine's `<type>-schema.ts`). `bun run guards`.                                                                                                                                    |
-| `src/build/`         | Build-time helpers importable by Vite — prerender HTML, dev-server LO pages, docs→HTML, debug entries, `@source` check.                                                                                                                                                                       |
+| `src/build/`         | Build-time helpers importable by Vite — prerender HTML, dev-server LO pages, docs→HTML, debug entries, `@source` check, the language map (CLDR resolver, tag collector, dev plugin), the build comparison.                                                                                    |
+| `src/generated/`     | **Generated, git-ignored** — `lang-map.json`, written by `bun run lang:map`. Never edited by hand.                                                                                                                                                                                            |
 | `src/lib/`           | Small shared utilities — asset paths, heading ids, language tagging, reduced motion, scroll-to-top, scroll-spy rules, the icon sprite.                                                                                                                                                        |
 | `src/hooks/`         | React hooks — theme, hydration state, viewport, scroll-spy, reveal-while-in-view.                                                                                                                                                                                                             |
 | `src/audio/`         | Audio playback manager and its hook; `row-clip.ts`, the helper a row uses to play its clip from a click anywhere on it.                                                                                                                                                                       |
@@ -172,10 +173,12 @@ Run by `bun`, outside the Vite bundle. Two rules apply here, and equally to
 - Anything reachable from `vite.config.ts` must avoid `@/…` alias imports — the
   config is bundled before its own `resolve.alias` exists.
 
-| Script                  | Does                                                                                              |
-| ----------------------- | ------------------------------------------------------------------------------------------------- |
-| `scripts/prerender.tsx` | After `vite build`: writes the front page (the landing page, or the one lesson) + one HTML per LO |
-| `scripts/docs-tree.ts`  | Regenerates the tree in this file (`bun run docs:tree`)                                           |
+| Script                  | Does                                                                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `scripts/prerender.tsx` | After `vite build`: writes the front page (the landing page, or the one lesson) + one HTML per LO           |
+| `scripts/docs-tree.ts`  | Regenerates the tree in this file (`bun run docs:tree`)                                                     |
+| `scripts/lang-map.ts`   | Before dev, build, lint and test: writes the git-ignored `src/generated/lang-map.json` (`bun run lang:map`) |
+| `scripts/dist-diff.ts`  | Compares two `dist/` folders with asset hashes dropped: the LTR regression check                            |
 
 ## `docs/` — the written record
 
