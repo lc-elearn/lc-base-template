@@ -113,7 +113,8 @@ resolveLanguage(tag: string): { ok: true; tag: string; script: string; dir: 'ltr
   the first client render (hard constraint 4).
 - **Source data, pinned.** The npm package `cldr-core` at one pinned version (its
   `likelySubtags`, `aliases` and `scriptMetadata`, the last giving each script's
-  direction), read only by a build-time script in Node. The version is named in the
+  direction: YES (right to left), NO (left to right) or UNKNOWN; a tag whose script is
+  UNKNOWN, such as `ar-Zyyy`, is an error, never read as left to right), read only by a build-time script in Node. The version is named in the
   generated file and changed only by a deliberate PR.
 - **Two layers, so the bundle stays small.**
   1. **Build time (Node), full data:** every language tag in the course (the

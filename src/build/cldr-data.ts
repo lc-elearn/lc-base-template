@@ -18,8 +18,13 @@ export interface CldrData {
   languageAlias: Readonly<Record<string, string>>;
   /** Every ISO 15924 script CLDR describes. */
   knownScripts: ReadonlySet<string>;
-  /** The scripts CLDR marks right to left. */
+  /** The scripts CLDR marks right to left (`rtl: "YES"`). */
   rtlScripts: ReadonlySet<string>;
+  /**
+   * The scripts CLDR marks left to right (`rtl: "NO"`). A known script in neither set is
+   * one CLDR marks UNKNOWN (Zyyy, Zinh, Zzzz, Brai): the resolver rejects it, never guesses.
+   */
+  ltrScripts: ReadonlySet<string>;
 }
 
 interface LikelyFile {
@@ -52,5 +57,6 @@ export function loadCldr(): CldrData {
     ),
     knownScripts: new Set(Object.keys(scripts)),
     rtlScripts: new Set(Object.keys(scripts).filter((s) => scripts[s].rtl === 'YES')),
+    ltrScripts: new Set(Object.keys(scripts).filter((s) => scripts[s].rtl === 'NO')),
   };
 }

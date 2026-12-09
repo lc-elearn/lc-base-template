@@ -96,6 +96,18 @@ describe('regenerateLangMap', () => {
     expect(readFileSync(join(root, LANG_MAP_PATH), 'utf8')).toBe(before);
   });
 
+  it('returns a script of unknown direction as an error and keeps the last good map', () => {
+    const root = project(JSON.stringify({ languageCode: 'ar' }));
+    regenerateLangMap(root);
+    const before = readFileSync(join(root, LANG_MAP_PATH), 'utf8');
+    writeFileSync(join(root, 'course.json'), JSON.stringify({ languageCode: 'ar-Zyyy' }));
+    expect(regenerateLangMap(root)).toEqual({
+      changed: false,
+      errors: [expect.stringMatching(/^course\.json: "ar-Zyyy": .*direction is unknown/)],
+    });
+    expect(readFileSync(join(root, LANG_MAP_PATH), 'utf8')).toBe(before);
+  });
+
   it('returns a bad tag as an error and writes nothing', () => {
     const root = project(JSON.stringify({ languageCode: 'pa' }));
     expect(regenerateLangMap(root)).toEqual({

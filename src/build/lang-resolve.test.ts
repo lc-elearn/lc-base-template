@@ -25,6 +25,15 @@ describe('loadCldr', () => {
     expect(cldr.rtlScripts.has('Latn')).toBe(false);
     expect(cldr.knownScripts.has('Guru')).toBe(true);
   });
+  it("keeps CLDR's YES, NO and UNKNOWN apart: unknown is neither direction", () => {
+    expect(cldr.ltrScripts.has('Latn')).toBe(true);
+    expect(cldr.ltrScripts.has('Arab')).toBe(false);
+    for (const s of ['Zyyy', 'Zinh', 'Zzzz', 'Brai']) {
+      expect(cldr.knownScripts.has(s)).toBe(true);
+      expect(cldr.rtlScripts.has(s)).toBe(false);
+      expect(cldr.ltrScripts.has(s)).toBe(false);
+    }
+  });
   it('reads aliases with every subtag of their replacement', () => {
     expect(cldr.languageAlias.sh).toBe('sr-Latn');
     expect(cldr.languageAlias.prs).toBe('fa-AF');
@@ -158,6 +167,12 @@ describe('resolveLanguage — policy', () => {
 
   it('never falls back to LTR on failure', () => {
     expect(resolveLanguage(cldr, 'pa')).not.toHaveProperty('dir');
+  });
+});
+
+describe('resolveLanguage — a script of unknown direction is rejected, never guessed', () => {
+  it.each(['ar-Zyyy', 'fa-Zinh', 'he-Zzzz', 'en-Brai'])('%s', (tag) => {
+    expect(err(tag)).toMatch(/direction is unknown/);
   });
 });
 

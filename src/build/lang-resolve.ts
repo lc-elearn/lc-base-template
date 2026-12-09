@@ -66,6 +66,13 @@ export function inferLikelyScript(
   return regional ?? scriptOf(cldr.likely[language]);
 }
 
+/** CLDR's direction for a script; undefined when CLDR marks it UNKNOWN or omits it. */
+function directionOf(cldr: CldrData, script: string): 'ltr' | 'rtl' | undefined {
+  if (cldr.rtlScripts.has(script)) return 'rtl';
+  if (cldr.ltrScripts.has(script)) return 'ltr';
+  return undefined;
+}
+
 const LANGUAGE_KEY = /^([a-z]{2,3})(?:-(?:[A-Z]{2}|\d{3}))?$/;
 
 /** Every script CLDR's bare and language–region entries give each language, `und` aside. */
@@ -87,7 +94,7 @@ function scriptsByLanguage(cldr: CldrData): Map<string, Set<string>> {
  */
 export function ambiguousLanguages(cldr: CldrData): ReadonlyMap<string, readonly string[]> {
   const both = [...scriptsByLanguage(cldr)].filter(
-    ([, s]) => new Set([...s].map((x) => cldr.rtlScripts.has(x))).size > 1,
+    ([, s]) => new Set([...s].map((x) => directionOf(cldr, x) ?? 'unknown')).size > 1,
   );
   return new Map(both.map(([language, s]) => [language, [...s].sort()]));
 }
@@ -107,12 +114,17 @@ const fail = (written: string, why: string): { ok: false; error: string } => ({
   error: `"${written}": ${why}`,
 });
 
-const done = (cldr: CldrData, tag: string, script: string): Resolution => ({
-  ok: true,
-  tag,
-  script,
-  dir: cldr.rtlScripts.has(script) ? 'rtl' : 'ltr',
-});
+/** Success only when CLDR states the script's direction; UNKNOWN is an error, never LTR. */
+function done(cldr: CldrData, written: string, tag: string, script: string): Resolution {
+  const dir = directionOf(cldr, script);
+  if (!dir) {
+    return fail(
+      written,
+      `script "${script}": its direction is unknown in CLDR, so the course cannot lay it out; name a script with a known direction, ${EXAMPLES}`,
+    );
+  }
+  return { ok: true, tag, script, dir };
+}
 
 /** Steps 1–2: syntax, then aliases. A replacement brings every subtag it carries. */
 function canonical(cldr: CldrData, written: string): ParsedTag {
@@ -154,11 +166,11 @@ export function resolveLanguage(cldr: CldrData, written: string): Resolution {
   // Step 3: an explicit script wins.
   if (script) {
     if (!cldr.knownScripts.has(script)) return fail(written, `unknown script "${script}"`);
-    return done(cldr, tag, script);
+    return done(cldr, written, tag, script);
   }
   // Step 4: an exact language–region entry decides.
   const regional = region ? scriptOf(cldr.likely[`${language}-${region}`]) : undefined;
-  if (regional) return done(cldr, tag, regional);
+  if (regional) return done(cldr, written, tag, regional);
   // Step 5: the ambiguity check, before any bare fallback.
   const both = ambiguousScripts(cldr, language);
   if (both) {
@@ -170,5 +182,5 @@ export function resolveLanguage(cldr: CldrData, written: string): Resolution {
   // Step 6: the bare language's likely script.
   const bare = scriptOf(cldr.likely[language]);
   if (!bare) return fail(written, `CLDR gives no script for "${language}"`);
-  return done(cldr, tag, bare);
+  return done(cldr, written, tag, bare);
 }
