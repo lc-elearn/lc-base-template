@@ -123,3 +123,9 @@ test('fillLabel fills every named placeholder, and leaves others alone', () => {
 test('fillLabel inserts a value literally, even one with $ replacement patterns', () => {
   expect(fillLabel('Hide {language}', { language: "$& $$ $'" })).toBe("Hide $& $$ $'");
 });
+
+// The select engine's closed box before an answer (2026-12-09).
+test('ui-strings: the select placeholder exists and can be reworded', () => {
+  expect(resolveLabel('selectPlaceholder')).toBe('Select answer');
+  expect(resolveLabel('selectPlaceholder', { selectPlaceholder: 'Choose' })).toBe('Choose');
+});
