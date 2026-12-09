@@ -56,6 +56,24 @@ export const selectFixtures: ShowcaseFixture[] = [
     } satisfies SelectConfigInput,
   },
   {
+    // Long set expressions in a passage, as the Russian course's set-expression lessons
+    // have (2026-12-09): the box must be as wide as its longest option, closed and open.
+    id: 'select-long',
+    title: 'select — inline passage, long options',
+    type: 'select',
+    config: {
+      type: 'select',
+      content: {
+        layoutMode: 'inline-passage',
+        items: [
+          {
+            text: '— ¿Y tus vecinos? — Viven [como el perro y el gato|*como uña y carne|sin preocupaciones].',
+          },
+        ],
+      },
+    } satisfies SelectConfigInput,
+  },
+  {
     id: 'select-multi-blank',
     title: 'select — multiple blanks per sentence',
     type: 'select',

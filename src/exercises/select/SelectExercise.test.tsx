@@ -25,3 +25,30 @@ describe('SelectExercise width', () => {
     expect(render('select-inline')).toMatch(/^<div class="flex flex-col gap-4">/);
   });
 });
+
+// Russian set-expression lessons (2026-12-09): the closed box was narrower than its
+// longest option and showed no placeholder.
+describe('SelectExercise closed box', () => {
+  const longOptions = ['como el perro y el gato', 'como uña y carne', 'sin preocupaciones'];
+
+  test('an empty blank shows the muted "Select answer" placeholder', () => {
+    const html = render('select-long');
+    expect(html).toMatch(
+      /<span[^>]*data-select-placeholder=""[^>]*class="[^"]*text-muted-foreground[^"]*"[^>]*>Select answer<\/span>/,
+    );
+  });
+
+  test('the placeholder can be reworded per exercise', () => {
+    const fixture = selectFixtures.find((f) => f.id === 'select-long');
+    const config = { ...(fixture?.config as object), labels: { selectPlaceholder: 'Elige' } };
+    expect(renderToStaticMarkup(<SelectExercise config={config} />)).toContain('>Elige</span>');
+  });
+
+  test('the box reserves the width of every option, hidden from assistive tech', () => {
+    const html = render('select-long');
+    const sizer = html.match(/<span[^>]*data-select-sizer=""[^>]*>(.*?)<\/span><\/span>/);
+    expect(sizer, 'a sizer inside the trigger').not.toBeNull();
+    expect(sizer?.[0]).toContain('aria-hidden="true"');
+    for (const option of longOptions) expect(sizer?.[0]).toContain(`>${option}</span>`);
+  });
+});
