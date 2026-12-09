@@ -33,7 +33,9 @@ bun run format && bun run lint && bun run lint:css && bun run test:coverage && b
   (`docs/TOOLING.md`, "Browser tests"). The debug pages have a second suite, which CI
   also runs; when a change touches them, run it too (same section).
 - Use `bun run test` (Vitest). **Never `bun test`** — Bun's runner throws on the
-  `import.meta.glob` in `src/lo/load-lo-glob.ts` and reports a false failure.
+  `import.meta.glob` in `src/lo/load-lo-glob.ts` and reports a false failure. Calling
+  `vitest` or `tsc -b` directly needs `bun run lang:map` once first: the language map they
+  import is generated and git-ignored (`docs/TOOLING.md`, "Language map").
 - `bun run guards` is the fast invariant sweep (~1s). A subset of `test`, never a
   substitute for the gate above.
 - Run the gate before every commit. Do not report success without running it. The

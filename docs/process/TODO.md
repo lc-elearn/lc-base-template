@@ -94,13 +94,15 @@ left, in order:
 10. **E29 — DONE 2026-10-21**: a docs drift sweep; about 45 statements in the living
     docs brought back in line with the code (below).
 11. **E30 — DONE 2026-10-21**: a roadmap beyond the queue, right-to-left first (below).
-    **RTL spec (2026-12-08): in review**, branch `claude/docs-rtl-spec-ae5a76`, not pushed:
+    **RTL spec (2026-12-08): architecture approved in principle 2026-12-09**:
     [`docs/specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md), with the
-    §14 addendum (2026-12-09), and the PR 1 plan
+    §14 addendum, and the PR 1 plan
     [`2026-12-08-rtl-pr1-plan.md`](2026-12-08-rtl-pr1-plan.md). **PR 1 (language resolver
-    and map) implemented 2026-12-09** on `feat/rtl-lang-map`, after the plan review's
-    corrections; not pushed, no PR yet. Rendering changes (PR 2 on), pushing, publishing,
-    M2 and M3 each need Ped's go-ahead.
+    and generated map) in review** as
+    [PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (branch
+    `feat/rtl-lang-map`, which also carries the spec commits); all five CI checks green on
+    `437e9f9`. Merging it, PR 2 onwards (rendering), publishing, M2 and M3 each need Ped's
+    go-ahead.
 12. **E31 — DONE 2026-10-22**: the CULP syllabi as a read-only reference, and a
     `culp-syllabus` skill that checks a teacher's material against them (below).
 13. **E32 — DONE 2026-10-22**: no generator; the CULP notes are supplied by hand and
@@ -2831,6 +2833,13 @@ rather than the Language Centre's course factory; the maintainer took three smal
   that step. Its fourth test holds the five check names to
   `docs/BRANCH_PROTECTION.md`'s list; it passed before and after, and failed when a
   matrix name was changed by hand. Step timings from CI: in the pull request.
+  **Revised 2026-12-09 (PR 204):** a healthy install now takes 116–126 s, 90 s of it the
+  dbus-broker trigger, so 120-second tries cut healthy installs off; and apt runs dpkg in
+  its own session, so the stopped try left dpkg holding the lock and the recovery's
+  `dpkg --configure -a` failed at once. Now two tries of 210 s inside the step's nine
+  minutes, a bounded wait (at most 90 s) before the second try until no dpkg or apt
+  process is left (failing explicitly otherwise), and `DPkg::Lock::Timeout "60"` for
+  apt. No lock file is ever removed; a last failed try still fails the step.
 - **E39 — the retiring flip cue picks from ten exits. DONE 2026-10-23** (maintainer's
   request, branch `feat/flip-cue-ten-exits`). E21's four exits (peel, pop, wave, tuck,
   weighted 35/35/15/15) gain six, chosen from a demo of ten: **fold** (folds over its

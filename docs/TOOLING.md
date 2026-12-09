@@ -91,7 +91,7 @@ Layer 1 is the carrot; layers 2–4 are the stick.
 
 ### Vitest — test runner (and why NOT `bun test`)
 
-- **What:** the Vite-native test runner. Runs via `bun run test` (`vitest run`) — Bun
+- **What:** the Vite-native test runner. Runs via `bun run test` (`bun run lang:map && vitest run`, "Language map" below) — Bun
   still executes it, so the "everything is Bun" workflow is intact; only the runner
   under the hood is Vitest.
 - **Why Vitest, not Bun's built-in `bun test`:** two reasons.

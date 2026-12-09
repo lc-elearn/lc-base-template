@@ -1,8 +1,10 @@
 # Right to left — working notes
 
 **The entry point for the right-to-left (RTL) work.** Start here. The design is
-[`../specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md), a draft awaiting
-Ped's approval; its §2 is the single list of decisions, so this file only summarises them.
+[`../specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md): its architecture
+is approved in principle and PR 1 is in review as
+[PR 204](https://github.com/lc-elearn/lc-base-template/pull/204); everything after PR 1
+still needs Ped's go-ahead. Its §2 is the single list of decisions, so this file only summarises them.
 When the spec is approved, the work gets E67 in [`TODO.md`](TODO.md) and ROADMAP item 1
 shrinks to a pointer (as [`../ROADMAP.md`](../ROADMAP.md) says items do).
 
