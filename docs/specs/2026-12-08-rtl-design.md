@@ -99,11 +99,11 @@ other language.
 
 ### 4.1 The resolver
 
-**Proposal.** One pure function in `src/lib/`, the only place a direction is ever worked
-out:
+**Proposal.** One resolver, run at build time in Node (`src/build/`), the only place a
+direction is ever worked out; at run time the answer is only looked up (§14.1):
 
 ```ts
-resolveLanguage(tag: string): { script: string | undefined; dir: 'ltr' | 'rtl' }
+resolveLanguage(tag: string): { ok: true; tag: string; script: string; dir: 'ltr' | 'rtl' } | { ok: false; error: string }
 ```
 
 - **Deterministic everywhere.** No `Intl` at run time: Bun (which prerenders), Node and
@@ -116,11 +116,13 @@ resolveLanguage(tag: string): { script: string | undefined; dir: 'ltr' | 'rtl' }
   generated file and changed only by a deliberate PR.
 - **Two layers, so the bundle stays small.**
   1. **Build time (Node), full data:** every language tag in the course (the
-     `languageCode` and every `lang` in segments and spans, collected from the content
-     with `load-lo-disk.ts`) is validated and resolved against the pinned data.
+     `languageCode` and every `lang` in segments and spans, collected by reading the raw
+     JSON structurally, without the schemas, §14.2) is validated and resolved against
+     the pinned data.
   2. **Run time (Bun prerender and browser), a generated map** of exactly those tags to
-     `{ script, dir }`, emitted by a build plugin reachable from `vite.config.ts` (so with
-     no `@/` imports, hard constraint 1). The same map serves the prerender and the
+     `{ script, dir }`, written to disk by `scripts/lang-map.ts` before anything compiles
+     and kept current in dev by a Vite plugin (§14.1, no `@/` imports, hard constraint
+     1). The same map serves the prerender and the
      client, so they cannot disagree (hard constraint 4). A tag missing from the map at
      run time is a load error, never a guess.
 - **How a tag resolves at build time**, in this order:
@@ -130,24 +132,40 @@ resolveLanguage(tag: string): { script: string | undefined; dir: 'ltr' | 'rtl' }
   2. **Aliases.** Deprecated codes are canonicalised from CLDR's aliases (`iw` → `he`,
      `ji` → `yi`), and the content check asks the author to write the canonical form.
   3. **Script subtag wins** when present and known: `ar-Latn` → Latn, LTR
-     (transliteration); `pa-Arab` → Arab, RTL; `az-Latn` → Latn, LTR.
-  4. **Otherwise CLDR likely subtags,** with the region when there is one: `pa` → Guru,
-     LTR; `pa-PK` → Arab, RTL; `az-IR` → Arab, RTL; `ar-EG`, `fa-AF`, `ur-IN` → Arab,
-     RTL; `es`, `ru`, `zh` → their scripts, LTR. A region changes direction only through
-     the script CLDR infers for that language and region.
+     (transliteration); `pa-Arab` → Arab, RTL; `pa-Guru` → Guru, LTR; `az-Latn` → Latn,
+     LTR.
+  4. **Otherwise the region, through CLDR likely subtags,** when the pinned data has an
+     entry for that exact language and region: `pa-PK` → Arab, RTL; `az-IR` → Arab, RTL;
+     `ar-EG`, `ur-IN` → Arab, RTL. A region changes direction only through the script CLDR
+     infers for that language and region.
+  5. **Ambiguity check, before any bare-language fallback.** If the tag has no script
+     subtag and no region entry decided it, and the language is **direction-ambiguous**
+     (below), the tag is rejected: `pa`, `pa-GB` (no CLDR entry for that region) and
+     `az` are errors asking for `pa-Guru`/`pa-Arab` or `az-Latn`/`az-Arab`.
+  6. **Otherwise the bare language's likely subtags:** `ar`, `fa`, `ur`, `he` → their
+     script, RTL; `fa-AF` (no regional entry in CLDR 49) → falls back to `fa` → Arab,
+     RTL; `es`, `ru`, `zh` → their scripts, LTR.
+- **Raw inference and validation policy are separate functions.** `inferLikelyScript`
+  reports what the pinned CLDR data says and nothing more (`pa` → Guru, as CLDR has
+  it). `resolveLanguage` applies our policy on top of it (steps 1–6) and is the only
+  function the build and the run-time map use. A test pins each: CLDR's raw answer for
+  `pa` is Guru; our policy's answer for `pa` is an error.
 - **The three outcomes:**
 
-  | Situation                                                                                                                                                                                                                  | Behaviour                                                                                          |
-  | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-  | Malformed tag (`a`, `ar_EG`, `ar-Arabic`)                                                                                                                                                                                  | Validation error naming the file and the tag                                                       |
-  | Tag that resolves: a known script subtag, or a language (with or without region) that CLDR maps to one script                                                                                                              | Deterministic `{ script, dir }`                                                                    |
-  | Valid tag whose script cannot be resolved reliably: a language missing from the pinned data, an unknown script subtag, or a **multi-script language** written without a script subtag and without a region that decides it | Validation error asking for an explicit script subtag (`pa-Guru` or `pa-Arab`). Never a silent LTR |
+  | Situation                                                                                                                                                                                                                | Behaviour                                                                                                                         |
+  | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+  | Malformed tag (`a`, `ar_EG`, `ar-Arabic`)                                                                                                                                                                                | Validation error naming the file and the tag                                                                                      |
+  | Tag that resolves: a known script subtag; a language and region the pinned data maps to one script; or a bare language that is not direction-ambiguous                                                                   | Deterministic `{ script, dir }`                                                                                                   |
+  | Valid tag whose script cannot be resolved reliably: a language missing from the pinned data, an unknown script subtag, or a **direction-ambiguous language** with no script subtag and no regional entry that decides it | Validation error asking for an explicit script subtag (`pa-Guru` or `pa-Arab`). Never a silent LTR, and never CLDR's bare default |
 
-  **Multi-script languages** are those whose CLDR likely subtags give scripts of
-  different directions across regions (`pa`, `az`, `uz`, `ku`, `sd`, `ms`, `ks` among
-  others); the list is generated from the pinned data, not kept by hand. For them, a
-  bare language code is accepted only when its CLDR default is what the course means,
-  which the author confirms by writing the script.
+  **Direction-ambiguous languages** are those whose CLDR likely subtags, for the bare
+  language and for its language–region entries, give scripts of both directions. The
+  list is generated from the pinned data, not kept by hand; for CLDR 49 it is `az`,
+  `ha`, `kk`, `ku`, `ky`, `mey`, `ms`, `pa`, `sd`, `tg`, `ug`, `uz`. A bare code for any
+  of them is always an error, even where CLDR's bare default is what the author means:
+  the author writes the script. A language whose scripts differ but share a direction
+  (`sr`: Cyrl or Latn) is not ambiguous for direction; its script, and so its font, is
+  CLDR's default unless the tag names one.
 
 - `TARGET_DIR` and `TARGET_SCRIPT` sit beside `TARGET_LANG` in `src/lib/lang.ts`.
 - **No `Intl` decides anything.** A test-time check compares the pinned data's results
@@ -274,8 +292,10 @@ copy from it. `sync-from-template` says so.
 - **`lo-00-example` (Arabic):** every block and every supported engine, wave by wave,
   with Arabic content and English instructions, and the mixed-language cases of §9.3.
 - **`lo-01-placeholder`:** the smallest valid lesson (bilingual title, one section, one
-  text block, one supported exercise): the shape to copy when starting a lesson. What it
-  holds is Ped's to confirm when reviewing M1 (§11).
+  text block): the shape to copy when starting a lesson. It holds no exercise until
+  wave 3, when the first supported engine (line-match, PR 10) joins it in the same PR
+  that adds the engine to `RTL_SUPPORTED` (§14.3). What it holds at M1 is Ped's to
+  confirm (§11).
 
 **Both lessons stay reachable, and the normal rule is kept.** The example hides itself
 from the lesson listing as soon as a course has a lesson of its own
@@ -458,7 +478,8 @@ breaks the shaping run (review R5).
   base (R14). Verified under the existing deploy-base tests in both profiles.
 - Size and line-height tokens per script (`--font-target`, with its size and
   line-height), so harakat and Nastaliq's height have room. No letter-spacing, uppercase
-  or italic on Arabic-script text; `font-synthesis` off for it (R6).
+  or italic on Arabic-script text; `font-synthesis: none` for it, so no fake bold or
+  italic (R6). That does not stop a weight mismatch; §7.3 says what does.
 
 ### 7.3 Emphasis (D6)
 
@@ -472,8 +493,13 @@ a real Hebrew italic, so the question differs there).
   strong that reviewers judge visibly distinct from **both**, in running text at body
   size, inside real components, on desktop and mobile. A provisional value is set with
   the font (for a 400–700 font, 600) and confirmed or changed at §7.4.
-- **No synthesis:** `font-synthesis: none` for these languages, so an unavailable weight
-  can never be faked or silently fall back to regular.
+- **No synthesis, and a test for the weights:** `font-synthesis: none` for these
+  languages stops the browser faking bold or italic. It does not stop the browser from
+  picking the **nearest available weight** when a token asks for one the face lacks, so
+  an emphasis weight could still render at regular or at bold without any error. A unit
+  test therefore checks that each weight token (`--weight-em-*`, `--weight-strong-*`,
+  heading weights) lies inside the `font-weight` range declared by the `@font-face` that
+  serves that script, and the §7.4 visual check confirms it in real components.
 - **If no weight is distinct from both:** emphasis must not become identical to regular or
   to strong. The language reviewer and maintainer choose an additional non-colour cue,
   recorded with the font decision; colour alone is never the cue (WCAG 1.4.1).
@@ -584,8 +610,11 @@ Each patch can be accepted on its own. Nothing changes without `--write`.
 ### 9.1 Unit and component tests (Vitest)
 
 - Resolver: a table of tags covering every RTL script and language in the tables, script
-  subtags, region subtags (`ar-EG`, `fa-AF`), LTR languages, malformed tags; the Node
-  `Intl` drift check (§4.1).
+  subtags (`pa-Guru`, `pa-Arab`, `ar-Latn`), region subtags (`pa-PK`, `ar-EG`, and
+  `fa-AF` through the bare fallback), bare direction-ambiguous codes (`pa`, `az`,
+  `pa-GB`) as errors, raw CLDR inference kept apart from the policy (`pa` → Guru raw,
+  error by policy), LTR languages, malformed tags; the Node `Intl` drift check (§4.1).
+  The full list is in the PR 1 plan (§14.4).
 - Segment schema; the span parser (nesting, missing or malformed `lang`, extra
   attributes); `plainText` and `displayText` (which isolate for which context; FSI only
   for unknown).
@@ -706,26 +735,27 @@ Each pull request keeps the LTR site's appearance and behaviour and passes the f
 Estimates assume one developer with Claude Code and exclude review waiting and teacher
 time, as the review's did.
 
-| Wave | PR  | Content                                                                                                                                  | Estimate     |
-| ---- | --- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| 0    | 1   | Resolver, `TARGET_DIR`, `TARGET_SCRIPT`, tests (§4.1)                                                                                    | 0.5–1 day    |
-| 0    | 2   | Segment type, rich-text span, shared renderer, direction context, `plainText` and `displayText`, every consumer (§4.2–4.5), audit (§8.2) | 2–3 days     |
-| 0    | 3   | Guard i additions (§8.1)                                                                                                                 | 0.5–1 day    |
-| 0    | 4   | Logical properties in content code, and the guard (§6.5)                                                                                 | 1–1.5 days   |
-| 0    | 5   | `RTL_SUPPORTED` and the load-time gate (§5.5)                                                                                            | 0.5 day      |
-| 1    | 6   | Profiles, isolated builds, CI for both profiles, guards on profile content (§5.1–5.2)                                                    | 1.5–2.5 days |
-| 1    | 7   | Starter content: `course.json`, landing, example and placeholder lessons, debug pages, the unmarked-text check (§5.3–5.4, §9.4)          | 1.5–2 days   |
-| 1    | 8   | Fonts, tokens, D6, licence notices, font samples in the UI showcase (§7)                                                                 | 1.5–2.5 days |
-| 2    | 9   | Content blocks and overlays (§6.1)                                                                                                       | 2–3 days     |
-| 3    | 10  | line-match (§6.3, §6.4)                                                                                                                  | 1.5–2.5 days |
-| 3    | 11  | flashcards                                                                                                                               | 0.5–1 day    |
-| 4    | 12  | word-order, phrase-reorder                                                                                                               | 1–2 days     |
-| 5    | 13  | radio-quiz, memory-match                                                                                                                 | 1–1.5 days   |
-| 5    | 14  | Author guidance (COURSE_GUIDE, CONTRIBUTING, `add-lo` and `sync-from-template` skills), ROADMAP item 1 to a pointer                      | 0.5–1 day    |
-| —    | —   | Publishing the RTL site, after Ped's go-ahead (§5.6)                                                                                     | 0.5 day      |
+| Wave | PR  | Needs      | Content                                                                                                                                  | Estimate     |
+| ---- | --- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| 0    | 1   | —          | Resolver, generated language map, run-time lookup, `TARGET_DIR`, `TARGET_SCRIPT`, tests (§4.1, §14)                                      | 0.5–1 day    |
+| 0    | 2   | 1          | Segment type, rich-text span, shared renderer, direction context, `plainText` and `displayText`, every consumer (§4.2–4.5), audit (§8.2) | 2–3 days     |
+| 0    | 3   | 1, 2       | Guard i additions (§8.1)                                                                                                                 | 0.5–1 day    |
+| 0    | 4   | —          | Logical properties in content code, and the guard (§6.5)                                                                                 | 1–1.5 days   |
+| 0    | 5   | 1          | `RTL_SUPPORTED` and the load-time gate (§5.5)                                                                                            | 0.5 day      |
+| 1    | 6   | 1, 2, 5    | Profiles, isolated builds, CI for both profiles, guards on profile content (§5.1–5.2)                                                    | 1.5–2.5 days |
+| 1    | 7   | 2, 6       | Starter content: `course.json`, landing, example and placeholder lessons, debug pages, the unmarked-text check (§5.3–5.4, §9.4)          | 1.5–2 days   |
+| 1    | 8   | 1, 2, 6    | Fonts, tokens, D6, licence notices, font samples in the UI showcase (§7)                                                                 | 1.5–2.5 days |
+| 2    | 9   | 2, 4, 7    | Content blocks and overlays (§6.1)                                                                                                       | 2–3 days     |
+| 3    | 10  | 2, 4, 5, 7 | line-match (§6.3, §6.4)                                                                                                                  | 1.5–2.5 days |
+| 3    | 11  | 4, 5, 7    | flashcards                                                                                                                               | 0.5–1 day    |
+| 4    | 12  | 4, 5, 7    | word-order, phrase-reorder                                                                                                               | 1–2 days     |
+| 5    | 13  | 4, 5, 7    | radio-quiz, memory-match                                                                                                                 | 1–1.5 days   |
+| 5    | 14  | all        | Author guidance (COURSE_GUIDE, CONTRIBUTING, `add-lo` and `sync-from-template` skills), ROADMAP item 1 to a pointer                      | 0.5–1 day    |
+| —    | —   | all of M1  | Publishing the RTL site, after Ped's go-ahead (§5.6)                                                                                     | 0.5 day      |
 
-About 16–25 working days to M1. Each PR gets its own implementation plan; PRs 1, 3 and 4
-are independent of one another. After M1: Ped's review, manual acceptance (M2), then M3
+About 16–25 working days to M1. Each PR gets its own implementation plan. The "Needs"
+column lists the PRs each one builds on (§14.3); only PR 4 needs none. PR 1's plan is
+[`docs/process/2026-12-08-rtl-pr1-plan.md`](../process/2026-12-08-rtl-pr1-plan.md). After M1: Ped's review, manual acceptance (M2), then M3
 with its own approval (migration tool 1–2 days, plus the lessons).
 
 ## 11. Open items
@@ -742,22 +772,22 @@ with its own approval (migration tool 1–2 days, plus the lessons).
 
 ## 12. The review's risks, and where each is handled
 
-| Risk                                      | Handled in                                                    |
-| ----------------------------------------- | ------------------------------------------------------------- |
-| R1 geometry in JS (`useHangUnder`)        | release 2 (inline-gap is typed)                               |
-| R2 overlays lose direction                | §6.1 (line-match `Select`), §6.1 blocks (modals, hover cards) |
-| R3 landing page has no `lang`             | D10, §4.3                                                     |
-| R4 sort parity, prerender against browser | §6.1 vocabulary block, tested in three browsers               |
-| R5 font order splits joined text          | §7.1, §7.2                                                    |
-| R6 synthetic styles                       | D6, §7.2, §7.3                                                |
-| R7 screen-reader voices                   | §6.4, §9.5                                                    |
-| R8 authoring and review of RTL text       | PR 14 guidance; explicit markup keeps intent visible in diffs |
-| R9 Persian yeh and kaf                    | §8.1                                                          |
-| R10 bidi control characters               | §8.1                                                          |
-| R11 jsdom cannot lay out text             | §9.1, §9.2                                                    |
-| R12 the `direction` name clash            | §4.1                                                          |
-| R13 bundle budget                         | §7.2 (no RTL CSS or fonts in LTR builds); re-measured per PR  |
-| R14 base URLs for fonts                   | §7.2                                                          |
+| Risk                                      | Handled in                                                                                                              |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| R1 geometry in JS (`useHangUnder`)        | release 2 (inline-gap is typed)                                                                                         |
+| R2 overlays lose direction                | §6.1 (line-match `Select`), §6.1 blocks (modals, hover cards)                                                           |
+| R3 landing page has no `lang`             | D10, §4.3                                                                                                               |
+| R4 sort parity, prerender against browser | §6.1 vocabulary block, tested in three browsers                                                                         |
+| R5 font order splits joined text          | §7.1, §7.2                                                                                                              |
+| R6 synthetic styles                       | D6, §7.2, §7.3                                                                                                          |
+| R7 screen-reader voices                   | §6.4, §9.5                                                                                                              |
+| R8 authoring and review of RTL text       | PR 14 guidance; explicit markup keeps intent visible in diffs                                                           |
+| R9 Persian yeh and kaf                    | §8.1                                                                                                                    |
+| R10 bidi control characters               | §8.1                                                                                                                    |
+| R11 jsdom cannot lay out text             | §9.1, §9.2                                                                                                              |
+| R12 the `direction` name clash            | §4.1                                                                                                                    |
+| R13 bundle budget                         | §7.2 (a build ships only the font faces its content's scripts use, checked by the unused-font test); re-measured per PR |
+| R14 base URLs for fonts                   | §7.2                                                                                                                    |
 
 ## 13. Departures from the review, and what changes on approval
 
@@ -774,3 +804,89 @@ with its own approval (migration tool 1–2 days, plus the lessons).
 **On approval:** E67 in [`TODO.md`](../process/TODO.md); ROADMAP item 1 shrinks to a
 pointer here and loses its rule "wherever `lang` goes, `dir` goes too" (review §2, item
 1); each PR gets an implementation plan in `docs/process/`.
+
+## 14. Addendum (2026-12-09): the language map, PR order and the early fixture
+
+Agreed with Ped on 2026-12-09, after the second review. It completes §4.1 and §10.
+
+### 14.1 Bootstrapping the language map
+
+- **Why a file on disk.** `build` is `tsc -b && vite build && bun scripts/prerender.tsx`.
+  The prerender runs in Bun outside Vite, and `tsc -b` type-checks before Vite starts,
+  so a virtual module would exist for neither. The map is therefore a generated JSON
+  file, `src/generated/lang-map.json`, git-ignored, imported as JSON by the run-time
+  lookup (`src/lib/lang-dir.ts`). Bun, Vite, Vitest and `tsc` all read it the same way.
+- **What it holds.** The pinned CLDR version, then one entry per tag the course uses,
+  sorted: `{ "tag": "pa-Arab", "script": "Arab", "dir": "rtl" }`. Two runs on the same
+  content give the same bytes.
+- **Who writes it.** One script, `bun scripts/lang-map.ts` (`bun run lang:map`), a thin
+  wrapper around `src/build/lang-collect.ts` and `src/build/lang-resolve.ts` (Node only,
+  no `@/` imports, hard constraint 1). It writes only when the content of the file would
+  change.
+- **When it runs.** First in every entry point that compiles, tests or serves:
+  `dev`, `build`, `test`, `test:coverage`, `test:watch`, `guards` and `lint`, each
+  chained explicitly (`bun run lang:map && …`), not through `pre*` hooks, so the order is
+  visible in `package.json`. CI uses the same scripts, so it needs no extra step.
+- **When it fails.** Generation fails on any invalid or ambiguous tag (§4.1), naming
+  the file and the tag, and the command stops before compiling. At run time a tag absent
+  from the map throws; there is no default direction.
+- **No circularity.** The collector reads the raw JSON structurally and never runs the
+  Zod schemas, because the schemas themselves consult the map. A stale or missing map
+  therefore never blocks its own regeneration.
+
+### 14.2 Complete collection, and regeneration in dev
+
+The collector gathers every tag from:
+
+- `course.json`: `languageCode`, and the `lang` of any segment in the landing fields;
+- `en`, the interface language (`NATIVE_LANG`), always;
+- every JSON file under `lo-config/` (lessons, blocks, exercises, modals, hover cards):
+  each `lang` key and each key ending in `Lang` (`promptLang`, `answerLang`), at any
+  depth, including segments in titles;
+- every string value at any depth in those files: each `lang="…"` or `lang='…'`
+  attribute inside rich text;
+- the profile being built (`profiles/<name>/`, from PR 6), by the same rules;
+- `src/build/lang-baseline.json`: tags used only by fixtures and tests in `src/` (for
+  PR 1: `en`, `ar`, `fa`, `he`, `ur`, `pa-Arab`, `pa-Guru`, `ar-Latn`).
+
+A scan test fails if any tag found in content, profiles or `src` fixtures is missing
+from the generated map, so a source the collector does not know about is noticed.
+
+**Dev.** A small Vite plugin, `src/build/lang-map-plugin.ts`, watches `course.json`,
+`lo-config/` and the active profile. On a change it regenerates the map; if the bytes
+changed it triggers a full reload, and if they did not it does nothing, so an edit that
+adds no tag costs nothing and there is no reload loop. An invalid tag shows in Vite's
+error overlay with the file and the tag; fixing it clears the overlay.
+
+### 14.3 PR dependencies and the minimal early fixture
+
+The §10 table's "Needs" column is the dependency list: PR 2 needs 1; PR 3 needs 1, 2;
+PR 4 needs nothing; PR 5 needs 1; PR 6 needs 1, 2, 5; PR 7 needs 2, 6; PR 8 needs 1, 2,
+6; PR 9 needs 2, 4, 7; PR 10 needs 2, 4, 5, 7; PRs 11–13 need 4, 5, 7; PR 14 needs all.
+
+The fixture stays minimal until engines are ready:
+
+- PRs 1–5: no profile; synthetic fixtures in `src/` only.
+- PR 7: the RTL profile's placeholder lesson is a bilingual title, one section and one
+  text block; the example lesson has text blocks with spans and segment titles only.
+- PR 9: blocks join the example lesson.
+- PR 10 onwards: each engine joins `RTL_SUPPORTED`, the showcase, the example lesson
+  and its tests in the same PR (§5.7). The placeholder gains its one exercise with
+  line-match in PR 10.
+
+No PR needs a skip, a `fixme` or an exclusion.
+
+### 14.4 The bare multi-script decision (Ped, 2026-12-09)
+
+"Ambiguous bare language codes such as pa require an explicit script; pa-Guru is LTR,
+pa-Arab is RTL, and pa-PK may use the pinned regional mapping." §4.1 steps 4–6 carry
+it out: CLDR's raw inference and our validation policy are separate functions, and the
+ambiguity check runs before any bare-language fallback. The tests that pin it are
+listed in the PR 1 plan,
+[`docs/process/2026-12-08-rtl-pr1-plan.md`](../process/2026-12-08-rtl-pr1-plan.md).
+
+### 14.5 Still gated
+
+Implementation of any PR, publishing the RTL site, M2 language acceptance and M3 lesson
+migration each need Ped's separate go-ahead. This addendum and the PR 1 plan approve
+none of them.
