@@ -9,6 +9,7 @@ import { buildBase } from './src/build/build-base';
 import { debugEntries } from './src/build/build-entries';
 import { feijoaFonts } from './src/build/feijoa-fonts';
 import { presetPreview } from './src/build/preset-preview-plugin';
+import { langMapPlugin } from './src/build/lang-map-plugin';
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -38,6 +39,9 @@ export default defineConfig({
   // missing font (TODO §E5).
   // presetPreview() adds the sandbox's palette preview to every page in dev and in a
   // DEBUG=1 build, and to no page of a normal build (TODO §E18).
+  // langMapPlugin() is serve-only: it regenerates src/generated/lang-map.json when
+  // course.json or lo-config/ changes, and shows a bad language tag in the overlay
+  // (RTL spec §14.2). Builds and tests get the map from `bun run lang:map` instead.
   plugins: [
     react(),
     tailwindcss(),
@@ -45,6 +49,7 @@ export default defineConfig({
     sandboxDocs(import.meta.dirname),
     feijoaFonts(),
     presetPreview(),
+    langMapPlugin(),
   ],
   // `@` → ./src so shadcn component imports resolve (e.g. `@/components/ui/button`).
   resolve: {
