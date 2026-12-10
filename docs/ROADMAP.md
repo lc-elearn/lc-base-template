@@ -17,9 +17,9 @@ start.
 
 ## 1. Right-to-left languages (Persian, Arabic)
 
-**Status (2026-12-09).** Design spec's architecture approved in principle; PR 1 (the
-language resolver and generated language map) in review as
-[PR 204](https://github.com/lc-elearn/lc-base-template/pull/204). Later PRs, publishing,
+**Status (2026-12-10).** Design spec's architecture approved in principle; PR 1 (the
+language resolver and generated language map) merged 2026-12-10 as
+[PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (`16d1356`). Later PRs, publishing,
 M2 and M3 each need Ped's go-ahead. Spec:
 [`docs/specs/2026-12-08-rtl-design.md`](specs/2026-12-08-rtl-design.md), working notes in
 [`docs/process/RIGHT-TO-LEFT.md`](process/RIGHT-TO-LEFT.md). Where the spec and this
