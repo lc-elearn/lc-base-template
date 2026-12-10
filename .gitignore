@@ -49,3 +49,6 @@ coverage/
 # Playwright output (bun run test:e2e) — regenerated every run, never committed
 playwright-report/
 test-results/
+
+# Generated language map (bun run lang:map): rebuilt before every dev, build, lint and test run
+src/generated/

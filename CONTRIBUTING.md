@@ -51,22 +51,23 @@ Once per machine, for the browser tests:
 
 ## Everyday commands
 
-| Command                 | What it does                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `bun run dev`           | Vite dev server, hot reload — the front page and every LO page                                         |
-| `bun run build`         | Type-check + bundle + prerender the front page (landing page, or the one lesson) and one HTML per LO   |
-| `bun run preview`       | Serve the production build locally                                                                     |
-| `bun run test`          | Run the test suite (Vitest, one-shot)                                                                  |
-| `bun run test:coverage` | The suite plus per-file coverage bars — what CI runs                                                   |
-| `bun run test:e2e`      | Browser tests against the last build — Chromium, Firefox, WebKit                                       |
-| `bun run guards`        | Just the repo-wide guard sweeps — fast; the pre-push hook runs it first                                |
-| `bun run test:watch`    | Vitest in watch mode                                                                                   |
-| `bun run lint`          | ESLint over the repo                                                                                   |
-| `bun run lint:css`      | Stylelint over `src/**/*.css`                                                                          |
-| `bun run format`        | Prettier — rewrite all files to the house style                                                        |
-| `bun run format:check`  | Prettier — verify formatting without writing                                                           |
-| `bun run docs:tree`     | Regenerate the folder tree in `STRUCTURE.md`                                                           |
-| `DEBUG=1 bun run build` | Build, plus the six debug pages — both showcases, the sandbox, code style, CULP syllabi, Claude skills |
+| Command                 | What it does                                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `bun run dev`           | Vite dev server, hot reload — the front page and every LO page                                                    |
+| `bun run build`         | Type-check + bundle + prerender the front page (landing page, or the one lesson) and one HTML per LO              |
+| `bun run preview`       | Serve the production build locally                                                                                |
+| `bun run test`          | Run the test suite (Vitest, one-shot)                                                                             |
+| `bun run test:coverage` | The suite plus per-file coverage bars — what CI runs                                                              |
+| `bun run test:e2e`      | Browser tests against the last build — Chromium, Firefox, WebKit                                                  |
+| `bun run guards`        | Just the repo-wide guard sweeps — fast; the pre-push hook runs it first                                           |
+| `bun run test:watch`    | Vitest in watch mode                                                                                              |
+| `bun run lint`          | ESLint over the repo                                                                                              |
+| `bun run lang:map`      | Write the git-ignored language map; `dev`, `build`, `lint` and the test commands run it first (`docs/TOOLING.md`) |
+| `bun run lint:css`      | Stylelint over `src/**/*.css`                                                                                     |
+| `bun run format`        | Prettier — rewrite all files to the house style                                                                   |
+| `bun run format:check`  | Prettier — verify formatting without writing                                                                      |
+| `bun run docs:tree`     | Regenerate the folder tree in `STRUCTURE.md`                                                                      |
+| `DEBUG=1 bun run build` | Build, plus the six debug pages — both showcases, the sandbox, code style, CULP syllabi, Claude skills            |
 
 `bun run dev` serves `/debug-sandbox.html`, `/exercise-showcase.html`,
 `/ui-showcase.html`, `/code-style.html`, `/culp-syllabi.html` and `/claude-skills.html`

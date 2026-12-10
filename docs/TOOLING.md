@@ -91,7 +91,7 @@ Layer 1 is the carrot; layers 2–4 are the stick.
 
 ### Vitest — test runner (and why NOT `bun test`)
 
-- **What:** the Vite-native test runner. Runs via `bun run test` (`vitest run`) — Bun
+- **What:** the Vite-native test runner. Runs via `bun run test` (`bun run lang:map && vitest run`, "Language map" below) — Bun
   still executes it, so the "everything is Bun" workflow is intact; only the runner
   under the hood is Vitest.
 - **Why Vitest, not Bun's built-in `bun test`:** two reasons.
@@ -268,9 +268,13 @@ is too low`, and the guard fails closed, so every Claude edit was blocked — an
   PulseAudio come to ~120 MB of Ubuntu packages, which the runner's Azure mirror
   sometimes serves at 50–100 kB/s without ever failing, until the job's 15 minutes
   cancel a required check. So one step installs them, on every run: the downloaded
-  packages are cached (keyed by runner image version), each try has two minutes, a
-  failed try drops the Azure mirror for `archive.ubuntu.com`, and three tries fit
-  inside the step's eight minutes. `src/docs/ci-workflow.test.ts` holds those limits
+  packages are cached (keyed by runner image version), each try has three and a half
+  minutes (a healthy install takes two, 90 s of it the dbus-broker trigger, measured
+  2026-12-09), a failed try drops the Azure mirror for `archive.ubuntu.com`, and two
+  tries fit inside the step's nine minutes. Before the second try the step waits, at
+  most 90 s, until no dpkg or apt process from the first is left (apt runs dpkg in its
+  own session, so `timeout` stopping apt can leave dpkg holding the lock), and fails
+  rather than start over one. No lock file is ever removed. `src/docs/ci-workflow.test.ts` holds those limits
   and the five check names `main` requires (`docs/BRANCH_PROTECTION.md`). The reasons
   are in the comments on the steps in `ci.yml`.
 - **Not in the pre-push hook**, which stays fast. **In the verify gate**, after `build`.
@@ -1322,6 +1326,50 @@ them". 10 tests cover the edges.
 - **What did not change:** the fail-closed reasoning from 2026-09-03 (see
   `2026-08-06-post-phase-d-handover.md` §5.2) or the dev server. This extends the rule
   to a second artifact; it does not revisit it.
+
+### Language map — CLDR, generated before everything else _(RTL PR 1, spec §4.1, §14)_
+
+- **What:** `bun run lang:map` (`scripts/lang-map.ts`) collects every language tag the
+  course uses — `course.json`, every JSON file under `lo-config/`, and
+  `src/build/lang-baseline.json` (the tags `src/` declares) — resolves each to a script
+  and a direction, and writes `src/generated/lang-map.json` (git-ignored) only when its
+  bytes change. `src/lib/lang-dir.ts` reads it at run time, so the Bun prerender and the
+  browser get the same answer; a tag missing from it throws instead of guessing LTR.
+  `TARGET_DIR` and `TARGET_SCRIPT` in `src/lib/lang.ts` come from it.
+- **Why it runs first:** the prerender runs in Bun outside Vite and `tsc -b` runs before
+  Vite, so a virtual module would exist for neither. `dev`, `build`, `lint`, `test`,
+  `test:coverage`, `test:watch` and `guards` each start with `bun run lang:map &&`, so CI
+  needs no extra step. A bad tag stops the command, naming every file and tag. Running
+  `vitest` or `tsc` directly on a fresh clone fails on the missing map: run
+  `bun run lang:map` once.
+- **The rules** (spec §4.1): one accepted form, `language[-Script][-REGION]`; aliases
+  canonicalised with every subtag they carry (`sh` → `sr-Latn`), and the written form
+  must be canonical; `und` rejected; a language whose scripts run in both directions
+  (`pa`, `az`, …, generated from the data) needs an explicit script unless an exact
+  language–region entry decides it (`pa-PK`). `inferLikelyScript` (CLDR's raw answer)
+  and `resolveLanguage` (the policy) are separate functions in
+  `src/build/lang-resolve.ts`.
+- **In dev:** `langMapPlugin()` (`src/build/lang-map-plugin.ts`) regenerates the map on a
+  change to `course.json` or `lo-config/`, reloads only when the bytes change, shows
+  invalid JSON or a bad tag in the overlay while keeping the last good map, and reloads
+  on the first good run after an error so the overlay clears.
+- **The baseline:** `src/build/lang-baseline.test.ts` reads `src/` itself and fails if a
+  declared tag is missing from the baseline or a listed one is no longer declared. Add a
+  fixture's tag to the baseline in the same PR as the fixture.
+- **The data, pinned:** `cldr-core` at exactly `49.0.0` (devDependency). Bumping it is
+  a deliberate PR that re-runs the resolver tests; the generated ambiguity list may
+  change, and the test that pins it says so. Its licence is Unicode-3.0; the map is
+  derived from Unicode CLDR data, and the notice travels with `cldr-core` in
+  `node_modules` (the data is not copied into the repo or the build beyond the map's
+  tags, scripts and directions).
+- **LTR regression check:** `bun scripts/dist-diff.ts <before-dist> <after-dist>`
+  compares two builds with Vite's asset hashes dropped (`src/build/dist-compare.ts`):
+  pages, stylesheets, other text and binaries must match; changed scripts are listed,
+  not failed, since any new import renames the bundle. A reference to a stylesheet,
+  font or image keeps a digest of what it names, so a page that switches stylesheet is a
+  change even when both builds hold both; two scripts that share a name once hashes are
+  dropped fail the check as ambiguous rather than be guessed. Behaviour is the browser
+  suite's job. Build the base commit in a scratch worktree, build the branch, compare.
 
 ### markdown-it — the docs hub's renderer _(buildlist 18, spec §14)_
 
