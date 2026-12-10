@@ -49,6 +49,7 @@ export const RICH_TEXT_SHOWCASE_SOURCE: readonly string[] = [
   '<ol><li>An ordered list for steps.</li><li>Use it when the order matters.</li></ol>',
   `<table><caption>A captioned table (the caption is required)</caption><thead><tr><th>Column header</th><th>Another</th><th>Listen</th></tr></thead><tbody><tr><th>Row header</th><td>A cell</td><td><span data-audio="${CLIP}" data-audio-label="Play row one"></span></td></tr><tr><th>Row header</th><td>Another cell</td><td><span data-audio="${CLIP}" data-audio-label="Play row two"></span></td></tr></tbody></table>`,
   RICH_TEXT_LINKS_SOURCE,
+  "An Arabic phrase, <span lang='ar'>مرحبا بكم <span lang='en'>(welcome)</span></span>, inside English.",
   `<span data-audio-player="${CLIP}" data-audio-label="The audio player, labelled"></span>`,
 ];
 

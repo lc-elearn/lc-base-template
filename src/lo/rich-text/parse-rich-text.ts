@@ -1,7 +1,7 @@
 /**
  * parse-rich-text.ts — one authored inline-HTML string → `RichTextNode[]`.
  *
- * A CLOSED allowlist with loud failure (spec R2): eight known shapes are accepted and
+ * A CLOSED allowlist with loud failure (spec R2): nine known shapes are accepted and
  * everything else throws. That inversion is the whole safety argument — this parser
  * can never silently mis-render unknown input, because unknown input is an error, so
  * no sanitiser and no `dangerouslySetInnerHTML` are involved anywhere downstream.
@@ -17,6 +17,7 @@
  *
  * Spec: docs/specs/lo-rich-text-modals.md §2, §4, §5, §9.
  */
+import { langInfo } from '../../lib/lang-dir';
 import type { RichTextNode } from './rich-text-nodes';
 
 /** Named entities worth decoding. Anything else is left verbatim — see `decode`. */
@@ -259,6 +260,29 @@ function makeAudio(
     : { kind: 'audio', soundFile, label };
 }
 
+/** Build the node for a language `<span lang>` (RTL spec §4.4). */
+function makeLangSpan(
+  attributes: Readonly<Record<string, string>>,
+  children: readonly RichTextNode[],
+  fail: (message: string) => never,
+): RichTextNode {
+  const lang = attributes.lang.trim();
+  if (lang === '') fail("<span lang> needs a language tag, e.g. <span lang='ar'>");
+  const others = Object.keys(attributes).filter((name) => name !== 'lang');
+  if (others.length > 0) {
+    fail(
+      `<span lang='${lang}'> takes only lang, not ${others.join(', ')}: put a hover term ` +
+        'or an audio icon inside it, not on it',
+    );
+  }
+  try {
+    langInfo(lang);
+  } catch (error) {
+    fail((error as Error).message);
+  }
+  return { kind: 'lang', lang, children };
+}
+
 /** An open element awaiting its closing tag. */
 interface Frame {
   readonly name: string;
@@ -399,6 +423,15 @@ export function parseRichText(html: string, source?: string): readonly RichTextN
         });
         break;
       case 'span':
+        // A language span is not a control, so it may sit inside one (RTL spec §4.4).
+        if (tag.attributes.lang !== undefined) {
+          stack.push({
+            name: 'span',
+            children: [],
+            close: (children) => makeLangSpan(tag.attributes, children, fail),
+          });
+          break;
+        }
         assertNotInsideControl(stack, tag, fail);
         stack.push({
           name: 'span',
@@ -416,7 +449,7 @@ export function parseRichText(html: string, source?: string): readonly RichTextN
         if (HEADING_TAGS.has(tag.name)) fail(`<${tag.name}>: ${HEADING_PLACE}`);
         fail(
           `<${tag.name}> is not in the rich-text allowlist ` +
-            '(strong, em, br, a.modal-link, span[data-audio])',
+            '(strong, em, br, a.modal-link, a[href], span[lang], span.hover-term, span[data-audio])',
         );
     }
 

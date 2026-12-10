@@ -70,6 +70,16 @@ export interface AudioNode {
   readonly label?: string;
 }
 
+/**
+ * `<span lang="…">` — text in another language (RTL spec §4.4). `lang` resolves through
+ * the generated language map; direction is never stored, LangSpan derives it at render.
+ */
+export interface LangSpanNode {
+  readonly kind: 'lang';
+  readonly lang: string;
+  readonly children: readonly RichTextNode[];
+}
+
 export type RichTextNode =
   | TextNode
   | StrongNode
@@ -78,10 +88,17 @@ export type RichTextNode =
   | ModalLinkNode
   | LinkNode
   | HoverTermNode
-  | AudioNode;
+  | AudioNode
+  | LangSpanNode;
 
 /** Nodes that wrap other nodes — the ones a walker must recurse into. */
-export type RichTextParentNode = StrongNode | EmNode | ModalLinkNode | LinkNode | HoverTermNode;
+export type RichTextParentNode =
+  | StrongNode
+  | EmNode
+  | ModalLinkNode
+  | LinkNode
+  | HoverTermNode
+  | LangSpanNode;
 
 /** True when `node` has children to walk. */
 export function isParentNode(node: RichTextNode): node is RichTextParentNode {
@@ -90,7 +107,8 @@ export function isParentNode(node: RichTextNode): node is RichTextParentNode {
     node.kind === 'em' ||
     node.kind === 'modalLink' ||
     node.kind === 'link' ||
-    node.kind === 'hoverTerm'
+    node.kind === 'hoverTerm' ||
+    node.kind === 'lang'
   );
 }
 
