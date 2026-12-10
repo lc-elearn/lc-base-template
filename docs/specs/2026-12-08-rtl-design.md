@@ -1,8 +1,8 @@
 # Right-to-left support, Arabic first — design
 
 **Date:** 2026-12-08 · **Status:** architecture approved in principle (Ped, 2026-12-09);
-PR 1 approved, implemented and in review as
-[PR 204](https://github.com/lc-elearn/lc-base-template/pull/204). Every later PR,
+PR 1 approved, implemented and merged 2026-12-10 as
+[PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (`16d1356`). Every later PR,
 publishing, M2 and M3 still need Ped's separate go-ahead (§14.6). · **Checked at:** `main` `2072b0f` · **TODO:** E67 (added 2026-12-09) · **Builds on:**
 [`../process/2026-12-08-rtl-review.md`](../process/2026-12-08-rtl-review.md) (the
 code-verified review: risks R1–R14, proposals P1–P10, decisions D1–D11) and

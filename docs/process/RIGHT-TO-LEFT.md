@@ -2,8 +2,8 @@
 
 **The entry point for the right-to-left (RTL) work.** Start here. The design is
 [`../specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md): its architecture
-is approved in principle and PR 1 is in review as
-[PR 204](https://github.com/lc-elearn/lc-base-template/pull/204); everything after PR 1
+is approved in principle and PR 1 was merged 2026-12-10 as
+[PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (`16d1356`); everything after PR 1
 still needs Ped's go-ahead. Its §2 is the single list of decisions, so this file only summarises them.
 The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in
 PR 14 (spec §10), as [`../ROADMAP.md`](../ROADMAP.md) says items do.
