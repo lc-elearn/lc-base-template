@@ -4,6 +4,7 @@
  * throws rather than degrading. Spec: docs/specs/lo-rich-text-modals.md §2, §4, §11.
  */
 import { describe, expect, test } from 'vitest';
+import { UNRESOLVABLE_LANG } from '../../lib/unresolvable-lang';
 import { parseRichText } from './parse-rich-text';
 
 describe('plain text', () => {
@@ -334,5 +335,48 @@ describe('interactive nesting', () => {
 
   test('still accepts controls side by side', () => {
     expect(parseRichText(`${LINK}a</a> ${HOVER}b</span>${AUDIO}`)).toHaveLength(4);
+  });
+});
+
+describe('<span lang>', () => {
+  test('parses a language span', () => {
+    expect(parseRichText("a <span lang='ar'>نص</span>")).toEqual([
+      { kind: 'text', value: 'a ' },
+      { kind: 'lang', lang: 'ar', children: [{ kind: 'text', value: 'نص' }] },
+    ]);
+  });
+
+  test('nests, so English inside Arabic inside English works', () => {
+    const [, outer] = parseRichText("x <span lang='ar'>ع <span lang='en'>E</span></span>");
+    expect(outer).toMatchObject({
+      kind: 'lang',
+      lang: 'ar',
+      children: [{ kind: 'text' }, { kind: 'lang', lang: 'en' }],
+    });
+  });
+
+  test('holds other rich text inside it', () => {
+    const [node] = parseRichText("<span lang='ar'><strong>ع</strong></span>");
+    expect(node).toMatchObject({ kind: 'lang', children: [{ kind: 'strong' }] });
+  });
+
+  test.each([
+    ["<span lang=''>x</span>", 'needs a language tag'],
+    ["<span lang='ar' class='x'>x</span>", 'only lang'],
+    ["<span lang='ar' data-audio='a.mp3'></span>", 'only lang'],
+    [`<span lang='${UNRESOLVABLE_LANG}'>x</span>`, 'bun run lang:map'],
+  ])('rejects %s', (html, message) => {
+    expect(() => parseRichText(html, 'lo-config/x.json')).toThrow(message);
+    expect(() => parseRichText(html, 'lo-config/x.json')).toThrow('lo-config/x.json');
+  });
+
+  test('is not a control: a language span may sit inside a link', () => {
+    expect(() =>
+      parseRichText("<a href='https://x.org'><span lang='ar'>ع</span></a>"),
+    ).not.toThrow();
+  });
+
+  test('names span[lang] in the allowlist message', () => {
+    expect(() => parseRichText('<u>x</u>')).toThrow('span[lang]');
   });
 });

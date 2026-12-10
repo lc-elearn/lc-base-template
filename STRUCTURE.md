@@ -279,6 +279,7 @@ as far as the tree is concerned.
     ├── components/
     │   ├── audio/
     │   ├── home/
+    │   ├── lang/
     │   ├── shell/
     │   └── ui/
     ├── config/
