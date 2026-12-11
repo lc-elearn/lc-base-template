@@ -310,15 +310,36 @@ is too low`, and the guard fails closed, so every Claude edit was blocked — an
   the prerender pass will later write — see _Dev-server LO pages_ below.
 - **Rejected:** Create-React-App (deprecated), Webpack (slower, heavier config).
 
-### Bundle budget — JS < 140 kB, CSS < 19 kB gzipped _(decisions 2026-10-05, 2026-10-06, 2026-10-07, 2026-10-08, 2026-10-13)_
+### Bundle budget — JS < 141 kB, CSS < 19 kB gzipped _(decisions 2026-10-05, 2026-10-06, 2026-10-07, 2026-10-08, 2026-10-13, 2026-12-11)_
 
 **This is the one place the budget is written down.** Every other doc and comment that
 needs the number points here rather than restating it.
 
-| Asset        | Budget (gzipped) | Measured 2026-11-13 | Headroom |
-| ------------ | ---------------- | ------------------- | -------- |
-| `main-*.js`  | **< 140 kB**     | 137.46 kB           | 2.54 kB  |
-| `main-*.css` | **< 19 kB**      | 18.08 kB            | 0.92 kB  |
+| Asset                                                  | Budget (gzipped) | Measured 2026-12-11 | Headroom |
+| ------------------------------------------------------ | ---------------- | ------------------- | -------- |
+| `main-*.js`                                            | **< 141 kB**     | 140.11 kB           | 0.89 kB  |
+| `main-*.css`                                           | **< 19 kB**      | 18.73 kB            | 0.27 kB  |
+| `lo-schema-*.js`, the shared chunk every page preloads | tracked, no cap  | 43.91 kB            | —        |
+
+**How it is measured:** the gzip size Vite prints for a plain `bun run build` (default
+base, no `DEBUG`). Compare two builds made the same way, with the same toolchain, on the
+same day; record `main` and the shared preloaded chunk together, since every page loads
+both. Nothing tests the budget yet, so green CI does not mean it is met; an automated
+check is a follow-up (TODO E67).
+
+- **RTL PR 2, language segments and spans; JS cap 140 → 141 kB (2026-12-11, maintainer,
+  TODO §E67): JS 139.76 → 140.11 kB (+0.35), shared chunk 43.62 → 43.91 kB (+0.29; named
+  `lang-*.js` on the base, `lo-schema-*.js` now), so entry plus preload 183.38 → 184.02
+  kB (+0.64). CSS 18.73 kB unchanged.** Measured against `0ac0427`. The five modules it
+  adds to `main` (`LangProvider`, `LangSpan`, `TitleText`, `lang-context`,
+  `lib/title-text`) are the renderer every title goes through, prerendered pages
+  included, so they cannot be lazy without breaking the first-render rule. They mark
+  text in another language for screen readers and browsers. The maintainer raised the
+  cap by 1 kB with this written reason rather than trim first; per-LO chunking and a
+  lazy `Select` remain the levers.
+- **Unrecorded growth, 2026-11-13 → `0ac0427` (several PRs, none logged here): JS
+  137.46 → 139.76 kB (+2.30), CSS 18.08 → 18.73 kB (+0.65).** Found while measuring RTL
+  PR 2; not part of it. Recorded so the next entry starts from a measured base.
 
 - **Word bank, several topics (2026-11-13, TODO §E63): JS 137.22 → 137.46 kB, CSS
   18.05 → 18.08 kB**: an entry's `topic` may be a list, and rows carry a key and a row id.
