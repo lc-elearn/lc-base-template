@@ -73,12 +73,21 @@ function SelectTrigger({
       {...props}
     >
       {children}
+      {/* An explicit null child: Base UI's default child is a '▼' glyph, which would
+          land inside the <svg> (no text allowed there; W3C Nu). */}
       <SelectPrimitive.Icon
         render={<ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />}
-      />
+      >
+        {null}
+      </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
 }
+
+// The page's <main> does not come and go, so there is nothing to subscribe to.
+const subscribeNever = () => () => {};
+const findMain = () => document.querySelector('main') ?? undefined;
+const noMain = () => undefined;
 
 function SelectContent({
   className,
@@ -94,8 +103,14 @@ function SelectContent({
     SelectPrimitive.Positioner.Props,
     'align' | 'alignOffset' | 'side' | 'sideOffset' | 'alignItemWithTrigger'
   >) {
+  // The list is portalled into the page's <main>, not <body>, so an open list sits in
+  // a landmark (axe `region`). The server snapshot is undefined (no document in the
+  // prerender, and a closed list renders nothing there anyway); the client reads the
+  // one <main> straight away, so a list open from the first render (defaultOpen) lands
+  // there too. No <main> → undefined → <body>, as before.
+  const container = React.useSyncExternalStore(subscribeNever, findMain, noMain);
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={container}>
       <SelectPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}
