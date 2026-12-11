@@ -12,6 +12,9 @@
  *   - negation MISSING for an unused file  → bytes not saved. Untidy.
  *   - negation PRESENT for a USED file     → live component ships without its CSS.
  */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   findUnusedUiModules,
@@ -19,6 +22,7 @@ import {
   readAppSources,
   readIndexCss,
   readUiModules,
+  UI_DIR,
   unscannedDirsFrom,
 } from './source-negation';
 
@@ -222,5 +226,23 @@ describe('importers the main scan never sees', () => {
         '@source not "./sandbox";\n@source not "./showcase";\n@source not "../docs";\n@source not "./components/ui/badge.tsx";',
       ),
     ).toEqual(['src/sandbox/', 'src/showcase/', 'docs/']);
+  });
+});
+
+describe('readUiModules', () => {
+  // A test colocated beside a wrapper (select.test.tsx) is not a wrapper: nothing imports
+  // it, and counting it made the guard demand a negation for it.
+  it('lists the wrappers, not the tests beside them', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'ui-modules-'));
+    try {
+      const ui = path.join(root, UI_DIR);
+      mkdirSync(ui, { recursive: true });
+      for (const name of ['select.tsx', 'select.test.tsx', 'select-portal.test.tsx', 'badge.tsx']) {
+        writeFileSync(path.join(ui, name), 'export {};\n');
+      }
+      expect(readUiModules(root)).toEqual(['badge', 'select']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

@@ -80,10 +80,13 @@ function repoRoot(): string {
 
 /** Every wrapper module name in `src/components/ui`, without its extension. */
 export function readUiModules(rootDir: string = repoRoot()): string[] {
-  return readdirSync(path.join(rootDir, UI_DIR))
-    .filter((name) => name.endsWith('.tsx'))
-    .map((name) => name.replace(/\.tsx$/, ''))
-    .sort();
+  return (
+    readdirSync(path.join(rootDir, UI_DIR))
+      // A colocated test (select.test.tsx) is not a wrapper: nothing imports it.
+      .filter((name) => name.endsWith('.tsx') && !name.endsWith('.test.tsx'))
+      .map((name) => name.replace(/\.tsx$/, ''))
+      .sort()
+  );
 }
 
 /** Every `.ts`/`.tsx` file under `src/`, as path + text. */
