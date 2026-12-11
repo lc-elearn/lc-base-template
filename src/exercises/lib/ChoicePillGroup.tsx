@@ -172,8 +172,12 @@ export function ChoicePillGroup({
 
   const pillLayout = stacksWhenNarrow ? 'px-3' : PILL_ROW;
 
+  // The row sits inside a sentence (inline-choice), where only phrasing content is
+  // allowed, so it is a <span>; it is inline-flex either way. The stacking group is
+  // block-level and stays a <div>.
+  const Group = stacksWhenNarrow ? 'div' : 'span';
   const group = (
-    <div
+    <Group
       aria-describedby={describedBy}
       aria-label={groupLabel}
       className={`${stackingClasses(stacksWhenNarrow, stacked)} ${GROUP_BASE}`}
@@ -213,7 +217,7 @@ export function ChoicePillGroup({
           </button>
         );
       })}
-    </div>
+    </Group>
   );
 
   // The wrapper is the container the group's layout queries (choice-pill-group.css).
