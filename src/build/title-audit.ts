@@ -3,8 +3,12 @@
  * (RTL spec §8.2).
  *
  * A plain string is read as English, except a popup's title, which keeps its popup's
- * `lang` (title-schema.ts). The audit lists them all, so an author can tag the ones whose
- * language that gets wrong. It reports and never fails.
+ * `lang` (title-schema.ts), and a hover card's title with no `lang` of its own: the card
+ * renders inline, inside whatever language span holds its term, so its title takes the
+ * language of each usage, which the audit cannot know. A modal opens in a portal, outside
+ * every span, so its plain title stays English. The audit lists every plain-string title
+ * for a person to review; what it lists never fails it, but a file it cannot read or
+ * parse does.
  *
  * Fields by schema position, not by key name: engine content has its own `title` and
  * `label` keys, which are not title fields. TITLE_FIELDS mirrors the users of
@@ -20,10 +24,13 @@ export interface AuditEntry {
   /** Dotted path to the field inside the file. */
   field: string;
   text: string;
-  /** The language the plain string is read as. */
-  readAs: string;
-  /** `popup`: a popup's plain-string title, read as its popup's `lang`. */
-  rule: 'default' | 'popup';
+  /** The language the plain string is read as; `null` where it depends on each usage. */
+  readAs: string | null;
+  /**
+   * `popup`: a popup's plain-string title, read as its popup's `lang`. `inherited`: a
+   * hover card with no `lang`, read in the language of each place its term is used.
+   */
+  rule: 'default' | 'popup' | 'inherited';
 }
 
 type Json = unknown;
@@ -70,6 +77,16 @@ export const TITLE_FIELDS: readonly (readonly [pattern: string, read: FieldReade
 
 const POPUP_FILES = new Set(['modal.json', 'hover.json']);
 
+/** How a plain string in `file` is read, given the file's own `lang` (if a popup). */
+function readingOf(file: string, popupLang: Json): Pick<AuditEntry, 'readAs' | 'rule'> {
+  const name = file.split('/').at(-1) ?? '';
+  if (POPUP_FILES.has(name) && typeof popupLang === 'string') {
+    return { readAs: popupLang, rule: 'popup' };
+  }
+  if (name === 'hover.json') return { readAs: null, rule: 'inherited' };
+  return { readAs: 'en', rule: 'default' };
+}
+
 function matching(root: string, pattern: string): string[] {
   const walk = (dir: string, parts: string[]): string[] => {
     const [head, ...rest] = parts;
@@ -96,17 +113,9 @@ export function auditTitles(root: string): AuditEntry[] {
       } catch (error) {
         throw new Error(`${file}: ${(error as Error).message}`, { cause: error });
       }
-      const popupLang = record(json)?.lang;
-      const isPopup =
-        POPUP_FILES.has(file.split('/').at(-1) ?? '') && typeof popupLang === 'string';
+      const reading = readingOf(file, record(json)?.lang);
       return read(json).flatMap(([field, value]): AuditEntry[] =>
-        typeof value === 'string'
-          ? [
-              isPopup
-                ? { file, field, text: value, readAs: popupLang as string, rule: 'popup' }
-                : { file, field, text: value, readAs: 'en', rule: 'default' },
-            ]
-          : [],
+        typeof value === 'string' ? [{ file, field, text: value, ...reading }] : [],
       );
     }),
   );
@@ -114,18 +123,26 @@ export function auditTitles(root: string): AuditEntry[] {
   return entries.sort((a, b) => order(a.file, b.file) || order(a.field, b.field));
 }
 
+function describeReading(entry: AuditEntry): string {
+  if (entry.rule === 'inherited') {
+    return 'inherited from each place the term is used: review those usages';
+  }
+  return `read as ${entry.readAs}` + (entry.rule === 'popup' ? " (its popup's lang)" : '');
+}
+
 /** A review list: one line per title, then what to do with it. */
 export function formatAudit(entries: readonly AuditEntry[]): string {
   const lines = entries.map(
-    (e) =>
-      `${e.file}  ${e.field}  ${JSON.stringify(e.text)}  read as ${e.readAs}` +
-      (e.rule === 'popup' ? " (its popup's lang)" : ''),
+    (e) => `${e.file}  ${e.field}  ${JSON.stringify(e.text)}  ${describeReading(e)}`,
   );
-  const popups = entries.filter((e) => e.rule === 'popup').length;
+  const count = (rule: AuditEntry['rule']) => entries.filter((e) => e.rule === rule).length;
   const summary =
-    `${entries.length} plain-string titles: ${entries.length - popups} read as English, ` +
-    `${popups} as their popup's language. Tag a title only where the language it is read ` +
-    `as is wrong, with a segment: [{ "text": "…", "lang": "…" }] (RTL spec §4.3). A popup ` +
-    `title read as its popup's language is right only if its text is in that language.`;
+    `${entries.length} plain-string titles: ${count('default')} read as English, ` +
+    `${count('popup')} as their popup's language, ${count('inherited')} inherited from ` +
+    `where it is used. Listing a title is not a failure: a person decides. Tag a title ` +
+    `only where the language it is read as is wrong, with a segment: ` +
+    `[{ "text": "…", "lang": "…" }] (RTL spec §4.3). A popup title read as its popup's ` +
+    `language is right only if its text is in that language; an inherited one is right ` +
+    `only if every usage puts it in its own language, or it is given segments.`;
   return [...lines, '', summary].join('\n');
 }

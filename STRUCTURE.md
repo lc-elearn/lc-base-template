@@ -173,12 +173,13 @@ Run by `bun`, outside the Vite bundle. Two rules apply here, and equally to
 - Anything reachable from `vite.config.ts` must avoid `@/…` alias imports — the
   config is bundled before its own `resolve.alias` exists.
 
-| Script                  | Does                                                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `scripts/prerender.tsx` | After `vite build`: writes the front page (the landing page, or the one lesson) + one HTML per LO           |
-| `scripts/docs-tree.ts`  | Regenerates the tree in this file (`bun run docs:tree`)                                                     |
-| `scripts/lang-map.ts`   | Before dev, build, lint and test: writes the git-ignored `src/generated/lang-map.json` (`bun run lang:map`) |
-| `scripts/dist-diff.ts`  | Compares two `dist/` folders with asset hashes dropped: the LTR regression check                            |
+| Script                   | Does                                                                                                              |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `scripts/prerender.tsx`  | After `vite build`: writes the front page (the landing page, or the one lesson) + one HTML per LO                 |
+| `scripts/docs-tree.ts`   | Regenerates the tree in this file (`bun run docs:tree`)                                                           |
+| `scripts/lang-map.ts`    | Before dev, build, lint and test: writes the git-ignored `src/generated/lang-map.json` (`bun run lang:map`)       |
+| `scripts/dist-diff.ts`   | Compares two `dist/` folders with asset hashes dropped: the LTR regression check                                  |
+| `scripts/title-audit.ts` | Lists every plain-string title and the language it is read as (RTL spec §8.2), for review; findings never fail it |
 
 ## `docs/` — the written record
 
@@ -209,6 +210,7 @@ is the single source of truth for what is still open.
 | add an exercise engine                           | a new `src/exercises/<type>/`, its key in `EXERCISE_TYPE_KEYS`, two registry entries (`EXERCISE_REGISTRY`, `EXERCISE_CONFIG_SCHEMAS`), a `SHOWCASE_FIXTURES` card and its `EXERCISE_INSTRUCTIONS` copy |
 | change what an exercise config accepts           | the engine's `<type>-schema.ts`, or `src/config/` for the shared envelope — a **contract** change                                                                                                      |
 | add audio or images                              | `public/`, mirroring the config's ordinal-type names                                                                                                                                                   |
+| mark text in another language                    | a title's segments or a rich-text `<span lang>` — RTL spec §4.3–4.4; the renderer is `src/components/lang/`                                                                                            |
 | change the page chrome                           | `src/components/shell/`                                                                                                                                                                                |
 
 Anything in the second half of that table re-skins or re-shapes **every** course

@@ -52,15 +52,16 @@ test.describe('a mixed-language exercise set tab row (debug build only)', () => 
           return { x: x - (row?.x ?? 0), y: y - (row?.y ?? 0), width, height };
         }),
       );
-    // WHY THIS WAIT (Firefox only, measured 2026-12-10). Read at once after the page was
-    // ready, the idle tab was 53px tall and the selected one 52px; two seconds later, with
-    // no click, both were 52px and stayed so after every click. In both reads every entry
-    // in `document.fonts` was `unloaded`: no web font was involved. The likeliest cause is
-    // Firefox's asynchronous system-font fallback for the Arabic glyphs, which reflows when
-    // the face arrives, and which `document.fonts.ready` cannot see. So the row is measured
-    // only once its boxes have been identical for STABLE_READS reads in a row, a quarter
-    // second apart, and both tabs (the same label shape, "Part N الجزء") are one height.
-    // The movement check below keeps the same tolerance as e2e/tab-set.spec.ts.
+    // WHY THIS WAIT (Firefox only; observed 2026-12-11, review packet 2). With no click,
+    // the idle tab measures 53px and the selected one 52px for a while after the page is
+    // ready, then both settle at 52px: after about 7.8s when the test runs alone, sooner
+    // inside the full suite. No animation is running by then and no web font is loading
+    // (every `document.fonts` face stays `unloaded`); Chromium never shows it. The cause
+    // is unproven. Because it happens without a click, it is not selection shift, so the
+    // row is measured only once its boxes have been identical for STABLE_READS reads in a
+    // row, a quarter second apart, with both tabs (the same label shape, "Part N الجزء")
+    // one height. The movement check below keeps the same tolerance as
+    // e2e/tab-set.spec.ts.
     const STABLE_READS = 4;
     let previous = '';
     let stableReads = 0;
@@ -74,7 +75,7 @@ test.describe('a mixed-language exercise set tab row (debug build only)', () => 
           const oneHeight = new Set(boxes.map((box) => box.height)).size === 1;
           return oneHeight && stableReads >= STABLE_READS;
         },
-        { intervals: [250], timeout: 10_000 },
+        { intervals: [250], timeout: 20_000 },
       )
       .toBe(true);
     await animationsSettled(page);

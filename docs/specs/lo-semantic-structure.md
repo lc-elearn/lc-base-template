@@ -207,6 +207,9 @@ lo-config/lo-01-salutations/
   the é in _café_; `faq` → "Faq").
 - `sections[].navLabel` (optional) → nav text ONLY, for a heading too long for a nav
   bar. Resolution is `navLabel ?? label`, in one place (`Header`).
+- `label`, `navLabel` and every other title field take a string or language segments
+  (amended 2026-12-11, RTL PR 2): see the RTL spec's
+  [§4.3](2026-12-08-rtl-design.md#43-titles-and-landing-fields-string-or-ordered-segments).
 - **The introduction is an ordinary section.** It is declared, ordered, renamed and
   reordered like any other — never a hardcoded first nav entry (which is what
   french-lo-1 does, leaving two sources of truth for "what sections exist" and emitting
