@@ -239,3 +239,14 @@ describe('Header brand title as one inline run', () => {
     expect(html).toMatch(/aria-hidden="true"><\/span>My Course<\/a>/);
   });
 });
+
+// Validate run, 2026-12-10: the bar is translucent (80% --card, blurred), and the mobile
+// panel's links, 80% --foreground, measured 4.11:1 in dark mode where a busy banner
+// scrolled behind the open panel. The open panel is a solid --card plane, so its
+// links' contrast no longer depends on what is under it.
+describe('the mobile panel', () => {
+  test('paints a solid --card background', () => {
+    const panel = /\.site-header-panel\s*\{([^}]*)\}/.exec(HEADER_CSS)?.[1] ?? '';
+    expect(panel).toContain('background-color: var(--card);');
+  });
+});

@@ -127,8 +127,12 @@
     height: 1.25rem;
   }
 
+  /* Solid, unlike the translucent bar: the open panel covers the page, and its links'
+     contrast must not depend on what scrolls beneath it (4.11:1 in dark mode over a
+     banner, validate run 2026-12-10). */
   .site-header-panel {
     border-top: 1px solid var(--border);
+    background-color: var(--card);
   }
 
   /* The shared focus indicator (focus-outline.ts says why an outline, never a ring):
