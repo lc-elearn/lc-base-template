@@ -90,3 +90,25 @@ describe('every semantic pair clears AA text contrast', () => {
     });
   });
 });
+
+// Validate run, 2026-12-10: the destructive Button (flash cards' Reset) sits on a --card
+// panel, not only on the page. In dark mode its tint over --card measured 3.75:1 at rest
+// (axe read #ec887b on #5d3e42) and 3.54:1 hovered. Its label must clear AA on the
+// resting tint (dark:bg-destructive/20) and the hover tint (/30), over both surfaces.
+describe('the destructive Button label in dark mode, in every token file', () => {
+  for (const file of TOKEN_FILES) {
+    const dark = readTokenBlock(palette, read(file), 'dark');
+    const text = toHex(resolveToken('--destructive-text', dark));
+    const tint = resolveToken('--destructive', dark);
+    for (const surface of ['--card', '--background']) {
+      for (const alpha of [0.2, 0.3]) {
+        it(`${file}: on the ${alpha * 100}% tint over ${surface}`, () => {
+          const ground = resolveToken(surface, dark).map(
+            (channel, i) => channel * (1 - alpha) + (tint[i] ?? 0) * alpha,
+          ) as unknown as Parameters<typeof toHex>[0];
+          expect(contrastRatio(text, toHex(ground))).toBeGreaterThanOrEqual(AA_TEXT);
+        });
+      }
+    }
+  }
+});
