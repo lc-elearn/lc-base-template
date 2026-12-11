@@ -11,6 +11,7 @@
 import { describe, expect, test } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { courseConfig } from '@/config/course.config';
+import { TitleText } from '@/components/lang/TitleText';
 import { resolveLabel } from '@/config/ui-strings';
 import type { LoIndexEntry } from '@/lo/lo-index';
 import { headingId } from '@/lib/heading-id';
@@ -31,9 +32,12 @@ describe('CourseHome', () => {
   test('renders the hero copy from course.config, not authored here', () => {
     const html = renderToStaticMarkup(<CourseHome lessons={LESSONS} />);
 
-    expect(html).toContain(courseConfig.landingCopy.heading);
+    // The heading may be segmented (the template's is tagged es), so compare it as
+    // TitleText renders it, not as a raw string.
+    const heading = renderToStaticMarkup(<TitleText value={courseConfig.landingCopy.heading} />);
+    expect(html).toContain(heading);
     expect((html.match(/<h1/g) ?? []).length).toBe(1);
-    expect(html).toMatch(new RegExp(`<h1[^>]*>${courseConfig.landingCopy.heading}`));
+    expect(html).toContain(`>${heading}</h1>`);
   });
 
   // §D · D7: the top bar is gone, so the course name lives in the hero. It is an

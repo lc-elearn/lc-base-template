@@ -7,13 +7,25 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { readCourseHome } from '../src/config/course-json-disk';
+import { readFileSync } from 'node:fs';
+
+import { COURSE_JSON_PATH, readCourseHome } from '../src/config/course-json-disk';
 import { frontPageLesson } from '../src/lo/course-lessons';
 import { listLoSlugs } from '../src/lo/lo-folders';
 import { loSlugsByFolder, sortLoFolders } from '../src/lo/lo-slug';
+import { watchForProblems } from './support';
 
 const FOLDERS = sortLoFolders(listLoSlugs());
 const FRONT_LESSON = frontPageLesson(FOLDERS, readCourseHome());
+
+/** The landing heading's text, segments joined: the template's is "Bienvenido". */
+function landingHeadingText(): string {
+  const heading: unknown = JSON.parse(readFileSync(COURSE_JSON_PATH, 'utf8'))?.landingCopy?.heading;
+  if (typeof heading === 'string') return heading;
+  return Array.isArray(heading)
+    ? heading.map((segment) => String(segment?.text ?? '')).join('')
+    : '';
+}
 
 test.describe('home: "landing"', () => {
   test.skip(FRONT_LESSON !== undefined, 'this course opens on its lesson');
@@ -22,6 +34,21 @@ test.describe('home: "landing"', () => {
     await page.goto('index.html');
     await expect(page.getByRole('heading', { level: 2, name: 'Lessons' })).toBeVisible();
     await expect(page.locator('nav[aria-label="Lessons"]')).toBeAttached();
+  });
+
+  // RTL spec §8.2 and WCAG 3.1.2: the template's Spanish heading is tagged, so a screen
+  // reader speaks it as Spanish. A course with its own heading skips this.
+  test("the template's Spanish landing heading is tagged es", async ({ page }) => {
+    test.skip(landingHeadingText() !== 'Bienvenido', 'this course has its own landing heading');
+    const problems = watchForProblems(page);
+    await page.goto('index.html');
+    const spanish = page.locator('h1 span[lang="es"]');
+    await expect(spanish).toHaveText('Bienvenido');
+    // Spanish runs left to right like the page, so the span needs no dir of its own.
+    await expect(spanish).not.toHaveAttribute('dir', /.*/);
+    // Hydrated with no mismatch: React reports one as a console error.
+    await expect(page.getByRole('heading', { level: 2, name: 'Lessons' })).toBeVisible();
+    expect(problems).toEqual([]);
   });
 });
 
