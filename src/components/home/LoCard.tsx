@@ -74,7 +74,7 @@ export default function LoCard({ lesson, index }: LoCardProps) {
               and stating the wrong one would be a lie that buys nothing — the space
               is already reserved, so there is no layout shift either way. */}
           <div className="lo-card-title-overlay">
-            <h3 className="font-heading text-base leading-tight font-bold text-foreground sm:text-lg">
+            <h3 className="lo-card-title font-heading text-base leading-tight font-bold text-foreground sm:text-lg">
               <TitleText value={lesson.title} />
             </h3>
           </div>
