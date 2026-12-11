@@ -8,8 +8,9 @@
  * (template issue 184, item 3; maintainer, 2026-11-30).
  *
  * The colours mirror the controls: success / destructive / primary for the exercise
- * footer, amber for the transcript toggle, --primary for the rest. "Hide {language}" matches any language, because the
- * vocabulary names the button after the course's languages (ui-strings `vocabularyHide`).
+ * footer, amber for the transcript toggle, --primary for the rest. "Hide {language}"
+ * matches any language, because the vocabulary names the button after the course's
+ * languages (ui-strings `vocabularyHide`).
  * The glyphs are decorative (aria-hidden): the bold words already name the control.
  */
 import type { ComponentType } from 'react';
