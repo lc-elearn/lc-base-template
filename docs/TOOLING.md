@@ -330,7 +330,8 @@ needs the number points here rather than restating it.
   unchanged**, against `main` built the same day. The drop is not a saving: the set's
   schema made `lo-schema.ts` import the media schema, so Rollup moved shared schema and
   rich-text code out of `main-*.js` into the shared chunk every page also loads (named
-  `lo-schema-*.js` before, `lang-*.js` now; 38.12 → 42.47 kB). The two together grew
+  `lo-schema-*.js` before, `lang-*.js` after; 38.12 → 42.47 kB. RTL PR 2 renamed it
+  `lo-schema-*.js` again, an accepted chunk-name change, E67). The two together grew
   176.02 → 177.06 kB (+1.04 kB): `TabSet` reused, the set's body, schema and loader
   checks. The 5.41 kB headroom above is therefore partly that move.
 - **Footer credits (2026-11-11, TODO §E56): JS 137.23 → 137.86 kB, CSS 17.97 → 18.01

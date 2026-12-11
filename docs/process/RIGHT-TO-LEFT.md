@@ -9,13 +9,13 @@ segments, rich-text spans, direction context, title audit) was built 2026-12-11 
 full debug suite and required gate green, Codex's review with no remaining blocking issue,
 and `dist-diff` explained by the planned changes plus one bounded chunk-name exception
 (`assets/lang-*.js` → `assets/lo-schema-*.js`). Counts and details are in E67 in
-`TODO.md`. It is not yet pushed: pushing and opening its pull request each need Ped's
-go-ahead.
+`TODO.md`. It is open as [PR 209](https://github.com/lc-elearn/lc-base-template/pull/209), with all five CI checks green; merging it needs
+Ped's go-ahead.
 Everything after it still needs Ped's go-ahead. Its §2 is the single list of decisions, so this file only summarises them.
 The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in
 PR 14 (spec §10), as [`../ROADMAP.md`](../ROADMAP.md) says items do.
 
-Last updated 11 December 2026, after PR 2 was built.
+Last updated 11 December 2026, after PR 2's pull request was opened.
 
 ## Decided so far
 
