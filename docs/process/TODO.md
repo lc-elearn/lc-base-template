@@ -102,7 +102,7 @@ left, in order:
     [PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (`16d1356`, which also carries the spec commits); all five CI checks green on
     its last head `bbcdaf7`. **PR 2 (language segments, rich-text spans, direction context,
     title audit) built 2026-12-11** on branch `claude/rtl-segments-d10926`; validated and
-    source-reviewed 2026-12-11 (E67), and open as [PR 209](https://github.com/lc-elearn/lc-base-template/pull/209). Merging it needs Ped's go-ahead.
+    source-reviewed 2026-12-11 (E67), and **merged 2026-12-11** as [PR 209](https://github.com/lc-elearn/lc-base-template/pull/209) (rebase-merged, `a105840`).
     PR 3 onwards,
     publishing, M2 and M3 each need Ped's go-ahead. Tracked as **E67** (section E).
 12. **E31 — DONE 2026-10-22**: the CULP syllabi as a read-only reference, and a
@@ -3195,7 +3195,7 @@ rather than the Language Centre's course factory; the maintainer took three smal
 - **E64 — a pressed toggle button's hover contrast. OPEN, not started.** A pressed (filled) toggle button under the mouse measures 3.54:1 in light mode, below the 4.5:1 text bar: `buttonVariants`' default variant hovers to `hover:bg-primary/80` (`src/components/ui/button.tsx`). It affects every such button, including the vocabulary block's Semantic and Alphabetical toggles, so it is a theme change rather than a block fix (`change-theme` skill). Found while building E63 (2026-11-12); proposed to the maintainer as its own task. **Verify:** a contrast check of a pressed toggle on hover, light and dark.
 - **E65 — GitHub Pages previews and an organisation landing page. PARTLY DONE.** Every course publishes `main` to `https://lc-elearn.github.io/<repo>/` (`.github/workflows/pages.yml`, debug pages on the template only, `scripts/check-no-debug-pages.ts` stops a course build that has one); the public repo `lc-elearn/lc-elearn.github.io` lists every course hourly from its `course.json`. Spec `docs/specs/2026-11-13-github-pages-previews-design.md`, plan `docs/process/2026-11-13-github-pages-previews-plan.md`. **Done 2026-11-13:** the template's preview (PR 122, `3371438`) and the landing repo, both live. **Done 2026-11-16:** the organisation page https://github.com/lc-elearn now links the previews: a profile README (`profile/README.md` in the new public repo `lc-elearn/.github`) points to https://lc-elearn.github.io/, the published site and this template, and says a preview is not the published course. Edit it on GitHub; deleting that repo removes it. **Open:** each course gets `pages.yml` with its template update, then the organisation Owner switches Pages on (**Settings → Pages → Source: GitHub Actions**) without asking the author (decided 2026-11-16): French is deferred until Russian is complete (decided 2026-11-17): no checks on it until the maintainer restarts French work, then its author merges the update from issue 5 and Pages is switched on. **Done 2026-11-16:** Spanish and Russian previews live (switched on after their updates, PRs 6 and 25; `pages.yml` run once by hand, since the merge's own run had skipped). **Done 2026-11-17:** German's preview live (switched on after its update, PR 2; `pages.yml` run 44164671631 and `publish.yml` run 44164850737 by hand). **Verify:** each course's preview opens at `/<repo>/` with no debug pages, and its card is on https://lc-elearn.github.io/ with the right lesson count.
 - **E66 — the listen-along list block. DONE 2026-11-20** (PR 154; spec `cc2a2f5`, build `be0d526`). One recording above rows of cells, each row with a hidden `start`; the row being heard is lit, a row click or its speaker plays only that row's slice, 8 rows or more split into two tables; a block type `listen-along` and a tab's `listenAlong`. Spec `docs/specs/2026-11-20-listen-along-design.md` (deviations D1–D4 in its header), plan `docs/process/2026-11-20-listen-along-plan.md`, CONTRIBUTING "Listen-along list". **Changed 2026-11-30 (D5, PR 190):** a row press plays on to the end instead of only its slice. **Open:** the start-time helper (DEBUG-only page proposing starts from the pauses, a second PR); German lesson 1's Alphabet tab, converted by its author from the snippet in German issue 25 (posted 2026-11-30). **Verify:** `listen-along-timing.test.ts`, `listen-along-schema.test.ts`, `ListenAlong.test.tsx`, `listen-along-block.test.tsx`, `tabs-block.test.tsx`, and `DEBUG=1` `e2e/debug/listen-along.spec.ts`.
-- **E67 — right-to-left support, Arabic first. OPEN: PR 1 merged, PR 2 open as PR 209.** Spec
+- **E67 — right-to-left support, Arabic first. OPEN: PR 1 and PR 2 merged.** Spec
   [`docs/specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md), architecture
   approved in principle (Ped, 2026-12-09); entry point
   [`RIGHT-TO-LEFT.md`](RIGHT-TO-LEFT.md). Milestones (spec §1): **M1** the template
@@ -3206,8 +3206,8 @@ rather than the Language Centre's course factory; the maintainer took three smal
     [PR 204](https://github.com/lc-elearn/lc-base-template/pull/204), squash-merged as `16d1356`; plan
     [`2026-12-08-rtl-pr1-plan.md`](2026-12-08-rtl-pr1-plan.md). No visible change. All
     five CI checks green on its last head `bbcdaf7`.
-  - **PR 2 — segments, rich-text spans and direction context. VALIDATED AND REVIEWED
-    2026-12-11, open as [PR 209](https://github.com/lc-elearn/lc-base-template/pull/209)**: branch `claude/rtl-segments-d10926` on `0ac0427`; plan revision 3
+  - **PR 2 — segments, rich-text spans and direction context. DONE 2026-12-11**:
+    [PR 209](https://github.com/lc-elearn/lc-base-template/pull/209), rebase-merged as seven commits ending `a105840`; branch `claude/rtl-segments-d10926` on `0ac0427`; plan revision 3
     [`2026-12-10-rtl-pr2-plan.md`](2026-12-10-rtl-pr2-plan.md) (`a6046b9`). Every title field takes a string or language segments
     (spec §4.3); rich text gains `<span lang>` (§4.4); one renderer, `src/components/lang/`;
     `plainText` and `displayText` (§4.5); exercise sets named by their heading; the title
@@ -3230,8 +3230,11 @@ rather than the Language Centre's course factory; the maintainer took three smal
     140.11 kB (+0.35; +0.64 with the shared preloaded chunk), over the < 140 kB budget;
     Ped accepted raising it to < 141 kB on 2026-12-11 (`docs/TOOLING.md`, "Bundle
     budget"), with the earlier unlogged +2.30 kB recorded separately. **Follow-up:** an
-    automated budget check, since nothing tests it. **Still gated:** merging needs Ped's
-    go-ahead (spec §14.6).
+    automated budget check, since nothing tests it. **Merged 2026-12-11** with Ped's go-ahead:
+    rebased onto `0c5afab` (PR 208), all five CI checks green on `329b684a`, rebase-merged
+    as `a105840` (14:46 UTC). The Pages deploy of `a105840` succeeded; the live front
+    page's `Bienvenido` carries `lang="es"`, and `exercise-showcase.html` shows the
+    mixed-language set's tabs as "Part N الجزء", the tab row named by its heading.
   - **Keyboard order and input direction — SPECIFIED 2026-12-11, not implemented, not
     verified**: spec
     [§6.6](../specs/2026-12-08-rtl-design.md#66-keyboard-order-and-input-direction).
