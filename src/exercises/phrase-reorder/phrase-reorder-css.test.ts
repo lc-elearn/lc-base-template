@@ -48,3 +48,12 @@ describe('phrase-reorder.css logical alignment', () => {
     expect(rule('.phrase-reorder-token', css)).toContain('text-align: start;');
   });
 });
+
+// Validate run, 2026-12-10: the position number was --muted-foreground on its
+// primary-tinted chip, 4.31:1 in dark mode (axe: #b9c1cb on #475459). Full --foreground
+// clears AA in both themes.
+describe('the position number', () => {
+  test('is written in --foreground, not the muted grey', () => {
+    expect(rule('.phrase-reorder-index', css)).toContain('color: var(--foreground);');
+  });
+});

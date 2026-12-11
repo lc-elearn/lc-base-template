@@ -116,7 +116,10 @@
     padding: 0 0.3rem;
     border-radius: 999px;
     background-color: color-mix(in oklab, var(--primary) 12%, var(--card));
-    color: var(--muted-foreground);
+
+    /* Not --muted-foreground: on this tint it was 4.31:1 in dark mode (validate run,
+       2026-12-10). */
+    color: var(--foreground);
     font-size: var(--text-xs, 0.75rem);
     font-weight: 700;
   }
