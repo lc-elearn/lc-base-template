@@ -190,6 +190,14 @@ function parseTable(cursor: Cursor, source?: string): RichTextEntry {
 function parsePlayer(cursor: Cursor, tag: Tag): RichTextEntry {
   const soundFile = tag.attributes['data-audio-player'];
   if (soundFile.trim() === '') cursor.fail('<span> has an empty data-audio-player path');
+  // A player has no language to carry, and the inline parser refuses `lang` beside any
+  // other attribute (RTL spec §4.4): refused here too, so it is never silently dropped.
+  if (tag.attributes.lang !== undefined) {
+    cursor.fail(
+      `<span data-audio-player="${soundFile}"> takes no lang — a player is not a ` +
+        'language span; put the language on the text around it',
+    );
+  }
   const label = tag.attributes['data-audio-label'];
   if (label === undefined || label.trim() === '') {
     cursor.fail(

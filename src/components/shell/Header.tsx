@@ -33,6 +33,8 @@ import { resolveAsset, resolveHomeHref } from '@/lib/assets';
 import { maskImageStyle } from '@/lib/mask-image';
 import type { NavSection } from './nav-section';
 import './header.css';
+import type { Title } from '@/config/title-schema';
+import { TitleRun, TitleText } from '@/components/lang/TitleText';
 
 interface HeaderProps {
   /** Ordered top-level sections; one nav link is derived per entry, in order. */
@@ -52,7 +54,7 @@ interface HeaderProps {
    */
   activeSectionId?: string;
   /** Site/course title for the brand link (defaults to the course config title). */
-  siteTitle?: string;
+  siteTitle?: Title;
   /** Dark-mode Switch slot (wired in step 6); rendered inside the nav. */
   themeToggle?: ReactNode;
 }
@@ -82,7 +84,7 @@ function NavLinks({
             onClick={onNavigate}
             className="site-header-link"
           >
-            {section.navLabel ?? section.label}
+            <TitleText value={section.navLabel ?? section.label} />
           </a>
         </li>
       ))}
@@ -140,7 +142,7 @@ export default function Header({
             style={maskImageStyle(resolveAsset(courseConfig.logo))}
             aria-hidden="true"
           />
-          {siteTitle}
+          <TitleRun value={siteTitle} />
         </a>
 
         <NavLinks

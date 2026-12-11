@@ -100,3 +100,14 @@ test('course.config schema: languageCode must be one Intl.Collator supports', ()
     expect(result.error.issues[0]?.message).toMatch(/no collation data/);
   }
 });
+
+test('course.config: the three landing fields take language segments', () => {
+  const valid = CourseConfigSchema.parse(courseJson);
+  const config = parseCourseConfig({
+    ...valid,
+    courseTitle: [{ text: 'Course ' }, { text: 'عربي', lang: 'ar' }],
+    landingCopy: { heading: [{ text: 'Bienvenido', lang: 'es' }], subheading: 'Start' },
+  });
+  expect(config.courseTitle).toEqual([{ text: 'Course ' }, { text: 'عربي', lang: 'ar' }]);
+  expect(config.landingCopy.heading).toEqual([{ text: 'Bienvenido', lang: 'es' }]);
+});

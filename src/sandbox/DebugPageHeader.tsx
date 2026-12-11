@@ -44,6 +44,8 @@ import { resolveLabel } from '@/config/ui-strings';
 import { resolveAsset, resolveHomeHref } from '@/lib/assets';
 import { FOCUS_OUTLINE } from '@/components/shell/focus-outline';
 import ThemeToggle from '@/components/shell/ThemeToggle';
+import { TitleRun } from '@/components/lang/TitleText';
+import type { Title } from '@/config/title-schema';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,7 +55,8 @@ import {
 export interface DebugSection {
   /** The `id` of the element the link lands on. */
   readonly id: string;
-  readonly label: string;
+  /** The menu text. A Title, so a segmented one keeps its language markup (RTL §4.3). */
+  readonly label: Title;
 }
 
 /** The six debug pages. Each lists all six and marks itself current. */
@@ -168,7 +171,8 @@ export function DebugPageHeader({
                   closeOnClick
                   className={MENU_LINK_CLASS}
                 >
-                  {section.label}
+                  {/* One inline run: the link is a flex box (finding 2's rule). */}
+                  <TitleRun value={section.label} />
                 </MenuPrimitive.LinkItem>
               ))}
             </DropdownMenuContent>

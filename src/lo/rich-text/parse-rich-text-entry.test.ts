@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'vitest';
 import { parseRichText } from './parse-rich-text';
 import { parseRichTextEntry } from './parse-rich-text-entry';
+import { UNRESOLVABLE_LANG } from '../../lib/unresolvable-lang';
 
 const text = (value: string) => ({ kind: 'text', value }) as const;
 const AUDIO = 'audio/lo-00-example/placeholder.m4a';
@@ -185,6 +186,18 @@ describe('the audio player', () => {
     expect(() =>
       parseRichTextEntry(`<span data-audio-player="${AUDIO}" data-audio-label="L">x</span>`),
     ).toThrow(/empty/);
+  });
+
+  // Codex review, finding 1: the entry parser took this as a player and dropped `lang`,
+  // while parseRichText rejects it. A player carries no language; it fails here too.
+  test.each([
+    ['a resolvable lang', 'ar'],
+    ['an unresolvable lang', UNRESOLVABLE_LANG],
+  ])('rejects a player carrying %s, naming the file', (_name, lang) => {
+    const html = `<span lang="${lang}" data-audio-player="${AUDIO}" data-audio-label="Clip"></span>`;
+    expect(() => parseRichTextEntry(html, 'lo-config/x.json')).toThrow(/lang/);
+    expect(() => parseRichTextEntry(html, 'lo-config/x.json')).toThrow('lo-config/x.json');
+    expect(() => parseRichText(html, 'lo-config/x.json')).toThrow('lo-config/x.json');
   });
 
   test('rejects a player that is not the whole entry', () => {

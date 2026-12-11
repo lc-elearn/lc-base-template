@@ -25,6 +25,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { LangProvider } from '@/components/lang/LangProvider';
+import { TitleText } from '@/components/lang/TitleText';
 import { RichTextEntries } from '../RichTextEntries';
 import { ModalContext, type ModalContent, type ModalContextValue } from './modal-context';
 
@@ -34,12 +36,35 @@ interface ModalProviderProps {
   children: ReactNode;
 }
 
-/** The dialog body: one `<p>` per authored paragraph, `lang` only on the content. */
+/** The dialog body: one `<p>` per authored paragraph, `lang` only on the content. The
+ * `div` writes `lang` and no `dir`, so its LangProvider passes no `dir` either: direction
+ * is inherited, as the DOM inherits it (RTL plan, second review, item 1). */
 function ModalBody({ modal }: { modal: ModalContent }) {
+  const entries = <RichTextEntries entries={modal.content} />;
   return (
     <div className="space-y-3" lang={modal.lang}>
-      <RichTextEntries entries={modal.content} />
+      {modal.lang === undefined ? (
+        entries
+      ) : (
+        <LangProvider lang={modal.lang}>{entries}</LangProvider>
+      )}
     </div>
+  );
+}
+
+/**
+ * The dialog's title. A plain string renders exactly as before, read as the modal's
+ * language (the legacy rule). A segmented title sits outside the body `div`, so it gets
+ * no `lang` and its segments follow the root context: untagged English is bare, a tagged
+ * segment gets its span (RTL spec §4.3).
+ */
+function ModalTitle({ modal }: { modal: ModalContent }) {
+  return typeof modal.title === 'string' ? (
+    <DialogTitle lang={modal.lang}>{modal.title}</DialogTitle>
+  ) : (
+    <DialogTitle>
+      <TitleText value={modal.title} />
+    </DialogTitle>
   );
 }
 
@@ -66,9 +91,9 @@ export function ModalProvider({ modals, children }: ModalProviderProps) {
         {openModal !== undefined && (
           <DialogContent>
             <DialogHeader>
-              <DialogTitle lang={openModal.lang}>{openModal.title}</DialogTitle>
+              <ModalTitle modal={openModal} />
               <DialogDescription className="sr-only">
-                Extra information about {openModal.title}
+                Extra information about <TitleText value={openModal.title} />
               </DialogDescription>
             </DialogHeader>
             <ModalBody modal={openModal} />

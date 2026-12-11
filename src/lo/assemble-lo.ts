@@ -38,6 +38,8 @@ import {
   type LoHero,
 } from '@/config/lo-schema';
 import type { ExerciseType } from '@/config/exercise-types';
+import type { Title } from '@/config/title-schema';
+import { plainText } from '@/lib/title-text';
 import { resolveSetInstructions, savesProgress } from '@/exercises/lib/instructions';
 import type { Media } from './blocks/media-schema';
 import { parseRichTextEntry } from './rich-text/parse-rich-text-entry';
@@ -90,7 +92,7 @@ export interface AssembledExerciseSet {
   readonly kind: 'set';
   /** The accordion id: `exercise-set-<first tab's ref>`, unique because a ref is used once. */
   readonly id: string;
-  readonly title: string;
+  readonly title: Title;
   /** The box above the tabs: the set's own text, or its one engine's default copy. */
   readonly instructions: string;
   readonly tabs: readonly AssembledSetTab[];
@@ -107,8 +109,8 @@ export function isExerciseSet(entry: AssembledExerciseEntry): entry is Assembled
 /** One section, with its parts resolved in declared order. */
 export interface AssembledSection {
   readonly id: string;
-  readonly label: string;
-  readonly navLabel?: string;
+  readonly label: Title;
+  readonly navLabel?: Title;
   readonly blocks: readonly AssembledPart<BlockConfig>[];
   readonly exercises: readonly AssembledExerciseEntry[];
 }
@@ -117,8 +119,8 @@ export interface AssembledSection {
 export interface AssembledLo {
   /** The LO folder name (`lo-00-example`) — the single source of truth for identity. */
   readonly slug: string;
-  readonly title: string;
-  readonly description?: string;
+  readonly title: Title;
+  readonly description?: Title;
   /** Author-relative card illustration path; absent when the author declared none. */
   readonly image?: string;
   /** Page hero banner art; absent when the author declared none (the band renders). */
@@ -270,14 +272,16 @@ export function assembleLo(
       config: loadExercise(tab.exercise),
       ...(tab.media === undefined ? {} : { media: tab.media }),
     }));
+    // Compared and quoted as plain text: segments are one label to a learner.
     const titles = new Set<string>();
     for (const { config } of tabs) {
-      if (titles.has(config.title)) {
+      const title = plainText(config.title);
+      if (titles.has(title)) {
         throw new Error(
-          `${manifestPath}: the exercise set "${set.title}" has two tabs titled "${config.title}" — a tab's label is its exercise's title, and learners tell tabs apart by it`,
+          `${manifestPath}: the exercise set "${plainText(set.title)}" has two tabs titled "${title}" — a tab's label is its exercise's title, and learners tell tabs apart by it`,
         );
       }
-      titles.add(config.title);
+      titles.add(title);
     }
     const types = tabs.map((tab) => tab.config.type);
     const instructions = resolveSetInstructions(set.instructions, types, {
@@ -286,7 +290,7 @@ export function assembleLo(
     });
     if (instructions === null) {
       throw new Error(
-        `${manifestPath}: the exercise set "${set.title}" mixes ${[...new Set(types)].join(' and ')} — write its instructions, since no one engine's default copy fits`,
+        `${manifestPath}: the exercise set "${plainText(set.title)}" mixes ${[...new Set(types)].join(' and ')} — write its instructions, since no one engine's default copy fits`,
       );
     }
     return {

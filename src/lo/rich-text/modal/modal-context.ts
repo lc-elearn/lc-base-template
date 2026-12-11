@@ -14,13 +14,14 @@
  */
 import { createContext, useContext } from 'react';
 import type { RichTextEntry } from '../rich-text-nodes';
+import type { Title } from '@/config/title-schema';
 
 /** One modal's assembled content: rich text already parsed, never a raw string. */
 export interface ModalContent {
   /** The declared modal id, which `data-modal-target` refers to. */
   readonly id: string;
   /** The dialog's accessible name. Required, so a dialog can never be nameless. */
-  readonly title: string;
+  readonly title: Title;
   /** One entry per paragraph or block (list, table, audio player — spec §14). */
   readonly content: readonly RichTextEntry[];
   /** Set when the body is target-language content (WCAG 3.1.2). */

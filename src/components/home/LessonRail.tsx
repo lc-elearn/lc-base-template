@@ -66,6 +66,7 @@ import { resolveAsset } from '@/lib/assets';
 import { spriteHref } from '@/lib/sprite';
 import type { LoIndexEntry } from '@/lo/lo-index';
 import './home.css';
+import { TitleText } from '@/components/lang/TitleText';
 
 const PANEL_ID = 'lesson-nav-panel';
 const PANEL_TITLE_ID = 'lesson-nav-title';
@@ -258,7 +259,9 @@ export default function LessonRail({ lessons }: LessonRailProps) {
                       href={resolveAsset(`${lesson.slug}.html`)}
                       className={`flex items-baseline gap-3 rounded-md px-3 py-2 text-sm text-foreground/85 transition-colors hover:bg-muted hover:text-foreground ${FOCUS_OUTLINE}`}
                     >
-                      <span>{lesson.title}</span>
+                      <span>
+                        <TitleText value={lesson.title} />
+                      </span>
                     </a>
                   </li>
                 ))}

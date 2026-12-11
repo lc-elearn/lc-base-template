@@ -8,7 +8,10 @@ import {
   ExerciseConfigSchema,
   LoExerciseConfigSchema,
   ExerciseOptionsSchema,
+  ExerciseSetSchema,
+  ModalConfigSchema,
 } from './lo-schema';
+import { UNRESOLVABLE_LANG } from '../lib/unresolvable-lang';
 
 /** A minimal valid manifest, spread into the cases below. */
 const oneSection = [{ id: 'grammar', label: 'Grammar', blocks: ['01-grammar'] }];
@@ -621,4 +624,48 @@ test('BlockConfigSchema: a block type with no options refuses an options object'
   });
   expect(result.success).toBe(false);
   expect(z.prettifyError(result.error as z.ZodError)).toContain('A prose block takes no options');
+});
+
+// --- Language segments in title fields (RTL spec §4.3, D10) ---------------------
+
+const SEGMENTS = [{ text: 'A ' }, { text: 'ب', lang: 'ar' }];
+
+test.each([
+  ['the LO title', LoManifestSchema, { title: SEGMENTS, sections: oneSection }, 'title'],
+  [
+    'the LO description',
+    LoManifestSchema,
+    { title: 'T', description: SEGMENTS, sections: oneSection },
+    'description',
+  ],
+  ['a section label', LoSectionSchema, { id: 's', label: SEGMENTS, blocks: ['01-a'] }, 'label'],
+  [
+    'a section navLabel',
+    LoSectionSchema,
+    { id: 's', label: 'S', navLabel: SEGMENTS, blocks: ['01-a'] },
+    'navLabel',
+  ],
+  [
+    'a card block title',
+    BlockConfigSchema,
+    { type: 'grammar', title: SEGMENTS, content: {} },
+    'title',
+  ],
+  [
+    'an exercise title',
+    LoExerciseConfigSchema,
+    { type: 'select', title: SEGMENTS, content: {} },
+    'title',
+  ],
+  ['an exercise set title', ExerciseSetSchema, { ...SET, title: SEGMENTS }, 'title'],
+  ['a modal title', ModalConfigSchema, { title: SEGMENTS, content: ['x'] }, 'title'],
+  ['a hover-card title', HoverConfigSchema, { title: SEGMENTS, content: ['x'] }, 'title'],
+] as const)('lo-schema: %s takes language segments', (_name, schema, input, field) => {
+  const parsed = (schema as z.ZodType).parse(input) as Record<string, unknown>;
+  expect(parsed[field]).toEqual(SEGMENTS);
+});
+
+test('lo-schema: a section label with a language the map lacks fails', () => {
+  const label = [{ text: 'x', lang: UNRESOLVABLE_LANG }];
+  expect(LoSectionSchema.safeParse({ id: 's', label, blocks: ['01-a'] }).success).toBe(false);
 });

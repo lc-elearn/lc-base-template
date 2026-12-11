@@ -21,3 +21,13 @@ test('the every-engine set has one tab per engine, in registry order', () => {
     ...EXERCISE_TYPE_KEYS,
   ]);
 });
+
+test('the mixed-language set has segmented titles in its heading and both tabs', () => {
+  const set = byId('exercise-set-mixed-lang');
+
+  expect(set?.title).toEqual([{ text: 'Exercise set — ' }, { text: 'مجموعة تمارين', lang: 'ar' }]);
+  expect(set?.tabs.map((tab) => tab.label)).toEqual([
+    [{ text: 'Part 1 ' }, { text: 'الجزء', lang: 'ar' }],
+    [{ text: 'Part 2 ' }, { text: 'الجزء', lang: 'ar' }],
+  ]);
+});

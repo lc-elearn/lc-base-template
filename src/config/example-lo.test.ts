@@ -29,6 +29,7 @@ import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { z } from 'zod';
 import { LoManifestSchema, BlockConfigSchema, LoExerciseConfigSchema } from './lo-schema';
+import { plainText } from '@/lib/title-text';
 import { SelectExerciseConfigSchema } from '@/exercises/select/select-schema';
 import { RadioQuizExerciseConfigSchema } from '@/exercises/radio-quiz/radio-quiz-schema';
 import { DragFillGapsExerciseConfigSchema } from '@/exercises/drag-fill-gaps/drag-fill-gaps-schema';
@@ -65,9 +66,10 @@ describe('example LO (lo-00-example)', () => {
     const ids = manifest.sections.map((section) => section.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const section of manifest.sections) {
-      expect(section.label.trim().length, `blank label on section "${section.id}"`).toBeGreaterThan(
-        0,
-      );
+      expect(
+        plainText(section.label).trim().length,
+        `blank label on section "${section.id}"`,
+      ).toBeGreaterThan(0);
     }
   });
 

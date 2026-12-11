@@ -98,3 +98,15 @@ describe('LoAccordion', () => {
     expect(html).toMatch(/<details[^>]*open/);
   });
 });
+
+// RTL spec §4.3: a segmented title renders its spans inside the accordion's <h3>.
+describe('LoAccordion with language segments', () => {
+  test('the <h3> carries the Arabic span', () => {
+    const html = renderToStaticMarkup(
+      <LoAccordion id="g" title={[{ text: 'Grammar ' }, { text: 'درس', lang: 'ar' }]}>
+        <p>x</p>
+      </LoAccordion>,
+    );
+    expect(html).toMatch(/<h3[^>]*>Grammar <span lang="ar" dir="rtl">درس<\/span><\/h3>/);
+  });
+});

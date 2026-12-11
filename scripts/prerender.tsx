@@ -24,6 +24,7 @@ import { StrictMode } from 'react';
 import { renderToString } from 'react-dom/server';
 import App from '@/App';
 import { findPageCollisions } from '@/build/page-names';
+import { landingHead, lessonHead } from '@/build/prerender-head';
 import { buildPrerenderedHtml } from '@/build/prerender-html';
 import CourseHome from '@/components/home/CourseHome';
 import { courseConfig } from '@/config/course.config';
@@ -51,8 +52,7 @@ function renderLoPage(template: string, loFolder: string): string {
     template,
     appHtml,
     loFolder,
-    title: lo.title,
-    description: lo.description,
+    ...lessonHead(lo),
   });
 }
 
@@ -74,8 +74,7 @@ function renderLandingPage(template: string, loFolders: readonly string[]): stri
   return buildPrerenderedHtml({
     template,
     appHtml,
-    title: courseConfig.courseTitle,
-    description: courseConfig.landingCopy.subheading ?? courseConfig.landingCopy.heading,
+    ...landingHead(courseConfig),
   });
 }
 

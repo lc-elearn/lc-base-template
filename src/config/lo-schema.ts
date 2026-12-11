@@ -41,6 +41,7 @@
 import { z } from 'zod';
 import { UiStringsOverrideSchema } from './ui-strings';
 import { EXERCISE_TYPE_KEYS } from './exercise-types';
+import { TitleSchema } from './title-schema';
 // Relative, like every other import in this file.
 import { SetTabMediaSchema } from '../lo/blocks/media-schema';
 import { blockOptionsSchema } from '../lo/blocks/block-options-schemas';
@@ -103,7 +104,7 @@ export const BlockConfigSchema = z
     type: z.string().min(1),
     /** Accordion heading (`<h3>` inside `<summary>`). Blank rejected. Card blocks
      *  only — a plain block has no accordion to head. */
-    title: z.string().min(1).optional(),
+    title: TitleSchema.optional(),
     /** `card` → wrapped in an accordion. `plain` → rendered bare into the section. */
     presentation: z.enum(['card', 'plain']).default('card'),
     /**
@@ -173,7 +174,7 @@ export const ExerciseConfigSchema = z.object({
    * card title out-of-band (`ShowcaseFixture.title`) — a showcase card is not an
    * LO accordion. Inside an LO it is required; see LoExerciseConfigSchema.
    */
-  title: z.string().min(1).optional(),
+  title: TitleSchema.optional(),
   labels: UiStringsOverrideSchema.optional(),
   content: z.looseObject({}),
   options: ExerciseOptionsSchema.optional(),
@@ -204,7 +205,7 @@ export type ExerciseConfig = z.infer<typeof ExerciseConfigSchema>;
  * fixture's typo still fails to compile.
  */
 export const LoExerciseConfigSchema = ExerciseConfigSchema.extend({
-  title: z.string().min(1),
+  title: TitleSchema,
   options: ExerciseOptionsSchema.loose().optional(),
 });
 export type LoExerciseConfig = z.infer<typeof LoExerciseConfigSchema>;
@@ -232,7 +233,7 @@ export const ModalConfigSchema = z.object({
    * The dialog's accessible name. Required, so a dialog can never be nameless — a
    * modal with no name is unusable with a screen reader.
    */
-  title: z.string().min(1),
+  title: TitleSchema,
   /** One entry per paragraph of inline rich text. At least one — an empty modal is a bug. */
   content: z.array(z.string().min(1)).min(1),
   /**
@@ -254,7 +255,7 @@ export type ModalConfig = z.infer<typeof ModalConfigSchema>;
  */
 export const HoverConfigSchema = z
   .object({
-    title: z.string().min(1).optional(),
+    title: TitleSchema.optional(),
     /** A path in the repo, e.g. `lo-config/lo-00-example/lo.json`. Drawn as a tree. */
     path: z.string().min(1).optional(),
     /** One line of INLINE rich text each (no lists or tables: the card is in a <p>). */
@@ -287,7 +288,7 @@ export const ExerciseSetTabSchema = z.strictObject({
 });
 
 export const ExerciseSetSchema = z.strictObject({
-  title: z.string().min(1),
+  title: TitleSchema,
   /** Plain text; trimmed, so a blank string fails rather than showing an empty box. */
   instructions: z.string().trim().min(1).optional(),
   tabs: z.array(ExerciseSetTabSchema).min(2),
@@ -340,9 +341,9 @@ export const LoSectionSchema = z
      * never derived from `id`: an id is already stripped of accents and case
      * (`going-to-a-cafe` lost the é in *café*; `faq` → "Faq").
      */
-    label: z.string().min(1),
+    label: TitleSchema,
     /** Shorter nav-only override; nav text resolves as `navLabel ?? label`. */
-    navLabel: z.string().min(1).optional(),
+    navLabel: TitleSchema.optional(),
     /** Ordered content-block refs for this section, e.g. ["01-grammar"]. */
     blocks: z.array(z.string().min(1)).default([]),
     /** Ordered exercise refs and exercise sets, e.g. ["01-select", { "title": …, "tabs": … }]. */
@@ -388,9 +389,9 @@ export type LoHero = z.infer<typeof LoHeroSchema>;
 export const LoManifestSchema = z
   .object({
     /** LO display title; feeds the per-LO <head>/page heading. Blank rejected. */
-    title: z.string().min(1),
+    title: TitleSchema,
     /** Optional meta description for the LO's <head>. Omit the key when unused. */
-    description: z.string().min(1).optional(),
+    description: TitleSchema.optional(),
     /**
      * Optional illustration for this LO's card on the course landing page. An
      * author-relative asset path (`images/first-contact.webp`) resolved against
