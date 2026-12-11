@@ -32,6 +32,21 @@ describe('controlGlyph', () => {
     expect(glyphHtml('Play')).toContain('lucide-volume-2');
   });
 
+  // Issue 184, item 4: the flashcard ratings carry the faces their buttons show.
+  test('finds the flashcard ratings Again and Got it', () => {
+    expect(glyphHtml('Again')).toContain('lucide-frown');
+    expect(glyphHtml('Got it')).toContain('lucide-smile');
+    expect(glyphHtml('Got it')).toContain('text-success');
+  });
+
+  // Issue 184, item 4: the amber transcript toggle's eye and crossed-out eye.
+  test('finds Show transcript and Hide transcript in the toggle amber', () => {
+    expect(glyphHtml('Show transcript')).toContain('lucide-eye');
+    expect(glyphHtml('Show transcript')).toContain('text-warning');
+    expect(glyphHtml('Hide transcript')).toContain('lucide-eye-off');
+    expect(glyphHtml('Hide transcript')).toContain('text-warning');
+  });
+
   test('an ordinary bold word has no glyph', () => {
     expect(controlGlyph('verb')).toBeUndefined();
     expect(controlGlyph('Hidden')).toBeUndefined();

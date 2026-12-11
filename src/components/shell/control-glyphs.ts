@@ -8,7 +8,7 @@
  * (template issue 184, item 3; maintainer, 2026-11-30).
  *
  * The colours mirror the controls: success / destructive / primary for the exercise
- * footer, --primary for the rest. "Hide {language}" matches any language, because the
+ * footer, amber for the transcript toggle, --primary for the rest. "Hide {language}" matches any language, because the
  * vocabulary names the button after the course's languages (ui-strings `vocabularyHide`).
  * The glyphs are decorative (aria-hidden): the bold words already name the control.
  */
@@ -18,8 +18,10 @@ import {
   CircleCheck,
   Eye,
   EyeOff,
+  Frown,
   Layers,
   RotateCcw,
+  Smile,
   SplinePointer,
   Volume2,
 } from 'lucide-react';
@@ -39,6 +41,13 @@ const GLYPHS: Record<string, ControlGlyphSpec> = {
   play: { Icon: Volume2, color: 'text-primary' },
   semantic: { Icon: Layers, color: 'text-primary' },
   alphabetical: { Icon: ArrowDownAZ, color: 'text-primary' },
+  // Flashcard ratings carry the faces their buttons show (RateButtons); Got it keeps
+  // the Check look, Again the outline button's text colour (issue 184, item 4).
+  again: { Icon: Frown, color: 'text-foreground' },
+  'got it': { Icon: Smile, color: 'text-success' },
+  // The transcript toggle is amber (MediaPanel), so its glyphs take the warning amber.
+  'show transcript': { Icon: Eye, color: 'text-warning' },
+  'hide transcript': { Icon: EyeOff, color: 'text-warning' },
 };
 
 const HIDE: ControlGlyphSpec = { Icon: EyeOff, color: 'text-primary' };
@@ -46,6 +55,5 @@ const HIDE: ControlGlyphSpec = { Icon: EyeOff, color: 'text-primary' };
 /** The glyph for a bold control name (any case, trimmed), or `undefined` for prose. */
 export function controlGlyph(name: string): ControlGlyphSpec | undefined {
   const key = name.trim().toLowerCase();
-  if (key.startsWith('hide ')) return HIDE;
-  return GLYPHS[key];
+  return GLYPHS[key] ?? (key.startsWith('hide ') ? HIDE : undefined);
 }

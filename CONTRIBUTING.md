@@ -289,7 +289,8 @@ two exercises.
   Reset and Show answers do, with their icons). To write that sentence yourself, name a
   button in bold, for example `Select **Check** when you are done.`; the box then shows
   your text alone. `""` still hides the box. `**Listen**` and `**Play**` in bold show a
-  small speaker beside the word.
+  small speaker beside the word; **Again** and **Got it** show the flashcard faces, and
+  **Show transcript** and **Hide transcript** the amber eye.
 - Lesson text can name the same controls with `<strong>`: `<strong>Semantic</strong>`,
   `<strong>Alphabetical</strong>`, `<strong>Hide Russian</strong>`, `<strong>Check</strong>`,
   `<strong>Listen</strong>` and so on show the control's icon before the word. The list
