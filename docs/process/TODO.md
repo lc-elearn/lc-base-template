@@ -3226,8 +3226,12 @@ rather than the Language Centre's course factory; the maintainer took three smal
     the matching `modulepreload` line on `index.html` and `example.html`. The Vite
     configuration and `dist-diff` are unchanged. **Pull request:** pushed and
     opened 2026-12-11 with Ped's go-ahead; all five CI checks green on `493ad53a`; Codex's
-    corrections to its description applied. **Still gated:** merging needs Ped's go-ahead
-    (spec §14.6).
+    corrections to its description applied. **Bundle budget:** PR 2 takes `main-*.js` to
+    140.11 kB (+0.35; +0.64 with the shared preloaded chunk), over the < 140 kB budget;
+    Ped accepted raising it to < 141 kB on 2026-12-11 (`docs/TOOLING.md`, "Bundle
+    budget"), with the earlier unlogged +2.30 kB recorded separately. **Follow-up:** an
+    automated budget check, since nothing tests it. **Still gated:** merging needs Ped's
+    go-ahead (spec §14.6).
   - **Keyboard order and input direction — SPECIFIED 2026-12-11, not implemented, not
     verified**: spec
     [§6.6](../specs/2026-12-08-rtl-design.md#66-keyboard-order-and-input-direction).
