@@ -36,7 +36,7 @@
  * Specs: docs/specs/2026-10-07-tabs-block-design.md §4, §5;
  *        docs/specs/2026-11-11-tab-exercises-design.md §5.
  */
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { FOCUS_OUTLINE } from './focus-outline';
 import { TitleRun, TitleText } from '@/components/lang/TitleText';
 import type { Title } from '@/config/title-schema';
@@ -126,6 +126,12 @@ export function TabSet(props: TabSetProps) {
   const [value, setValue] = useState('0');
   const name =
     'label' in props ? { 'aria-label': props.label } : { 'aria-labelledby': props.labelledBy };
+  // Base UI links a tab to its panel only after hydration, so the prerendered page had
+  // tabs with no aria-controls (W3C Nu). Stable ids, set on both sides, put the links in
+  // the markup from the start; Base UI keeps using these ids once it takes over.
+  const uid = useId();
+  const tabId = (index: number) => `${uid}-tab-${index}`;
+  const panelId = (index: number) => `${uid}-panel-${index}`;
 
   return (
     // Its own container: "wide" is this set's width, not the viewport's.
@@ -157,7 +163,13 @@ export function TabSet(props: TabSetProps) {
         </div>
         <TabsList {...name} activateOnFocus className={LIST_CLASSES}>
           {tabs.map((tab, index) => (
-            <TabsTrigger key={tab.key} value={String(index)} className={TRIGGER_CLASSES}>
+            <TabsTrigger
+              key={tab.key}
+              value={String(index)}
+              id={tabId(index)}
+              aria-controls={panelId(index)}
+              className={TRIGGER_CLASSES}
+            >
               {/* An invisible bold copy of the label, drawn by `::after` in the same grid
                   cell, keeps the tab as wide as its bold label, so selecting it does not
                   push its neighbours (issue 193). Generated content, so the label is in
@@ -171,7 +183,14 @@ export function TabSet(props: TabSetProps) {
           ))}
         </TabsList>
         {tabs.map((tab, index) => (
-          <TabsContent key={tab.key} value={String(index)} keepMounted className={PANEL_CLASSES}>
+          <TabsContent
+            key={tab.key}
+            value={String(index)}
+            id={panelId(index)}
+            aria-labelledby={tabId(index)}
+            keepMounted
+            className={PANEL_CLASSES}
+          >
             {tab.panel}
           </TabsContent>
         ))}
