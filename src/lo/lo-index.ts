@@ -26,6 +26,7 @@
 import type { AssembledLo } from './assemble-lo';
 import { courseLessonFolders } from './course-lessons';
 import { loSlugsByFolder, sortLoFolders } from './lo-slug';
+import type { Title } from '@/config/title-schema';
 
 /** Re-exported where it always lived; the rule that uses it is in course-lessons.ts. */
 export { EXAMPLE_LO_FOLDER } from './course-lessons';
@@ -37,9 +38,9 @@ export interface LoIndexEntry {
   /** The URL slug (`example`), so the card can link at `<slug>.html`. */
   readonly slug: string;
   /** The manifest title — the card's heading. */
-  readonly title: string;
+  readonly title: Title;
   /** The manifest description — the card's blurb; absent when unauthored. */
-  readonly description?: string;
+  readonly description?: Title;
   /** The manifest's author-relative image path; absent when unauthored. */
   readonly image?: string;
 }

@@ -36,16 +36,16 @@ const TABS: ExerciseSetTabView[] = [
 
 function render(): string {
   return renderToStaticMarkup(
-    <ExerciseSetBody label="Placeholder exercise set" instructions="Do both parts." tabs={TABS} />,
+    <ExerciseSetBody labelledBy="set-heading" instructions="Do both parts." tabs={TABS} />,
   );
 }
 
-test('one box above the tabs, then a tab row named by the set (S2)', () => {
+test('one box above the tabs, then a tab row named by the set heading (S2, RTL §4.5)', () => {
   const html = render();
 
   expect(html.indexOf('Do both parts.')).toBeGreaterThan(-1);
   expect(html.indexOf('Do both parts.')).toBeLessThan(html.indexOf('role="tablist"'));
-  expect(html).toContain('aria-label="Placeholder exercise set"');
+  expect(html).toContain('aria-labelledby="set-heading"');
   expect(html).toContain('>Part 1<');
   expect(html).toContain('>Part 2<');
 });

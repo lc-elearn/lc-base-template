@@ -252,6 +252,7 @@ test('an exercise set renders as one accordion holding its tabs (E57)', () => {
 
   expect(html).toContain('id="exercise-set-03-select-heading"');
   expect(html).toContain('>Parts<');
-  expect(html).toContain('aria-label="Parts"');
+  // Named by its visible heading, so a segmented title keeps its language marks (RTL §4.5).
+  expect(html).toContain('aria-labelledby="exercise-set-03-select-heading"');
   expect(html.split('role="tabpanel"').length - 1).toBe(2);
 });

@@ -22,6 +22,7 @@ import type { ExerciseType } from '@/config/exercise-types';
 import { ExerciseHost } from '@/exercises/lib/ExerciseHost';
 import { ExerciseInstructions } from '@/exercises/lib/ExerciseInstructions';
 import { MediaPanel } from './blocks/MediaPanel';
+import type { Title } from '@/config/title-schema';
 import type { Media } from './blocks/media-schema';
 
 /** One tab as the set renders it. */
@@ -29,7 +30,7 @@ export interface ExerciseSetTabView {
   /** Stable key: the exercise's folder ref, or a showcase fixture id. */
   readonly id: string;
   /** The tab's label: its exercise's title. */
-  readonly label: string;
+  readonly label: Title;
   readonly type: ExerciseType;
   /** The validated exercise config, passed to the engine as-is. */
   readonly config: unknown;
@@ -40,19 +41,19 @@ export interface ExerciseSetTabView {
 }
 
 interface ExerciseSetBodyProps {
-  /** The tab row's accessible name: the set's title. */
-  label: string;
+  /** The id of the set's visible heading, which names the tab row (RTL spec §4.5). */
+  labelledBy: string;
   /** The box above the tabs, already resolved. */
   instructions: string;
   tabs: readonly ExerciseSetTabView[];
 }
 
-export function ExerciseSetBody({ label, instructions, tabs }: ExerciseSetBodyProps) {
+export function ExerciseSetBody({ labelledBy, instructions, tabs }: ExerciseSetBodyProps) {
   return (
     <div>
       <ExerciseInstructions text={instructions} />
       <TabSet
-        label={label}
+        labelledBy={labelledBy}
         tabs={tabs.map((tab) => ({
           key: tab.id,
           label: tab.label,

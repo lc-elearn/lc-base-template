@@ -48,6 +48,7 @@ import type { LoIndexEntry } from '@/lo/lo-index';
 import LessonRail from './LessonRail';
 import LoCard from './LoCard';
 import './home.css';
+import { TitleText } from '@/components/lang/TitleText';
 
 interface CourseHomeProps {
   /** Every LO in the course, in course order — one card each. */
@@ -82,10 +83,16 @@ export default function CourseHome({ lessons }: CourseHomeProps) {
             {/* The course name, which used to be the top bar's only content. An
                 <hgroup> <p> BEFORE the heading is the standard eyebrow shape, and it
                 is where the page says which course this is. */}
-            <p className="home-hero-eyebrow">{courseConfig.courseTitle}</p>
-            <h1 className="home-hero-heading">{courseConfig.landingCopy.heading}</h1>
+            <p className="home-hero-eyebrow">
+              <TitleText value={courseConfig.courseTitle} />
+            </p>
+            <h1 className="home-hero-heading">
+              <TitleText value={courseConfig.landingCopy.heading} />
+            </h1>
             {courseConfig.landingCopy.subheading === undefined ? null : (
-              <p className="home-hero-subheading">{courseConfig.landingCopy.subheading}</p>
+              <p className="home-hero-subheading">
+                <TitleText value={courseConfig.landingCopy.subheading} />
+              </p>
             )}
           </hgroup>
 

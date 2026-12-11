@@ -31,3 +31,43 @@ test('prerenders every panel, the inactive one hidden', () => {
   expect(html.split('role="tabpanel"').length - 1).toBe(2);
   expect(html).toMatch(/hidden/);
 });
+
+// RTL plan Task 10: an exercise set's tab row is named by its heading; a tabs block keeps
+// its own label. Labels may be segmented titles.
+test('named by a heading: aria-labelledby on the tab row and the dropdown, no aria-label', () => {
+  const html = renderToStaticMarkup(<TabSet labelledBy="set-1-heading" tabs={TABS} />);
+
+  expect(html).toMatch(
+    /role="tablist"[^>]*aria-labelledby="set-1-heading"|aria-labelledby="set-1-heading"[^>]*role="tablist"/,
+  );
+  expect(html).toMatch(
+    /data-slot="select-trigger"[^>]*aria-labelledby="set-1-heading"|aria-labelledby="set-1-heading"[^>]*data-slot="select-trigger"/,
+  );
+  expect(html).not.toContain('aria-label=');
+});
+
+test('a segmented label renders its span in the tab and the dropdown value; data-label is plain', () => {
+  const tabs = [
+    { key: 'a', label: [{ text: 'Tab ' }, { text: 'ب', lang: 'ar' }], panel: <p>One</p> },
+  ];
+  const html = renderToStaticMarkup(<TabSet label="Parts" tabs={tabs} />);
+
+  expect(html).toContain('data-label="Tab ب"');
+  expect(html.split('Tab <span lang="ar" dir="rtl">ب</span>').length - 1).toBe(2);
+});
+
+// Codex review, finding 2: the dropdown's value is a flex box, so a segmented label is
+// wrapped as one inline run; a plain label stays a bare text node.
+test('the dropdown value holds a segmented label as one inline run, a plain one bare', () => {
+  const segmented = renderToStaticMarkup(
+    <TabSet
+      label="Parts"
+      tabs={[{ key: 'a', label: [{ text: 'Tab' }, { text: 'ب', lang: 'ar' }], panel: null }]}
+    />,
+  );
+  expect(segmented).toMatch(
+    /data-slot="select-value"[^>]*><span>Tab<span lang="ar" dir="rtl">ب<\/span><\/span><\/span>/,
+  );
+  const plain = renderToStaticMarkup(<TabSet label="Parts" tabs={TABS} />);
+  expect(plain).toMatch(/data-slot="select-value"[^>]*>Part 1<\/span>/);
+});

@@ -6,11 +6,12 @@
  */
 import { createContext, createElement, useContext, type ReactNode } from 'react';
 import type { RichTextNode } from '../rich-text-nodes';
+import type { Title } from '@/config/title-schema';
 
 export interface HoverContent {
   /** The declared id, which `data-hover-target` refers to. */
   readonly id: string;
-  readonly title?: string;
+  readonly title?: Title;
   /** A repo path, shown in words and drawn as a folder tree. */
   readonly path?: string;
   /** One line of inline rich text each, already parsed. */

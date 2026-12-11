@@ -49,6 +49,31 @@ function MixedTitles() {
   );
 }
 
+/**
+ * The exact markup every element must hold, read from the DOM before and after
+ * hydration (Codex review). Without it, a renderer that dropped every span would still
+ * hydrate cleanly, since server and client would agree on the omission.
+ */
+const EXPECTED: readonly (readonly [string, string])[] = [
+  ['h2:nth-of-type(1)', 'Introduction <span lang="ar" dir="rtl">مقدمة</span>'],
+  ['h2:nth-of-type(2)', 'Plain English'],
+  ['div[dir="rtl"] h3:nth-of-type(1)', '<span lang="en" dir="ltr">English inside Arabic</span>'],
+  [
+    'div[dir="rtl"] h3:nth-of-type(2)',
+    '<span lang="en" dir="ltr">Unit 1: </span><span lang="ar">مقدمة</span>',
+  ],
+  ['div[dir="rtl"] p', 'ع <span lang="en" dir="ltr">E <span lang="ar" dir="rtl">ب</span></span>'],
+  ['div[lang="ar"]:not([dir]) p', '<span lang="ar" dir="rtl">ب</span>'],
+];
+
+function expectMarkup(container: HTMLElement, moment: string): void {
+  for (const [selector, inner] of EXPECTED) {
+    const element = container.querySelector(selector);
+    expect(element, `${moment}: ${selector}`).not.toBeNull();
+    expect(element?.innerHTML, `${moment}: ${selector}`).toBe(inner);
+  }
+}
+
 let root: Root | undefined;
 afterEach(() => {
   act(() => root?.unmount());
@@ -68,6 +93,7 @@ describe('prerendered markup equals the first client render (hard constraint 4)'
     const container = document.createElement('div');
     container.innerHTML = html;
     document.body.append(container);
+    expectMarkup(container, 'before hydration');
     const recoverable = vi.fn();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -78,5 +104,6 @@ describe('prerendered markup equals the first client render (hard constraint 4)'
     expect(recoverable).not.toHaveBeenCalled();
     expect(consoleError).not.toHaveBeenCalled();
     expect(container.innerHTML).toBe(html);
+    expectMarkup(container, 'after hydration');
   });
 });

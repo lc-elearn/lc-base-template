@@ -24,6 +24,7 @@ import { BookOpenIcon, ArrowRightIcon } from 'lucide-react';
 import { resolveLabel } from '@/config/ui-strings';
 import { resolveAsset } from '@/lib/assets';
 import type { LoIndexEntry } from '@/lo/lo-index';
+import { TitleText } from '@/components/lang/TitleText';
 
 interface LoCardProps {
   /** The LO this card links to. */
@@ -74,13 +75,15 @@ export default function LoCard({ lesson, index }: LoCardProps) {
               is already reserved, so there is no layout shift either way. */}
           <div className="lo-card-title-overlay">
             <h3 className="font-heading text-base leading-tight font-bold text-foreground sm:text-lg">
-              {lesson.title}
+              <TitleText value={lesson.title} />
             </h3>
           </div>
         </div>
 
         {lesson.description === undefined ? null : (
-          <p className="lo-card-blurb">{lesson.description}</p>
+          <p className="lo-card-blurb">
+            <TitleText value={lesson.description} />
+          </p>
         )}
 
         <span className="lo-card-cta">

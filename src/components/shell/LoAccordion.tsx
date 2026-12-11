@@ -45,12 +45,14 @@ import { flushSync } from 'react-dom';
 import { headingId } from '@/lib/heading-id';
 import { prefersReducedMotion } from '@/lib/prefers-reduced-motion';
 import InstructionsCallout from './InstructionsCallout';
+import type { Title } from '@/config/title-schema';
+import { TitleText } from '@/components/lang/TitleText';
 
 interface LoAccordionProps {
   /** Base id; the summary heading becomes `{id}-heading` and labels the article. */
   id: string;
   /** Accordion title, rendered as the single <h3> inside <summary>. */
-  title: string;
+  title: Title;
   /** Optional accordion-level instructions, shown before the body (§1/§3). */
   instructions?: ReactNode;
   /** Whether the accordion starts open (default closed). */
@@ -165,7 +167,7 @@ export default function LoAccordion({
           className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-4 py-3 marker:content-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden"
         >
           <h3 id={hid} className="font-heading text-base font-semibold text-foreground">
-            {title}
+            <TitleText value={title} />
           </h3>
           <svg
             className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"

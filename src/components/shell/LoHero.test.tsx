@@ -91,3 +91,13 @@ describe('LoHero — band variant (no hero art)', () => {
     expect(html).toMatch(/<h1[^>]*>First Contact<\/h1>/);
   });
 });
+
+// RTL spec §4.3: the hero's <h1> renders a segmented title through its spans.
+describe('LoHero with language segments', () => {
+  test('the <h1> carries the Arabic span', () => {
+    const html = renderToStaticMarkup(
+      <LoHero title={[{ text: 'Lesson ' }, { text: 'درس', lang: 'ar' }]} />,
+    );
+    expect(html).toMatch(/<h1[^>]*>Lesson <span lang="ar" dir="rtl">درس<\/span><\/h1>/);
+  });
+});

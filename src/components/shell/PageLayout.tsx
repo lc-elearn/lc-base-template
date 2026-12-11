@@ -27,6 +27,8 @@ import Footer from './Footer';
 import LoHero from './LoHero';
 import type { NavSection } from './nav-section';
 import './shell.css';
+import type { Title } from '@/config/title-schema';
+import { TitleText } from '@/components/lang/TitleText';
 
 /** A body section: the nav fields (id/label) plus optional rendered content. */
 export interface PageSection extends NavSection {
@@ -35,7 +37,7 @@ export interface PageSection extends NavSection {
 
 interface PageLayoutProps {
   /** The LO title — the page's single <h1>. */
-  title: string;
+  title: Title;
   /** Optional hero banner art from lo.json; absent → the hero renders as a band. */
   hero?: LoHeroConfig;
   /** Ordered sections; drives both the nav links and the <section> bodies. */
@@ -145,12 +147,12 @@ export default function PageLayout({
                 tabIndex={-1}
                 className="font-heading text-2xl font-semibold text-foreground focus:outline-none"
               >
-                {section.label}
+                <TitleText value={section.label} />
               </h2>
               <div className="mt-4">
                 {section.content ?? (
                   <p className="text-muted-foreground">
-                    Placeholder content for the {section.label} section.
+                    Placeholder content for the <TitleText value={section.label} /> section.
                   </p>
                 )}
               </div>

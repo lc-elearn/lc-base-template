@@ -25,6 +25,7 @@
  */
 import { z } from 'zod';
 import { CourseHomeSchema } from './course-home';
+import { TitleSchema } from './title-schema';
 import courseJson from '../../course.json';
 
 /** True when the runtime can collate `code` itself, not through a fallback locale.
@@ -41,7 +42,7 @@ function isCollatable(code: string): boolean {
     are tested directly, not only against today's values. */
 export const CourseConfigSchema = z.strictObject({
   /** Course display name. Accents/umlauts fine; blank rejected. */
-  courseTitle: z.string().min(1),
+  courseTitle: TitleSchema,
   /** BCP 47 language code, e.g. "es", "de". It must be one `Intl.Collator` supports:
       the vocabulary is sorted with it, and for an unsupported code (e.g. "grc") each
       runtime falls back to its own default locale, so the prerender and the browser
@@ -53,9 +54,9 @@ export const CourseConfigSchema = z.strictObject({
   basePath: z.string().default('/'),
   /** Hero copy for the landing page. */
   landingCopy: z.strictObject({
-    heading: z.string().min(1),
+    heading: TitleSchema,
     /** Omit the key entirely when there is no subheading. */
-    subheading: z.string().min(1).optional(),
+    subheading: TitleSchema.optional(),
   }),
   /** %BASE_URL%-relative asset paths. */
   logo: z.string().min(1),

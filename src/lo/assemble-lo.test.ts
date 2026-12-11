@@ -431,6 +431,22 @@ test('assembleLo: two tabs titled alike fail — the title is the tab label', ()
   );
 });
 
+test('assembleLo: tab titles compare by their plain text, quoted in the error', () => {
+  const tree = treeWithSet({
+    title: [{ text: 'Parts' }],
+    tabs: [{ exercise: '03-select' }, { exercise: '04-select' }],
+  });
+  const exercises = {
+    ...tree.exercises,
+    '03-select': { ...(tree.exercises['03-select'] as object), title: [{ text: 'Uno' }] },
+    '04-select': { ...(tree.exercises['04-select'] as object), title: 'Uno' },
+  };
+  const assemble = () => assembleLo('lo-01-salutations', { ...tree, exercises });
+
+  expect(assemble).toThrow(/the exercise set "Parts" has two tabs titled "Uno"/);
+  expect(assemble).not.toThrow(/object Object/);
+});
+
 test('assembleLo: a tab naming a missing exercise names the file', () => {
   expect(() =>
     assembleLo(

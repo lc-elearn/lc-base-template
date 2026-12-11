@@ -29,13 +29,22 @@ describe('Showcase nav', () => {
       ...SHOWCASE_FIXTURES.map((fixture) => fixture.id),
       'exercise-set',
       'exercise-set-every-engine',
+      'exercise-set-mixed-lang',
     ]);
   });
 
-  test('renders both exercise-set cards after the engines (E57)', () => {
+  test('renders the three exercise-set cards after the engines (E57, RTL §4.3)', () => {
     expect(html).toContain('<article id="exercise-set"');
     expect(html).toContain('<article id="exercise-set-every-engine"');
-    expect(SHOWCASE_SETS).toHaveLength(2);
+    expect(html).toContain('<article id="exercise-set-mixed-lang"');
+    expect(SHOWCASE_SETS).toHaveLength(3);
+  });
+
+  // Codex review, finding 3: the menu is a DOM consumer, so a segmented set title keeps
+  // its segments there (e2e/debug/lang-span.spec.ts checks the opened menu).
+  test('the mixed-language set keeps its segments in the menu', () => {
+    const entry = SHOWCASE_SECTIONS.find((section) => section.id === 'exercise-set-mixed-lang');
+    expect(entry?.label).toEqual(SHOWCASE_SETS.find((set) => set.id === entry?.id)?.title);
   });
 
   test('every menu entry has a card with that id to land on', () => {

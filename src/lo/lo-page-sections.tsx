@@ -24,6 +24,7 @@ import type { ReactNode } from 'react';
 import LoAccordion from '@/components/shell/LoAccordion';
 import type { PageSection } from '@/components/shell/PageLayout';
 import { ExerciseHost } from '@/exercises/lib/ExerciseHost';
+import { headingId } from '@/lib/heading-id';
 import {
   isExerciseSet,
   type AssembledExerciseSet,
@@ -39,7 +40,7 @@ function exerciseSet(set: AssembledExerciseSet, slug: string): ReactNode {
   return (
     <LoAccordion key={set.id} id={set.id} title={set.title}>
       <ExerciseSetBody
-        label={set.title}
+        labelledBy={headingId(set.id)}
         instructions={set.instructions}
         tabs={set.tabs.map((tab) => ({
           id: tab.ref,

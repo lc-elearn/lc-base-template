@@ -30,10 +30,12 @@
 import type { LoHero as LoHeroConfig } from '@/config/lo-schema';
 import { resolveAsset } from '@/lib/assets';
 import './lo-hero.css';
+import type { Title } from '@/config/title-schema';
+import { TitleText } from '@/components/lang/TitleText';
 
 interface LoHeroProps {
   /** The LO title — rendered as the page's single <h1>. */
-  title: string;
+  title: Title;
   /** Optional banner art from lo.json. Absent → the band variant. */
   hero?: LoHeroConfig;
 }
@@ -60,7 +62,7 @@ export default function LoHero({ title, hero }: LoHeroProps) {
             a utility here: utilities outrank @layer components, and the per-variant
             ink lives in lo-hero.css so each stays one verified pair. */}
         <h1 className="lo-hero-title font-heading text-3xl font-semibold tracking-tight sm:text-4xl">
-          {title}
+          <TitleText value={title} />
         </h1>
       </div>
     </div>

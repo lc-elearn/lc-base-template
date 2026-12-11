@@ -169,3 +169,16 @@ describe('PageLayout', () => {
     expect(without).toContain('data-variant="band"');
   });
 });
+
+// RTL spec §4.3: the lesson title and each section heading render segments as spans.
+describe('PageLayout with language segments', () => {
+  const MIXED = [{ text: 'Lesson ' }, { text: 'درس', lang: 'ar' }];
+
+  test('the <h1> and a section <h2> carry the Arabic span', () => {
+    const html = renderToStaticMarkup(
+      <PageLayout title={MIXED} sections={[{ id: 'mixed', label: MIXED }]} />,
+    );
+    expect(html).toMatch(/<h1[^>]*>Lesson <span lang="ar" dir="rtl">درس<\/span><\/h1>/);
+    expect(html).toMatch(/<h2[^>]*>Lesson <span lang="ar" dir="rtl">درس<\/span><\/h2>/);
+  });
+});

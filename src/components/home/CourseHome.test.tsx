@@ -168,3 +168,23 @@ describe('CourseHome', () => {
     }
   });
 });
+
+// RTL spec §4.3: a lesson card renders a segmented title and description through spans.
+describe('CourseHome with language segments', () => {
+  test('a card title and blurb carry the Arabic span', () => {
+    const html = renderToStaticMarkup(
+      <CourseHome
+        lessons={[
+          {
+            folder: 'lo-01-mixed',
+            slug: 'mixed',
+            title: [{ text: 'Lesson ' }, { text: 'درس', lang: 'ar' }],
+            description: [{ text: 'About ' }, { text: 'درس', lang: 'ar' }],
+          },
+        ]}
+      />,
+    );
+    expect(html).toContain('Lesson <span lang="ar" dir="rtl">درس</span>');
+    expect(html).toMatch(/class="lo-card-blurb">About <span lang="ar" dir="rtl">درس<\/span>/);
+  });
+});

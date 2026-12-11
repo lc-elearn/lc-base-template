@@ -196,3 +196,46 @@ describe('Header', () => {
     expect(html).toContain('data-testid="toggle-slot"');
   });
 });
+
+// RTL spec §4.3: a segmented title renders each tagged segment in its own span.
+describe('Header with language segments', () => {
+  const MIXED = [{ text: 'Course ' }, { text: 'درس', lang: 'ar' }];
+
+  test('the brand link renders a segmented site title through its spans', () => {
+    const html = renderToStaticMarkup(<Header sections={SECTIONS} siteTitle={MIXED} />);
+    expect(html).toContain('Course <span lang="ar" dir="rtl">درس</span>');
+  });
+
+  test('a section link renders a segmented navLabel, falling back to a segmented label', () => {
+    const html = renderToStaticMarkup(
+      <Header
+        sections={[
+          { id: 'a', label: 'Long', navLabel: MIXED },
+          { id: 'b', label: MIXED },
+        ]}
+      />,
+    );
+    expect(
+      html.match(/Course <span lang="ar" dir="rtl">درس<\/span>/g)?.length,
+    ).toBeGreaterThanOrEqual(2);
+  });
+});
+
+// Codex review, finding 2: the brand link is a flex row with a gap, so each segment as
+// its own flex item would gain a gap the author never wrote. A segmented title is one
+// inline run inside one element; a plain string stays a bare text node, as before.
+describe('Header brand title as one inline run', () => {
+  test('adjacent segments with no authored space share one element', () => {
+    const html = renderToStaticMarkup(
+      <Header sections={SECTIONS} siteTitle={[{ text: 'Course' }, { text: 'درس', lang: 'ar' }]} />,
+    );
+    expect(html).toMatch(
+      /aria-hidden="true"><\/span><span>Course<span lang="ar" dir="rtl">درس<\/span><\/span><\/a>/,
+    );
+  });
+
+  test('a plain-string title is still a bare text node after the mark', () => {
+    const html = renderToStaticMarkup(<Header sections={SECTIONS} siteTitle="My Course" />);
+    expect(html).toMatch(/aria-hidden="true"><\/span>My Course<\/a>/);
+  });
+});

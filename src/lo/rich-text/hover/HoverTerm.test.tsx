@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 /**
  * HoverTerm.test.tsx — the markup of a hover term and its card (TODO §D17). Closed on
  * the server and on first render, so the prerendered page equals the first client
@@ -8,6 +9,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { HoverProvider } from './hover-context';
 import { HoverTerm } from './HoverTerm';
+import type { Title } from '@/config/title-schema';
+import { LangProvider } from '@/components/lang/LangProvider';
+import { domDir, domLang, renderDom } from '@/components/lang/dom-lang.test-helpers';
 
 const hovers = {
   'lo-json': {
@@ -53,5 +57,67 @@ describe('HoverTerm', () => {
   test('the card is a span, never a block element: it sits inside a paragraph', () => {
     const card = /<span[^>]*class="hover-card"[\s\S]*$/.exec(render(true))?.[0] ?? '';
     expect(card).not.toMatch(/<(div|p|ul|table|pre)\b/);
+  });
+});
+
+// RTL plan Task 9, popups: a plain-string title is unchanged; a segmented one follows the
+// general rule inside the card's `lang` element, checked against its DOM ancestry.
+describe('HoverTerm titles and the card language', () => {
+  const card = (title: Title) =>
+    renderDom(
+      <HoverProvider hovers={{ t: { id: 't', title, lang: 'es', content: [] } }}>
+        <HoverTerm target="t" defaultOpen>
+          <>ser</>
+        </HoverTerm>
+      </HoverProvider>,
+    ).container.querySelector('.hover-card-title')!;
+
+  test('a plain-string title stays bare inside the card, read as the card language', () => {
+    const title = card('Término');
+    expect(title.innerHTML).toBe('Término');
+    expect(domLang(title)).toBe('es');
+  });
+
+  test('a segmented title: untagged English gets lang="en", Spanish its span, no dir', () => {
+    const title = card([{ text: 'Term: ' }, { text: 'ser', lang: 'es' }]);
+    const [english, spanish] = title.querySelectorAll('span');
+    expect(english.getAttribute('lang')).toBe('en');
+    expect(english.textContent).toBe('Term: ');
+    expect(domLang(english)).toBe('en');
+    expect(spanish.getAttribute('lang')).toBe('es');
+    expect(spanish.textContent).toBe('ser');
+    expect(english.hasAttribute('dir')).toBe(false);
+    expect(spanish.hasAttribute('dir')).toBe(false);
+    expect(domDir(spanish)).toBe('ltr');
+  });
+});
+
+// Codex review, finding 4, as a learner meets it: an English card opened from a term
+// inside an Arabic span. The card writes lang="en" and no dir, so it inherits rtl.
+describe('an English hover card inside an Arabic span', () => {
+  const titleIn = (title: Title) =>
+    renderDom(
+      <span lang="ar" dir="rtl">
+        <LangProvider lang="ar" dir="rtl">
+          <HoverProvider hovers={{ t: { id: 't', title, lang: 'en', content: [] } }}>
+            <HoverTerm target="t" defaultOpen>
+              <>كلمة</>
+            </HoverTerm>
+          </HoverProvider>
+        </LangProvider>
+      </span>,
+    ).container.querySelector('.hover-card-title')!;
+
+  test('an untagged segment of a segmented title establishes LTR', () => {
+    const english = titleIn([{ text: 'Term: ' }, { text: 'ب', lang: 'ar' }]).querySelector('span')!;
+    expect(english.textContent).toBe('Term: ');
+    expect(english.getAttribute('lang')).toBe('en');
+    expect(english.getAttribute('dir')).toBe('ltr');
+    expect(domDir(english)).toBe('ltr');
+  });
+
+  test('a legacy plain-string title is unchanged: bare inside the card', () => {
+    const title = titleIn('Term');
+    expect(title.innerHTML).toBe('Term');
   });
 });

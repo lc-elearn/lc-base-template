@@ -200,3 +200,21 @@ describe('LessonRail', () => {
     expect(first).not.toContain('sidebar_state');
   });
 });
+
+// RTL spec §4.3: the rail's lesson link renders a segmented title through its spans.
+describe('LessonRail with language segments', () => {
+  test('a lesson link carries the Arabic span', () => {
+    const html = renderToStaticMarkup(
+      <LessonRail
+        lessons={[
+          {
+            folder: 'lo-01-mixed',
+            slug: 'mixed',
+            title: [{ text: 'Lesson ' }, { text: 'درس', lang: 'ar' }],
+          },
+        ]}
+      />,
+    );
+    expect(html).toContain('<span>Lesson <span lang="ar" dir="rtl">درس</span></span>');
+  });
+});
