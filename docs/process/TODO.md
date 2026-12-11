@@ -100,8 +100,11 @@ left, in order:
     [`2026-12-08-rtl-pr1-plan.md`](2026-12-08-rtl-pr1-plan.md). **PR 1 (language resolver
     and generated map) DONE 2026-12-10**: squash-merged as
     [PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (`16d1356`, which also carries the spec commits); all five CI checks green on
-    its last head `bbcdaf7`. PR 2 onwards (rendering), publishing, M2 and M3 each need Ped's
-    go-ahead. Tracked as **E67** (section E).
+    its last head `bbcdaf7`. **PR 2 (language segments, rich-text spans, direction context,
+    title audit) built 2026-12-11** on branch `claude/rtl-segments-d10926`, local commits
+    only; validated and source-reviewed 2026-12-11 (E67). Pushing and the pull request
+    each need Ped's go-ahead. PR 3 onwards,
+    publishing, M2 and M3 each need Ped's go-ahead. Tracked as **E67** (section E).
 12. **E31 — DONE 2026-10-22**: the CULP syllabi as a read-only reference, and a
     `culp-syllabus` skill that checks a teacher's material against them (below).
 13. **E32 — DONE 2026-10-22**: no generator; the CULP notes are supplied by hand and
@@ -3192,7 +3195,7 @@ rather than the Language Centre's course factory; the maintainer took three smal
 - **E64 — a pressed toggle button's hover contrast. OPEN, not started.** A pressed (filled) toggle button under the mouse measures 3.54:1 in light mode, below the 4.5:1 text bar: `buttonVariants`' default variant hovers to `hover:bg-primary/80` (`src/components/ui/button.tsx`). It affects every such button, including the vocabulary block's Semantic and Alphabetical toggles, so it is a theme change rather than a block fix (`change-theme` skill). Found while building E63 (2026-11-12); proposed to the maintainer as its own task. **Verify:** a contrast check of a pressed toggle on hover, light and dark.
 - **E65 — GitHub Pages previews and an organisation landing page. PARTLY DONE.** Every course publishes `main` to `https://lc-elearn.github.io/<repo>/` (`.github/workflows/pages.yml`, debug pages on the template only, `scripts/check-no-debug-pages.ts` stops a course build that has one); the public repo `lc-elearn/lc-elearn.github.io` lists every course hourly from its `course.json`. Spec `docs/specs/2026-11-13-github-pages-previews-design.md`, plan `docs/process/2026-11-13-github-pages-previews-plan.md`. **Done 2026-11-13:** the template's preview (PR 122, `3371438`) and the landing repo, both live. **Done 2026-11-16:** the organisation page https://github.com/lc-elearn now links the previews: a profile README (`profile/README.md` in the new public repo `lc-elearn/.github`) points to https://lc-elearn.github.io/, the published site and this template, and says a preview is not the published course. Edit it on GitHub; deleting that repo removes it. **Open:** each course gets `pages.yml` with its template update, then the organisation Owner switches Pages on (**Settings → Pages → Source: GitHub Actions**) without asking the author (decided 2026-11-16): French is deferred until Russian is complete (decided 2026-11-17): no checks on it until the maintainer restarts French work, then its author merges the update from issue 5 and Pages is switched on. **Done 2026-11-16:** Spanish and Russian previews live (switched on after their updates, PRs 6 and 25; `pages.yml` run once by hand, since the merge's own run had skipped). **Done 2026-11-17:** German's preview live (switched on after its update, PR 2; `pages.yml` run 44164671631 and `publish.yml` run 44164850737 by hand). **Verify:** each course's preview opens at `/<repo>/` with no debug pages, and its card is on https://lc-elearn.github.io/ with the right lesson count.
 - **E66 — the listen-along list block. DONE 2026-11-20** (PR 154; spec `cc2a2f5`, build `be0d526`). One recording above rows of cells, each row with a hidden `start`; the row being heard is lit, a row click or its speaker plays only that row's slice, 8 rows or more split into two tables; a block type `listen-along` and a tab's `listenAlong`. Spec `docs/specs/2026-11-20-listen-along-design.md` (deviations D1–D4 in its header), plan `docs/process/2026-11-20-listen-along-plan.md`, CONTRIBUTING "Listen-along list". **Changed 2026-11-30 (D5, PR 190):** a row press plays on to the end instead of only its slice. **Open:** the start-time helper (DEBUG-only page proposing starts from the pauses, a second PR); German lesson 1's Alphabet tab, converted by its author from the snippet in German issue 25 (posted 2026-11-30). **Verify:** `listen-along-timing.test.ts`, `listen-along-schema.test.ts`, `ListenAlong.test.tsx`, `listen-along-block.test.tsx`, `tabs-block.test.tsx`, and `DEBUG=1` `e2e/debug/listen-along.spec.ts`.
-- **E67 — right-to-left support, Arabic first. OPEN: PR 1 merged, PR 2 next.** Spec
+- **E67 — right-to-left support, Arabic first. OPEN: PR 1 merged, PR 2 validated and reviewed, not pushed.** Spec
   [`docs/specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md), architecture
   approved in principle (Ped, 2026-12-09); entry point
   [`RIGHT-TO-LEFT.md`](RIGHT-TO-LEFT.md). Milestones (spec §1): **M1** the template
@@ -3203,8 +3206,34 @@ rather than the Language Centre's course factory; the maintainer took three smal
     [PR 204](https://github.com/lc-elearn/lc-base-template/pull/204), squash-merged as `16d1356`; plan
     [`2026-12-08-rtl-pr1-plan.md`](2026-12-08-rtl-pr1-plan.md). No visible change. All
     five CI checks green on its last head `bbcdaf7`.
+  - **PR 2 — segments, rich-text spans and direction context. VALIDATED AND REVIEWED
+    2026-12-11, local commits only, not pushed**: branch `claude/rtl-segments-d10926` on `0ac0427`; plan revision 3
+    [`2026-12-10-rtl-pr2-plan.md`](2026-12-10-rtl-pr2-plan.md) (`a6046b9`). Every title field takes a string or language segments
+    (spec §4.3); rich text gains `<span lang>` (§4.4); one renderer, `src/components/lang/`;
+    `plainText` and `displayText` (§4.5); exercise sets named by their heading; the title
+    audit (`bun scripts/title-audit.ts`, §8.2) lists plain-string titles for review, and
+    a person's review of its list identified the template's `Bienvenido`, now tagged
+    Spanish. The audit only lists titles for a person to review; it decides nothing, and a
+    hover title with no `lang` is reported as inherited from its usages. **Validated 2026-12-11** on the reviewed tree, on baseline `0ac0427`: full debug suite
+    183 passed; required gate green (format, lint, CSS lint, 256 test files with 3172
+    passed and 1 skipped, build, browser tests 210 passed and 9 skipped). **Source review:**
+    Codex reviewed the Tasks 4–6 checkpoint, review packet 2 and its follow-up, and found
+    no remaining blocking issue. **LTR regression:** `dist-diff` against `0ac0427`
+    exits 1, for the default base and `/course/`. The reviewed differences are the
+    planned HTML changes (the landing heading's span; `aria-labelledby` on the exercise
+    set's tab row and dropdown) and one accepted, bounded exception (Codex, packet 2
+    review): the shared chunk `assets/lang-*.js` is named `assets/lo-schema-*.js`, with
+    the matching `modulepreload` line on `index.html` and `example.html`. The Vite
+    configuration and `dist-diff` are unchanged. **Still gated, each needing Ped's
+    go-ahead:** pushing the branch, then opening the pull request (spec §14.6).
+  - **Keyboard order and input direction — SPECIFIED 2026-12-11, not implemented, not
+    verified**: spec
+    [§6.6](../specs/2026-12-08-rtl-design.md#66-keyboard-order-and-input-direction).
+    Binds every engine and block PR (10–13, and the typed-answer engines in release 2);
+    its checks 1–6 are for the typed-answer engines and sit in spec §9.5's acceptance
+    table. PR 2's language spans do not satisfy them.
   - **Not started, each needs Ped's go-ahead** (spec §10 table, dependencies in §14.3):
-    PR 2 segments, rich-text spans and direction context; PR 3 guard i additions; PR 4
+    PR 3 guard i additions and the span's `data-example`; PR 4
     logical properties and their guard; PR 5 `RTL_SUPPORTED` gate; PR 6 profiles and
     isolated builds; PR 7 the Arabic starter content; PR 8 fonts and tokens; PR 9 content
     blocks; PRs 10–13 the engines wave by wave; PR 14 author guidance. Then publishing the

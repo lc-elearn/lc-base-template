@@ -50,9 +50,15 @@ Any `string` in a rich-text field may contain these tags and nothing else:
 | `<br>`                                               | `<br />`                           | `<br/>` and `<br />` also accepted |
 | `<a class="modal-link" data-modal-target="id">…</a>` | a `<button>` that opens modal `id` | see §7                             |
 | `<span data-audio="path"></span>`                    | an `<AudioClip>` speaker icon      | see §6                             |
+| `<span lang="ar">…</span>`                           | `<span lang dir>`                  | RTL spec §4.4; nests               |
 
 (Amended 2026-10-13: two more inline tags shipped after this spec — see
-`src/lo/rich-text/rich-text-nodes.ts` and `parse-rich-text.ts`.)
+`src/lo/rich-text/rich-text-nodes.ts` and `parse-rich-text.ts`. Amended 2026-12-11: the
+language span, RTL PR 2. `lang` is required and must resolve through the language map;
+no other attribute is allowed; spans nest, and a modal link, hover term or speaker inside
+one still works. `dir` is never authored: `LangSpan` writes it only where the direction
+changes. The rules are the RTL spec's
+[§4.4](2026-12-08-rtl-design.md#44-rich-text-a-validated-language-span).)
 
 - `<a href="url">…</a>` → a plain link (`link` node), always opened in a new tab
   (maintainer, 2026-10-09). `href` must be an http(s) URL or a site-relative path (no
@@ -185,7 +191,9 @@ type RichTextNode =
       readonly target: string;
       readonly children: readonly RichTextNode[];
     }
-  | { readonly kind: 'audio'; readonly soundFile: string; readonly label?: string };
+  | { readonly kind: 'audio'; readonly soundFile: string; readonly label?: string }
+  // Added 2026-12-11 (RTL PR 2) — see §2:
+  | { readonly kind: 'lang'; readonly lang: string; readonly children: readonly RichTextNode[] };
 ```
 
 Entity decoding covers the five XML entities (`&amp; &lt; &gt; &quot; &apos;`), `&nbsp;`,

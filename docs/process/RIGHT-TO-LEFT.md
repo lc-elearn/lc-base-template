@@ -3,12 +3,19 @@
 **The entry point for the right-to-left (RTL) work.** Start here. The design is
 [`../specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md): its architecture
 is approved in principle and PR 1 was merged 2026-12-10 as
-[PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (`16d1356`); everything after PR 1
-still needs Ped's go-ahead. Its §2 is the single list of decisions, so this file only summarises them.
+[PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (`16d1356`). PR 2 (language
+segments, rich-text spans, direction context, title audit) was built 2026-12-11 on branch
+`claude/rtl-segments-d10926` on `0ac0427` and validated and source-reviewed the same day:
+full debug suite and required gate green, Codex's review with no remaining blocking issue,
+and `dist-diff` explained by the planned changes plus one bounded chunk-name exception
+(`assets/lang-*.js` → `assets/lo-schema-*.js`). Counts and details are in E67 in
+`TODO.md`. It is not yet pushed: pushing and opening its pull request each need Ped's
+go-ahead.
+Everything after it still needs Ped's go-ahead. Its §2 is the single list of decisions, so this file only summarises them.
 The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in
 PR 14 (spec §10), as [`../ROADMAP.md`](../ROADMAP.md) says items do.
 
-Last updated 8 December 2026, after the brainstorm.
+Last updated 11 December 2026, after PR 2 was built.
 
 ## Decided so far
 
@@ -21,6 +28,11 @@ Last updated 8 December 2026, after the brainstorm.
   through the usual template update ([the review](2026-12-08-rtl-review.md), §1). A second
   RTL starter site is built from the same code, with its own Arabic content and
   configuration (Ped, 8 December 2026).
+- **Keyboard order and input direction** (Ped, 11 December 2026): focus follows logical
+  reading order with native tabbing, direction is scoped to the content, and input
+  direction follows the expected answer. Specified only, in the spec's
+  [§6.6](../specs/2026-12-08-rtl-design.md#66-keyboard-order-and-input-direction), with
+  its acceptance checks; nothing is implemented or verified yet.
 - **Everything else decided in the brainstorm** is in the spec's §2: release-1 scope,
   explicit language markup, D2, D3, D6, D7, D8, D10, D11, media rights. The spec's
   milestones: M1 the RTL starter (the immediate one), M2 Arabic supported, M3 migrating

@@ -1362,6 +1362,14 @@ them". 10 tests cover the edges.
   derived from Unicode CLDR data, and the notice travels with `cldr-core` in
   `node_modules` (the data is not copied into the repo or the build beyond the map's
   tags, scripts and directions).
+- **Title audit** _(RTL PR 2, spec §8.2)_: `bun scripts/title-audit.ts` lists every
+  plain-string title (the twelve fields that take language segments, found by schema
+  position) and how each is read: as English, as a popup's own `lang`, or, for a hover
+  card with no `lang`, inherited from each place its term is used, which the list flags
+  for review. It is a list for a person to review: what it lists never fails it, though
+  a file it cannot read or parse does. Tag only a title whose reading is wrong. Logic and
+  tests in `src/build/title-audit.ts`; its table mirrors the `TitleSchema` fields in
+  `course.config.ts` and `lo-schema.ts`, so a new title field is added to both.
 - **LTR regression check:** `bun scripts/dist-diff.ts <before-dist> <after-dist>`
   compares two builds with Vite's asset hashes dropped (`src/build/dist-compare.ts`):
   pages, stylesheets, other text and binaries must match; changed scripts are listed,
