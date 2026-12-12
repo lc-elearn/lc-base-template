@@ -108,6 +108,9 @@ left, in order:
     [PR 211](https://github.com/lc-elearn/lc-base-template/pull/211) (rebase-merged;
     `main` `8860339`; all five CI checks green). **PR 4 is next, awaiting Ped's
     approval**; it and every later PR, publishing, M2 and M3 each need Ped's go-ahead.
+    PR 4's plan, revision 1 for review (planning only, no implementation authorised):
+    [`2026-12-12-rtl-pr4-plan.md`](2026-12-12-rtl-pr4-plan.md), with its inventory
+    [`2026-12-12-rtl-pr4-inventory.md`](2026-12-12-rtl-pr4-inventory.md).
     Tracked as **E67** (section E).
 12. **E31 — DONE 2026-10-22**: the CULP syllabi as a read-only reference, and a
     `culp-syllabus` skill that checks a teacher's material against them (below).
