@@ -80,6 +80,7 @@ import {
   type Occurrence,
   primary,
   putFor,
+  seedRandom,
   unmountAll,
   withField,
 } from './text-fields.render.test-helpers';
@@ -105,27 +106,29 @@ const ENGINES: Readonly<Record<string, ComponentType<ExerciseComponentProps>>> =
 /**
  * Occurrences whose language differs from the map's, found by this test and kept as
  * they render (Codex: report, do not silently change rendering). Probe field → the
- * occurrences allowed, each by sink and its whole text (`{s}` is the field's value), so
- * nothing else that differs can shelter under it. Each is a course-language string
+ * occurrences allowed, each by sink, its whole text (`{s}` is the field's value) and the
+ * language it was observed in, so nothing else that differs can shelter under it. Each is a course-language string
  * inside English chrome; the follow-ups are in TODO E67.
  */
 export const RENDER_DISCREPANCIES: Readonly<Record<string, readonly Allowance[]>> = {
   // "Word {label}: select to connect", an English aria-label (LineMatchExercise.tsx:494).
   'exercise:line-match:content.items[].label': [
-    { sink: '@aria-label', context: /^Word \{s\} [^:]+: select to connect$/ },
+    { sink: '@aria-label', context: /^Word \{s\} [^:]+: select to connect$/, lang: 'en' },
   ],
   // "Conjugated form for {person}", an English sr-only label (ConjugationExercise.tsx:190).
   'exercise:conjugation:content.rows[].person': [
-    { sink: 'text', context: /^Conjugated form for \{s\} \S+$/ },
+    { sink: 'text', context: /^Conjugated form for \{s\} \S+$/, lang: 'en' },
   ],
   // "Listen: {term}", the speaker's English title and aria-label (VocabularyRow.tsx:129).
   'block:vocabulary:content.items[].term': [
-    { sink: '@aria-label', context: /^Listen: \{s\} [^:]+$/ },
-    { sink: '@title', context: /^Listen: \{s\} [^:]+$/ },
+    { sink: '@aria-label', context: /^Listen: \{s\} [^:]+$/, lang: 'en' },
+    { sink: '@title', context: /^Listen: \{s\} [^:]+$/, lang: 'en' },
   ],
   // "Extra information about {title}", the dialog's English sr-only description, which
   // ignores modal.lang (ModalProvider.tsx:96).
-  'modal.json:title [lang es]': [{ sink: 'text', context: /^Extra information about \{s\}$/ }],
+  'modal.json:title [lang es]': [
+    { sink: 'text', context: /^Extra information about \{s\}$/, lang: 'en' },
+  ],
 };
 
 afterEach(unmountAll);
@@ -220,19 +223,45 @@ function answerWrongly(text: string | undefined): void {
   if (check !== undefined) act(() => check.click());
 }
 
-/** The first option of a `[*right|wrong]` blank that is not the answer. */
-const wrongInBlank = (text: string): string | undefined =>
-  /\[([^\]]+)\]/
-    .exec(text)?.[1]
-    ?.split('|')
-    .find((option) => !option.startsWith('*'));
+/**
+ * Answer every inline-choice blank wrongly, then Check. Items and their pills are
+ * shuffled and every item offers the same options, so a pill's text alone cannot say
+ * which item it answers: each radio group is matched to its item by the sentence text
+ * before the blank, and a pill other than that item's answer is chosen. Shuffle-proof, so
+ * the probe does not depend on the random order (Codex review: probe order).
+ */
+function answerBlanksWrongly(items: readonly { text: string }[]): void {
+  const parsed = items.map((item) => ({
+    before: item.text.split('[')[0]?.trim() ?? '',
+    answer: /\[([^\]]+)\]/
+      .exec(item.text)?.[1]
+      ?.split('|')
+      .find((o) => o.startsWith('*'))
+      ?.slice(1),
+  }));
+  for (const group of document.querySelectorAll<HTMLElement>('[role="radiogroup"]')) {
+    let around: HTMLElement | null = group.parentElement;
+    const ownerOf = (element: HTMLElement) =>
+      parsed.filter(
+        (item) => item.before !== '' && (element.textContent ?? '').includes(item.before),
+      );
+    while (around !== null && ownerOf(around).length === 0) around = around.parentElement;
+    const owners = around === null ? [] : ownerOf(around);
+    if (owners.length !== 1) continue;
+    const wrong = [...group.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+      (radio) => (radio.textContent ?? '').trim() !== owners[0]?.answer,
+    );
+    if (wrong !== undefined) act(() => wrong.click());
+  }
+  const check = buttonNamed(/^check/i);
+  if (check !== undefined) act(() => check.click());
+}
 
 /** States a field needs that the generic ones cannot reach: a wrong answer. */
 const ACTIONS: Readonly<Record<string, (config: Loose) => void>> = {
   'exercise:radio-quiz:content.questions[].explanation': (c) =>
     answerWrongly(c.content.questions[0].options.find((o: string) => !o.startsWith('*'))),
-  'exercise:inline-choice:content.items[].explanation': (c) =>
-    answerWrongly(wrongInBlank(c.content.items[0].text)),
+  'exercise:inline-choice:content.items[].explanation': (c) => answerBlanksWrongly(c.content.items),
   'exercise:reading:content.questions[].explanation': (c) => {
     const question = c.content.questions[0];
     answerWrongly(question.options.find((o: string) => o !== question.answer));
@@ -561,9 +590,6 @@ const PROBES: readonly Probe[] = [
       }),
     ),
   ),
-  // Last, on purpose: run before the engine probes, a mounted page left the inline-choice
-  // explanation probe finding nothing (not saved progress: storage is cleared between
-  // probes). The cause is not identified; the packet reports it.
   ...PAGE_PROBES,
 ];
 
@@ -588,6 +614,7 @@ function runProbe(probe: Probe, states: readonly (() => void)[] = GENERIC_STATES
   const empty = { allowed: [], unexplained: [], stale: [] };
   let error: string | undefined;
   let found: Occurrence[] = [];
+  seedRandom();
   try {
     const element = probe.render(sentinel);
     if (element === undefined) {
@@ -699,6 +726,63 @@ describe('render agreement — each mapped field renders in the map’s language
   });
 });
 
+describe('probe isolation: a probe’s verdict does not depend on which probes ran before it', () => {
+  // Codex review of the Checkpoint 3 corrections: run after the page probes, the
+  // inline-choice explanation probe once found nothing. The cause: inline-choice shuffles
+  // its items with Math.random, so earlier probes changed which item came first, and the
+  // action answered "the first item" with a pill that could be right for the item shown.
+  // Now every probe starts from the same random sequence (seedRandom) and the action
+  // answers every blank wrongly by its own sentence (answerBlanksWrongly).
+  const signature = (o: Outcome): string =>
+    JSON.stringify({
+      field: o.field,
+      // Digits are masked: line-match, memory-match and others seed their shuffle from
+      // React's useId (exercise-scaffold.ts), whose counter counts every earlier mount,
+      // so "Picture 2 (star)" may be "Picture 1 (star)" in another order. That moves
+      // items, not languages; every sink, language and text must still match.
+      found: o.found.map((x) => `${x.sink}|${x.lang}|${x.context.replace(/\d+/g, '#')}`).sort(),
+      allowed: o.allowed.length,
+      unexplained: o.unexplained.length,
+      stale: o.stale,
+      error: o.error ?? '',
+    });
+  const verdicts = (probes: readonly Probe[]) =>
+    new Map(probes.map((probe) => [probe.field, signature(runProbe(probe))]));
+  const pageFirst = verdicts([
+    ...PAGE_PROBES,
+    ...PROBES.filter((probe) => !PAGE_PROBES.includes(probe)),
+  ]);
+  const asListed = verdicts(PROBES);
+  const reversed = verdicts([...PROBES].reverse());
+
+  it('agrees for the inline-choice explanation whether page probes run first or not', () => {
+    const field = 'exercise:inline-choice:content.items[].explanation';
+    const found = JSON.parse(pageFirst.get(field) ?? '{}').found as string[];
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.every((occurrence) => occurrence.startsWith('text|en|'))).toBe(true);
+    expect(pageFirst.get(field)).toBe(asListed.get(field));
+    expect(reversed.get(field)).toBe(asListed.get(field));
+  });
+
+  it('agrees for every probe, listed, with page probes first, and reversed', () => {
+    const differing = PROBES.map((probe) => probe.field).filter(
+      (field) =>
+        pageFirst.get(field) !== asListed.get(field) || reversed.get(field) !== asListed.get(field),
+    );
+    expect(differing).toEqual([]);
+  });
+
+  it('renders the inline-choice explanation alone', () => {
+    const probe = PROBES.find(
+      (p) => p.field === 'exercise:inline-choice:content.items[].explanation',
+    );
+    expect(probe).toBeDefined();
+    const alone = probe === undefined ? undefined : runProbe(probe);
+    expect(alone?.found.length).toBeGreaterThan(0);
+    expect(alone?.unexplained).toEqual([]);
+  });
+});
+
 describe('the agreement check cannot be fooled', () => {
   it('reports a course field mapped as English, while the same words sit in an English field', () => {
     // Each card's native holds the same visible text as its target; only the sentinel
@@ -748,8 +832,34 @@ describe('the agreement check cannot be fooled', () => {
     expect(outcome.unexplained).toHaveLength(1);
   });
 
+  it('lets an allowance cover only its own observed language: the same text in Persian fails', () => {
+    const allowance: Allowance = {
+      sink: '@aria-label',
+      context: /^Word \{s\}: select$/,
+      lang: 'en',
+    };
+    const english: Occurrence = { sink: '@aria-label', lang: 'en', context: 'Word {s}: select' };
+    const persian: Occurrence = { ...english, lang: 'fa' };
+    const shown: Occurrence = { sink: 'text', lang: 'es', context: '{s}' };
+    expect(judge([shown, english], 'es', [allowance]).unexplained).toEqual([]);
+    const verdict = judge([shown, persian], 'es', [allowance]);
+    expect(verdict.unexplained).toEqual([persian]);
+    expect(verdict.allowed).toEqual([]);
+    expect(verdict.stale).toEqual([allowance]);
+  });
+
+  it('requires English on every documented discrepancy: all four describe English text', () => {
+    const langs = Object.values(RENDER_DISCREPANCIES).flatMap((list) => list.map((a) => a.lang));
+    expect(langs.length).toBeGreaterThan(0);
+    expect(new Set(langs)).toEqual(new Set(['en']));
+  });
+
   it('lets an allowance cover only its own sink and text', () => {
-    const allowance: Allowance = { sink: '@aria-label', context: /^Word \{s\}: select$/ };
+    const allowance: Allowance = {
+      sink: '@aria-label',
+      context: /^Word \{s\}: select$/,
+      lang: 'en',
+    };
     const found: Occurrence[] = [
       { sink: 'text', lang: 'es', context: '{s}' },
       { sink: '@aria-label', lang: 'en', context: 'Word {s}: select' },

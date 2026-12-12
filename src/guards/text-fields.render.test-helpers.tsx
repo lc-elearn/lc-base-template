@@ -6,6 +6,7 @@
  */
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { vi } from 'vitest';
 
 /** One place a sentinel appears: where, in which language, and the text around it. */
 export interface Occurrence {
@@ -22,13 +23,16 @@ export interface Occurrence {
 }
 
 /**
- * A documented discrepancy: occurrences in `sink` whose whole text matches `context`
- * render in another language than the map's. Anything else that differs is not covered,
- * so an allowance cannot hide a second wrong occurrence (Codex review of Checkpoint 3).
+ * A documented discrepancy: occurrences in `sink`, whose whole text matches `context`,
+ * observed in `lang` (primary subtag) rather than the map's language. All three must
+ * hold, so an allowance cannot hide a second wrong occurrence, nor the same text turning
+ * up in another unexpected language (Codex reviews of Checkpoint 3 and its corrections).
  */
 export interface Allowance {
   readonly sink: string;
   readonly context: RegExp;
+  /** The language the occurrence was observed in. */
+  readonly lang: string;
 }
 
 export const primary = (lang: string): string => lang.toLowerCase().split('-')[0] ?? '';
@@ -73,6 +77,28 @@ export function occurrences(sentinel: string): Occurrence[] {
     }
   }
   return found;
+}
+
+/** The seed every probe starts from. Any fixed value; changing it reshuffles every probe. */
+const PROBE_SEED = 0x5eed;
+
+/**
+ * Give `Math.random` the same fixed sequence at the start of every probe. Engines
+ * shuffle items and options with it (prepare-choice-items.ts, flashcards-deck.ts), so
+ * without this a probe's layout depends on how many random numbers the probes before
+ * it drew. A field action that answers "the first item" wrongly then meets a different
+ * first item, and can answer it correctly (the cause of the order dependence Codex
+ * found in review). mulberry32: small, fast, deterministic.
+ */
+export function seedRandom(seed: number = PROBE_SEED): void {
+  let state = seed >>> 0;
+  vi.spyOn(Math, 'random').mockImplementation(() => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  });
 }
 
 let root: Root | undefined;
@@ -176,7 +202,9 @@ export function judge(
   allowances: readonly Allowance[],
 ): Judgement {
   const covers = (allowance: Allowance, occurrence: Occurrence) =>
-    allowance.sink === occurrence.sink && allowance.context.test(occurrence.context);
+    allowance.sink === occurrence.sink &&
+    allowance.lang === occurrence.lang &&
+    allowance.context.test(occurrence.context);
   const differing = found.filter((occurrence) => occurrence.lang !== expected);
   return {
     rendersExpected: found.some((occurrence) => occurrence.lang === expected),
