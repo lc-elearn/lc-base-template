@@ -10,8 +10,8 @@ session, on either machine.
 | `2026-08-06-post-phase-d-handover.md` | state snapshot at end of Phase D, plus the §5 decision log |
 | [`../ROADMAP.md`](../ROADMAP.md)      | larger work beyond this queue, each with its trigger       |
 
-**Last updated:** 2026-12-09 · **HEAD:** see `git log` · **Suite:** 247 files · 3081 tests green
-(Vitest) · 207 Playwright tests (69 × 3 browsers, `bun run test:e2e`; the 9 for the `home` mode not built skip) plus 171 on a `DEBUG=1` build (57 × 3, `e2e/debug/`) · CI green · `main` protected since 2026-10-21 (job E1).
+**Last updated:** 2026-12-12 · **HEAD:** see `git log` · **Suite:** 262 files · 3,457 tests green and 1 skipped
+(Vitest) · 219 Playwright tests (73 × 3 browsers, `bun run test:e2e`; the 9 for the `home` mode not built skip) plus 183 on a `DEBUG=1` build (61 × 3, `e2e/debug/`) · CI green · `main` protected since 2026-10-21 (job E1).
 
 Non-negotiable constraints for every job below live in
 [`AGENTS.md` → "Hard constraints"](../../AGENTS.md) (they grew out of
@@ -103,8 +103,12 @@ left, in order:
     its last head `bbcdaf7`. **PR 2 (language segments, rich-text spans, direction context,
     title audit) built 2026-12-11** on branch `claude/rtl-segments-d10926`; validated and
     source-reviewed 2026-12-11 (E67), and **merged 2026-12-11** as [PR 209](https://github.com/lc-elearn/lc-base-template/pull/209) (rebase-merged, `a105840`).
-    PR 3 onwards,
-    publishing, M2 and M3 each need Ped's go-ahead. Tracked as **E67** (section E).
+    **PR 3 (guard i: effective language, Arabic and Persian letter rules, bidi controls,
+    reviewed teaching examples) merged 2026-12-12** as
+    [PR 211](https://github.com/lc-elearn/lc-base-template/pull/211) (rebase-merged;
+    `main` `8860339`; all five CI checks green). **PR 4 is next, awaiting Ped's
+    approval**; it and every later PR, publishing, M2 and M3 each need Ped's go-ahead.
+    Tracked as **E67** (section E).
 12. **E31 — DONE 2026-10-22**: the CULP syllabi as a read-only reference, and a
     `culp-syllabus` skill that checks a teacher's material against them (below).
 13. **E32 — DONE 2026-10-22**: no generator; the CULP notes are supplied by hand and
@@ -3195,7 +3199,7 @@ rather than the Language Centre's course factory; the maintainer took three smal
 - **E64 — a pressed toggle button's hover contrast. OPEN, not started.** A pressed (filled) toggle button under the mouse measures 3.54:1 in light mode, below the 4.5:1 text bar: `buttonVariants`' default variant hovers to `hover:bg-primary/80` (`src/components/ui/button.tsx`). It affects every such button, including the vocabulary block's Semantic and Alphabetical toggles, so it is a theme change rather than a block fix (`change-theme` skill). Found while building E63 (2026-11-12); proposed to the maintainer as its own task. **Verify:** a contrast check of a pressed toggle on hover, light and dark.
 - **E65 — GitHub Pages previews and an organisation landing page. PARTLY DONE.** Every course publishes `main` to `https://lc-elearn.github.io/<repo>/` (`.github/workflows/pages.yml`, debug pages on the template only, `scripts/check-no-debug-pages.ts` stops a course build that has one); the public repo `lc-elearn/lc-elearn.github.io` lists every course hourly from its `course.json`. Spec `docs/specs/2026-11-13-github-pages-previews-design.md`, plan `docs/process/2026-11-13-github-pages-previews-plan.md`. **Done 2026-11-13:** the template's preview (PR 122, `3371438`) and the landing repo, both live. **Done 2026-11-16:** the organisation page https://github.com/lc-elearn now links the previews: a profile README (`profile/README.md` in the new public repo `lc-elearn/.github`) points to https://lc-elearn.github.io/, the published site and this template, and says a preview is not the published course. Edit it on GitHub; deleting that repo removes it. **Open:** each course gets `pages.yml` with its template update, then the organisation Owner switches Pages on (**Settings → Pages → Source: GitHub Actions**) without asking the author (decided 2026-11-16): French is deferred until Russian is complete (decided 2026-11-17): no checks on it until the maintainer restarts French work, then its author merges the update from issue 5 and Pages is switched on. **Done 2026-11-16:** Spanish and Russian previews live (switched on after their updates, PRs 6 and 25; `pages.yml` run once by hand, since the merge's own run had skipped). **Done 2026-11-17:** German's preview live (switched on after its update, PR 2; `pages.yml` run 44164671631 and `publish.yml` run 44164850737 by hand). **Verify:** each course's preview opens at `/<repo>/` with no debug pages, and its card is on https://lc-elearn.github.io/ with the right lesson count.
 - **E66 — the listen-along list block. DONE 2026-11-20** (PR 154; spec `cc2a2f5`, build `be0d526`). One recording above rows of cells, each row with a hidden `start`; the row being heard is lit, a row click or its speaker plays only that row's slice, 8 rows or more split into two tables; a block type `listen-along` and a tab's `listenAlong`. Spec `docs/specs/2026-11-20-listen-along-design.md` (deviations D1–D4 in its header), plan `docs/process/2026-11-20-listen-along-plan.md`, CONTRIBUTING "Listen-along list". **Changed 2026-11-30 (D5, PR 190):** a row press plays on to the end instead of only its slice. **Open:** the start-time helper (DEBUG-only page proposing starts from the pauses, a second PR); German lesson 1's Alphabet tab, converted by its author from the snippet in German issue 25 (posted 2026-11-30). **Verify:** `listen-along-timing.test.ts`, `listen-along-schema.test.ts`, `ListenAlong.test.tsx`, `listen-along-block.test.tsx`, `tabs-block.test.tsx`, and `DEBUG=1` `e2e/debug/listen-along.spec.ts`.
-- **E67 — right-to-left support, Arabic first. OPEN: PR 1 and PR 2 merged.** Spec
+- **E67 — right-to-left support, Arabic first. OPEN: PRs 1–3 merged; PR 4 next.** Spec
   [`docs/specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md), architecture
   approved in principle (Ped, 2026-12-09); entry point
   [`RIGHT-TO-LEFT.md`](RIGHT-TO-LEFT.md). Milestones (spec §1): **M1** the template
@@ -3235,11 +3239,14 @@ rather than the Language Centre's course factory; the maintainer took three smal
     as `a105840` (14:46 UTC). The Pages deploy of `a105840` succeeded; the live front
     page's `Bienvenido` carries `lang="es"`, and `exercise-showcase.html` shows the
     mixed-language set's tabs as "Part N الجزء", the tab row named by its heading.
-  - **PR 3 — guard i additions and the span's `data-example`. BUILT LOCALLY, under
-    final review; not pushed**: branch `claude/rtl-guard-i`, plan revision 4
-    [`2026-12-12-rtl-pr3-plan.md`](2026-12-12-rtl-pr3-plan.md). All four checkpoints and
-    the corrections each review asked for are committed locally. The push and the pull
-    request each wait for a go-ahead. What it does is in the guard spec's §7
+  - **PR 3 — guard i additions and the span's `data-example`. DONE 2026-12-12**:
+    [PR 211](https://github.com/lc-elearn/lc-base-template/pull/211), rebase-merged on
+    12 December 2026 with Ped's go-ahead after Codex's final review, as 13 commits ending
+    `8860339` on `main` (the merged tree equals the reviewed head `214bc1e`'s, `193091a`);
+    all five required CI checks green on `214bc1e`. Plan revision 4
+    [`2026-12-12-rtl-pr3-plan.md`](2026-12-12-rtl-pr3-plan.md). Merging it completes PR 3
+    only: it does not make RTL acceptance (M1, M2) complete, and the follow-ups below stay
+    open. What it does is in the guard spec's §7
     ([`2026-11-12-text-integrity-guard-design.md`](../specs/2026-11-12-text-integrity-guard-design.md)).
     **Maintainer decisions following independent review** (Codex reviewed each
     checkpoint; Ped is the approval authority): the guard-side text-field map (R1); a
@@ -3298,7 +3305,7 @@ rather than the Language Centre's course factory; the maintainer took three smal
     its checks 1–6 are for the typed-answer engines and sit in spec §9.5's acceptance
     table. PR 2's language spans do not satisfy them.
   - **Not started, each needs Ped's go-ahead** (spec §10 table, dependencies in §14.3):
-    PR 4 logical properties and their guard; PR 5 `RTL_SUPPORTED` gate; PR 6 profiles and
+    **PR 4 is next, awaiting Ped's approval:** logical properties and their guard; PR 5 `RTL_SUPPORTED` gate; PR 6 profiles and
     isolated builds; PR 7 the Arabic starter content; PR 8 fonts and tokens; PR 9 content
     blocks; PRs 10–13 the engines wave by wave; PR 14 author guidance. Then publishing the
     RTL site (spec §5.6), M2 and M3.

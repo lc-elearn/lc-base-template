@@ -11,13 +11,15 @@ and `dist-diff` explained by the planned changes plus one bounded chunk-name exc
 (`assets/lang-*.js` → `assets/lo-schema-*.js`). Counts and details are in E67 in
 `TODO.md`. **PR 2 merged 2026-12-11** as [PR 209](https://github.com/lc-elearn/lc-base-template/pull/209), rebase-merged with Ped's go-ahead
 (top commit `a105840` on `main`; all five CI checks green on its last head `329b684a`), with its
-bundle budget raised to < 141 kB by Ped's decision.
-Everything after it still needs Ped's go-ahead. Its §2 is the single list of decisions, so this file only summarises them.
+bundle budget raised to < 141 kB by Ped's decision. **PR 3 merged 2026-12-12** as
+[PR 211](https://github.com/lc-elearn/lc-base-template/pull/211) (guard i: effective
+language, Arabic and Persian letter rules, bidi controls, reviewed teaching examples),
+rebase-merged with Ped's go-ahead after Codex's review; `main` `8860339`, all five CI
+checks green. Everything after it, PR 4 first, still needs Ped's go-ahead. Its §2 is the single list of decisions, so this file only summarises them.
 The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in
 PR 14 (spec §10), as [`../ROADMAP.md`](../ROADMAP.md) says items do.
 
-Last updated 12 December 2026: PR 3 (guard i) built locally and under final review, not
-pushed (TODO §E67).
+Last updated 12 December 2026, after PR 3 was merged (PR 211, `main` `8860339`).
 
 ## Decided so far
 
@@ -178,9 +180,14 @@ through.
 
 The spec's architecture is approved (Ped, 9 December 2026), and the work goes PR by PR
 (spec §10), each with Ped's go-ahead; the live state is TODO §E67. PR 1 (the language
-map) and PR 2 (segments and language spans) are merged. PR 3 (guard i: effective
-language, Arabic and Persian letter rules, bidi controls, and reviewed teaching examples)
-is built locally and under review; what it decided is in the guard spec's §7
+map), PR 2 (segments and language spans) and PR 3 (guard i: effective language, Arabic
+and Persian letter rules, bidi controls, and reviewed teaching examples, merged
+2026-12-12 as PR 211, `main` `8860339`) are merged; what PR 3 decided is in the guard
+spec's §7
 ([`2026-11-12-text-integrity-guard-design.md`](../specs/2026-11-12-text-integrity-guard-design.md)).
-The first milestone is M1, the RTL starter; these eight lessons move later (M3). No RTL
-page is published before PR 6, PR 7 and Ped's go-ahead.
+Its follow-ups stay open in E67: the Russian course's 79 strings and the retirement of
+`RU_LEGACY_RULE_4`, four accessibility findings, and the render fields it could not
+verify. **PR 4 (logical properties) is next, awaiting Ped's approval.** The first
+milestone is M1, the RTL starter; these eight lessons move later (M3). No RTL page is
+published before PR 6, PR 7 and Ped's go-ahead, and nothing here makes RTL acceptance
+complete.
