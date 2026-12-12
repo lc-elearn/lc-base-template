@@ -345,6 +345,54 @@ export function rulesFor(kind: FileKind, type: unknown): readonly FieldRule[] | 
   }
 }
 
+/**
+ * Every classified TEXT field (`language` other than `none`), keyed as the
+ * render-agreement test names fields: `exercise:<type>:<path>`, `block:<type>:<path>`,
+ * the shared envelope under `exercise:*:<path>` and `block:*:<path>`, and
+ * `<file>:<path>` for course.json, lo.json, modal.json and hover.json. Derived from the
+ * map alone, so the test's coverage cannot be built from its own probes (Codex review of
+ * Checkpoint 3): a field the map gains is in this list at once.
+ */
+export function textFieldInventory(): ReadonlyMap<string, FieldRule> {
+  const isText = (entry: FieldRule): boolean => entry.language !== 'none';
+  const keyed = (prefix: string, rules: readonly FieldRule[]): [string, FieldRule][] =>
+    rules.filter(isText).map((entry) => [`${prefix}:${entry.path}`, entry]);
+  return new Map([
+    ...keyed('exercise:*', ENVELOPE),
+    ...keyed('block:*', ENVELOPE),
+    ...Object.entries(EXERCISE_FIELDS).flatMap(([type, rules]) => keyed(`exercise:${type}`, rules)),
+    ...Object.entries(BLOCK_FIELDS).flatMap(([type, rules]) => keyed(`block:${type}`, rules)),
+    ...Object.entries(FILE_FIELDS).flatMap(([file, rules]) => keyed(file, rules)),
+  ]);
+}
+
+/** What the render-agreement inventory and the test's coverage disagree on. */
+export interface RenderCoverageGaps {
+  /** Classified text fields no probe renders and no unverified entry explains. */
+  readonly missing: readonly string[];
+  /** Probed or unverified fields the map does not classify as text. */
+  readonly unknown: readonly string[];
+}
+
+/**
+ * The gaps between the classified text fields (`inventory`) and what the
+ * render-agreement test covers: fields it probes (`probed`, variants stripped) and
+ * fields it lists as unverified with a reason (`unverified`, RENDER_UNVERIFIED's keys).
+ * Both lists empty means every classified field is accounted for, and nothing else is.
+ */
+export function renderCoverageGaps(
+  inventory: Iterable<string>,
+  probed: Iterable<string>,
+  unverified: Iterable<string>,
+): RenderCoverageGaps {
+  const known = new Set(inventory);
+  const covered = new Set([...probed, ...unverified]);
+  return {
+    missing: [...known].filter((field) => !covered.has(field)).sort(),
+    unknown: [...covered].filter((field) => !known.has(field)).sort(),
+  };
+}
+
 /** `content.cards[].target` for the JSON path `['content', 'cards', 3, 'target']`. */
 export function patternOf(path: readonly (string | number)[]): string {
   return path.reduce<string>(
@@ -387,9 +435,11 @@ export function ruleFor(rules: readonly FieldRule[], pattern: string): FieldRule
 }
 
 /**
- * Fields the render-agreement test (text-fields.render.test.tsx) cannot reach with a
- * standard fixture, each with why. `kind:type:path` → reason. The test fails if a field
- * here becomes reachable, or if an unreachable field is missing, so this stays exact.
+ * Classified text fields the render-agreement test (text-fields.render.test.tsx) does
+ * not render, each with why. `kind:type:path` → reason. The test fails if a field here
+ * renders, if a classified field is neither rendered nor here, or if a key here is not a
+ * classified text field (`renderCoverageGaps`), so this stays exact. The lesson page
+ * shell is rendered there through `App` on the example lesson.
  */
 export const RENDER_UNVERIFIED: Readonly<Record<string, string>> = {
   'exercise:conjugation:content.rows[].options[]':
@@ -398,32 +448,15 @@ export const RENDER_UNVERIFIED: Readonly<Record<string, string>> = {
     'not rendered as text: grading maps it to the option it equals (reading-grading.ts:58), which the options probe covers',
   'exercise:dictation:content.columns.prompt':
     'not rendered by dictation: its prompt column is the audio column, headed by the engine; the typed-transform probe covers the field',
-  // The lesson and course page shell: these render only in an assembled page.
-  'exercise:*:title':
-    'rendered by the lesson page (LoAccordion via lo-page-sections, or a set tab via TabSet), never by an engine view; the block-title probe covers LoAccordion',
-  'exercise:*:content.instructions':
-    'rendered by ExerciseHost (ExerciseInstructions), which loads the engine lazily; not mounted here',
   'block:*:labels.*':
     'no block reads labels through one key every block has; each block names its own',
+  // The course shell reads course.json through course.config at module load, so a
+  // sentinel needs a module mock of the course configuration, which this test does not
+  // add; TitleText rendering is PR 2's lang and hydration tests.
   'course.json:courseTitle':
-    'page shell (CourseHome, Header, prerender head): needs an assembled course; TitleText rendering is PR 2’s lang and hydration tests',
+    'course shell (CourseHome, Header, prerender head) reads course.config at module load; no probe without a module mock',
   'course.json:landingCopy.heading':
-    'page shell (CourseHome): needs an assembled course; TitleText as above',
+    'course shell (CourseHome) reads course.config at module load; no probe without a module mock',
   'course.json:landingCopy.subheading':
-    'page shell (CourseHome): needs an assembled course; TitleText as above',
-  'lo.json:title':
-    'page shell (LoHero, LoCard, LessonRail, prerender head): needs an assembled lesson; TitleText as above',
-  'lo.json:description':
-    'page shell (LoCard, prerender meta): needs an assembled lesson; TitleText as above',
-  'lo.json:hero.alt': 'page shell (LoHero): needs an assembled lesson',
-  'lo.json:sections[].label':
-    'page shell (PageLayout, Header): needs an assembled lesson; TitleText as above',
-  'lo.json:sections[].navLabel':
-    'page shell (Header): needs an assembled lesson; TitleText as above',
-  'lo.json:sections[].exercises[].title':
-    'page shell (lo-page-sections → LoAccordion): needs an assembled set',
-  'lo.json:sections[].exercises[].instructions':
-    'page shell (ExerciseSet → ExerciseInstructions): needs an assembled set',
-  'lo.json:sections[].exercises[].tabs[].media.*':
-    'ExerciseSet renders the same MediaPanel the tabs block does, which the block:tabs media probes verify; the set itself needs an assembled lesson',
+    'course shell (CourseHome) reads course.config at module load; no probe without a module mock',
 };

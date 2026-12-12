@@ -7,8 +7,15 @@
  * sweeps. Spec: docs/specs/2026-11-12-text-integrity-guard-design.md.
  */
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { TARGET_LANG } from '@/lib/lang';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  block,
+  courseJson,
+  LO,
+  loJson,
+  removeCourses,
+  writeCourse,
+} from './text-course.test-helpers';
 import {
   authoredStrings,
   BIDI_CONTROLS,
@@ -19,6 +26,7 @@ import {
   profileFor,
   type TextProblem,
 } from './text-integrity';
+import { sweepCourse } from './text-sweep';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const RU = profileFor('ru');
@@ -267,6 +275,103 @@ describe('bidi controls — direction comes from markup, never from stored contr
   });
 });
 
+/** The language rules: read only in each text's effective language, by the sweep. */
+const LANGUAGE_RULES: ReadonlySet<string> = new Set(['misplaced-mark', 'wrong-letter']);
+
+/**
+ * What the repository test below asserts, for any course root. Rules 1–3 read every
+ * authored string `authoredStrings` collects, asset paths excluded, with no language
+ * profile: they never depend on language. The language rules (rule 4, wrong letters)
+ * are the sweep's alone (text-sweep.ts), in each text's effective language, so this
+ * check can never overrule an explicit `lang` (Codex review of Checkpoint 3).
+ */
+function repositoryProblems(root: string): string[] {
+  const generic = authoredStrings(root).flatMap((entry) =>
+    findTextProblems(entry.value).map(
+      (problem) => `${entry.source} → ${problem.kind}: ${problem.detail}`,
+    ),
+  );
+  const language = sweepCourse(root)
+    .filter((problem) => LANGUAGE_RULES.has(problem.kind))
+    .map((problem) => `${problem.source}${problem.pointer} → ${problem.kind}: ${problem.detail}`);
+  return [...generic, ...language];
+}
+
+/**
+ * One policy for the language rules (Codex review of Checkpoint 3): the repository
+ * test must reach the same verdict as the sweep, which reads rule 4 in each text's
+ * effective language. Latin q with U+0301 in a Russian course: implicit English fails
+ * (RU_LEGACY_RULE_4, clause 2); explicit English, in any of its forms, passes.
+ */
+describe('the repository check and the sweep agree on rule 4 (one effective-language policy)', () => {
+  afterEach(removeCourses);
+  const Q = `q${ACUTE}`;
+  const term = "<span class='hover-term' data-hover-target='h'>t</span>";
+  const ru = (files: Readonly<Record<string, unknown>>, blockText = 'p') =>
+    writeCourse({
+      'course.json': courseJson('ru'),
+      [`${LO}/lo.json`]: loJson(['00-prose']),
+      ...block('00-prose', 'prose', { text: [blockText] }),
+      ...files,
+    });
+  const marks = (problems: readonly string[]) =>
+    problems.filter((problem) => problem.includes('misplaced-mark')).length;
+  const sweepMarks = (root: string) =>
+    sweepCourse(root).filter((problem) => problem.kind === 'misplaced-mark').length;
+
+  const CASES: readonly [name: string, root: () => string, expected: number][] = [
+    ['implicit English', () => ru({}, Q), 1],
+    ['an explicit English span', () => ru({}, `<span lang='en'>${Q}</span>`), 0],
+    [
+      'an explicit English title segment',
+      () => ru({ [`${LO}/lo.json`]: loJson(['00-prose'], { title: [{ text: Q, lang: 'en' }] }) }),
+      0,
+    ],
+    [
+      'an explicit English modal',
+      () =>
+        ru({
+          [`${LO}/lo.json`]: loJson(['00-prose'], { modals: ['m'] }),
+          [`${LO}/modals/m/modal.json`]: { title: 'M', lang: 'en', content: [Q] },
+        }),
+      0,
+    ],
+    [
+      'a hover card inheriting explicit English',
+      () =>
+        ru(
+          {
+            [`${LO}/lo.json`]: loJson(['00-prose'], { hovers: ['h'] }),
+            [`${LO}/hovers/h/hover.json`]: { content: [Q] },
+          },
+          `<span lang='en'>${term}</span>`,
+        ),
+      0,
+    ],
+  ];
+
+  it.each(CASES)('%s', (_name, root, expected) => {
+    const course = root();
+    expect(sweepMarks(course)).toBe(expected);
+    expect(marks(repositoryProblems(course))).toBe(expected);
+  });
+
+  it('keeps the asset-path exclusion and rules 1–3 for any language', () => {
+    const course = ru({
+      ...block('00-prose', 'prose', {
+        text: [`cafe${ACUTE}`],
+      }),
+      [`${LO}/exercises/01-l/exercise.json`]: {
+        type: 'flashcards',
+        content: { cards: [{ target: 't', native: 'n', audio: `audio/a${ACUTE}.mp3` }] },
+      },
+    });
+    expect(repositoryProblems(course).map((p) => p.split(': ')[0])).toEqual([
+      `${LO}/blocks/00-prose/block.json → not-nfc`,
+    ]);
+  });
+});
+
 describe('the repo itself obeys guard i', () => {
   const authored = authoredStrings(REPO_ROOT);
 
@@ -277,15 +382,12 @@ describe('the repo itself obeys guard i', () => {
     expect(authored.some((entry) => entry.source === 'course.json')).toBe(true);
   });
 
-  it('has no invisible text mistakes, under the course’s own language profile', () => {
-    const profile = profileFor(TARGET_LANG);
-    const problems = authored.flatMap((entry) =>
-      findTextProblems(entry.value, profile).map((problem) => ({ ...entry, ...problem })),
-    );
+  it('has no invisible text mistakes, each language rule in its effective language', () => {
+    const problems = repositoryProblems(REPO_ROOT);
     expect(
       problems,
       `invisible text mistakes (spec: docs/specs/2026-11-12-text-integrity-guard-design.md):\n${problems
-        .map((p) => `  ${p.source} → ${p.kind}: ${p.detail}`)
+        .map((p) => `  ${p}`)
         .join('\n')}`,
     ).toEqual([]);
   });

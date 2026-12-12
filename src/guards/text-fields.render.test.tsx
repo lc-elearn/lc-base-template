@@ -6,27 +6,32 @@
  *
  * ONE PROBE PER FIELD. A unique sentinel (`qzx` + a counter: ASCII letters, no markup)
  * goes into that one field of a real fixture (the engine's showcase fixture, the block's
- * fixture or the example lesson's block); every other value keeps its fixture text, so
- * identical visible strings elsewhere stay on the page and only the sentinel can answer
- * for the field. Every occurrence is located: text nodes, attributes (`alt`,
- * `aria-label`, `title`, `placeholder`, …) and input values, in `document.body`, so
- * portals count. Its language is the nearest `lang` up the DOM (`<html lang="en">` when
- * none), compared by primary subtag.
+ * fixture, the example lesson's block, or the example lesson assembled into its page);
+ * every other value keeps its fixture text, so identical visible strings elsewhere stay
+ * on the page and only the sentinel can answer for the field. Every occurrence is
+ * located: text nodes, attributes and input values, in `document.body`, so portals
+ * count. Its language is the nearest `lang` up the DOM (`<html lang="en">` when none),
+ * compared by primary subtag. Occurrences are gathered in EVERY state (as mounted, the
+ * field's own action, then each generic state), not only until the sentinel first shows.
  *
- * WHAT COUNTS
- *   - verified: at least one occurrence, and every occurrence in the map's language or
- *     listed, sink by sink, in `RENDER_DISCREPANCIES` below with what it is.
- *   - unverified: no occurrence after the generic states (Show answers, Check, open
- *     `<details>`): listed in `RENDER_UNVERIFIED` (text-fields.ts) with a reason.
- * A field in neither list fails, and so does a listed one that is now verified, so the
- * lists cannot go stale. Classified text fields and verified fields are counted apart;
- * set RENDER_AGREEMENT_REPORT to a file path to write the counts and lists as JSON.
+ * WHAT COUNTS (Codex review of Checkpoint 3)
+ *   - The inventory is `textFieldInventory()` (text-fields.ts), derived from the map
+ *     alone; every probe takes its rule from it, so a probe cannot disagree with the map.
+ *     A classified field no probe renders must be in RENDER_UNVERIFIED with a reason, or
+ *     the test fails (`renderCoverageGaps`).
+ *   - rendered without discrepancy: an occurrence in the map's language, none elsewhere.
+ *   - rendered with a documented discrepancy: as above, plus occurrences elsewhere that
+ *     an allowance in RENDER_DISCREPANCIES covers by sink AND exact surrounding text, so
+ *     an allowance never hides a second wrong occurrence; a stale allowance fails.
+ *   - unverified: no occurrence; listed in RENDER_UNVERIFIED with its reason.
+ * Set RENDER_AGREEMENT_REPORT to a file path to write the counts and lists as JSON.
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { act, type ComponentType, type ReactElement } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
+import { act, type ComponentType, type ReactElement, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
+import App from '@/App';
+import CourseHome from '@/components/home/CourseHome';
 import type { ExerciseComponentProps } from '@/exercises/lazy-registry';
 import ConjugationExercise from '@/exercises/conjugation/ConjugationExercise';
 import DictationExercise from '@/exercises/dictation/DictationExercise';
@@ -54,7 +59,30 @@ import { parseRichText } from '@/lo/rich-text/parse-rich-text';
 import { parseRichTextEntry } from '@/lo/rich-text/parse-rich-text-entry';
 import { SHOWCASE_FIXTURES } from '@/showcase/fixtures';
 import { BLOCK_FIXTURES } from '@/ui-showcase/block-fixtures';
-import { BLOCK_FIELDS, EXERCISE_FIELDS, type FieldRule, RENDER_UNVERIFIED } from './text-fields';
+import { loadLo } from '@/lo/load-lo-disk';
+import {
+  BLOCK_FIELDS,
+  EXERCISE_FIELDS,
+  type FieldRule,
+  RENDER_UNVERIFIED,
+  renderCoverageGaps,
+  textFieldInventory,
+} from './text-fields';
+import {
+  type Allowance,
+  buttonNamed,
+  copy,
+  GENERIC_STATES,
+  judge,
+  type Loose,
+  mount,
+  observe,
+  type Occurrence,
+  primary,
+  putFor,
+  unmountAll,
+  withField,
+} from './text-fields.render.test-helpers';
 
 const ENGINES: Readonly<Record<string, ComponentType<ExerciseComponentProps>>> = {
   select: SelectExercise,
@@ -76,173 +104,38 @@ const ENGINES: Readonly<Record<string, ComponentType<ExerciseComponentProps>>> =
 
 /**
  * Occurrences whose language differs from the map's, found by this test and kept as
- * they render (Codex: report, do not silently change rendering). Field → the sinks
- * (`text`, `@aria-label`, …) that differ, each a course-language string inside English
- * chrome, or the reverse. The packet lists them for review.
+ * they render (Codex: report, do not silently change rendering). Probe field → the
+ * occurrences allowed, each by sink and its whole text (`{s}` is the field's value), so
+ * nothing else that differs can shelter under it. Each is a course-language string
+ * inside English chrome; the follow-ups are in TODO E67.
  */
-export const RENDER_DISCREPANCIES: Readonly<Record<string, readonly string[]>> = {
+export const RENDER_DISCREPANCIES: Readonly<Record<string, readonly Allowance[]>> = {
   // "Word {label}: select to connect", an English aria-label (LineMatchExercise.tsx:494).
-  'exercise:line-match:content.items[].label': ['@aria-label'],
+  'exercise:line-match:content.items[].label': [
+    { sink: '@aria-label', context: /^Word \{s\} [^:]+: select to connect$/ },
+  ],
   // "Conjugated form for {person}", an English sr-only label (ConjugationExercise.tsx:190).
-  'exercise:conjugation:content.rows[].person': ['text'],
+  'exercise:conjugation:content.rows[].person': [
+    { sink: 'text', context: /^Conjugated form for \{s\} \S+$/ },
+  ],
   // "Listen: {term}", the speaker's English title and aria-label (VocabularyRow.tsx:129).
-  'block:vocabulary:content.items[].term': ['@aria-label', '@title'],
+  'block:vocabulary:content.items[].term': [
+    { sink: '@aria-label', context: /^Listen: \{s\} [^:]+$/ },
+    { sink: '@title', context: /^Listen: \{s\} [^:]+$/ },
+  ],
   // "Extra information about {title}", the dialog's English sr-only description, which
   // ignores modal.lang (ModalProvider.tsx:96).
-  'modal.json:title [lang es]': ['text'],
+  'modal.json:title [lang es]': [{ sink: 'text', context: /^Extra information about \{s\}$/ }],
 };
 
-let root: Root | undefined;
-afterEach(() => {
-  act(() => root?.unmount());
-  root = undefined;
-  document.body.innerHTML = '';
-});
+afterEach(unmountAll);
 
-const primary = (lang: string): string => lang.toLowerCase().split('-')[0] ?? '';
+const INVENTORY = textFieldInventory();
 
 /** The language a rule's field renders in, for the template's own course. */
 function expectedLang(rule: FieldRule): string {
   return rule.language === 'course' ? primary(TARGET_LANG) : 'en';
 }
-
-/** The nearest `lang` up from an element; `<html lang="en">` when there is none. */
-const langOf = (element: Element | null): string =>
-  primary(element?.closest('[lang]')?.getAttribute('lang') ?? 'en');
-
-interface Occurrence {
-  readonly sink: string;
-  readonly lang: string;
-}
-
-/** Every place `sentinel` appears in the document, with the language it is in. */
-function occurrences(sentinel: string): Occurrence[] {
-  const found: Occurrence[] = [];
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    if (node.textContent?.includes(sentinel)) {
-      found.push({ sink: 'text', lang: langOf(node.parentElement) });
-    }
-  }
-  for (const element of document.body.querySelectorAll('*')) {
-    for (const attribute of element.attributes) {
-      if (attribute.value.includes(sentinel)) {
-        found.push({ sink: `@${attribute.name}`, lang: langOf(element) });
-      }
-    }
-    if ('value' in element && String(element.value).includes(sentinel)) {
-      found.push({ sink: '@value', lang: langOf(element) });
-    }
-  }
-  return found;
-}
-
-function mount(element: ReactElement): void {
-  const container = document.createElement('div');
-  document.body.append(container);
-  root = createRoot(container);
-  act(() => root?.render(element));
-}
-
-/** Type `value` into an input the way a learner would, so React sees the change. */
-function typeInto(input: HTMLInputElement, value: string): void {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-  act(() => {
-    setter?.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-}
-
-const buttonNamed = (name: RegExp): HTMLButtonElement | undefined =>
-  [...document.querySelectorAll('button')].find((b) => name.test((b.textContent ?? '').trim()));
-
-/**
- * The generic states a field may need, tried in turn until the sentinel shows: open
- * every disclosure; answer every typed blank wrongly and Check (AnswerFeedback shows
- * the expected answer); Show answers; flip a card.
- */
-function revealStates(sentinel: string): void {
-  const steps: (() => void)[] = [
-    () => {
-      // The popup probes' own opener (openModalProbe).
-      const opener = buttonNamed(/^open$/);
-      if (opener !== undefined) act(() => opener.click());
-    },
-    () => {
-      for (const details of document.querySelectorAll('details')) details.open = true;
-    },
-    () => {
-      for (const input of document.querySelectorAll<HTMLInputElement>(
-        'input[type="text"], input:not([type])',
-      )) {
-        typeInto(input, 'zzz');
-      }
-      const check = buttonNamed(/^check/i);
-      if (check !== undefined) act(() => check.click());
-    },
-    () => {
-      const show = buttonNamed(/show answers?/i);
-      if (show !== undefined) act(() => show.click());
-    },
-    () => {
-      const card = document.querySelector<HTMLElement>('.flashcards-card, [data-flipped]');
-      if (card !== null) act(() => card.click());
-    },
-  ];
-  for (const step of steps) {
-    if (occurrences(sentinel).length > 0) return;
-    step();
-  }
-}
-
-/** Fixture JSON, reached into by path in the seeds and actions below. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- test fixtures are untyped JSON reached into by path; each use is checked by the probe that renders it
-type Loose = any;
-
-/** A deep copy of `value`. */
-const copy = <T,>(value: T): T => structuredClone(value);
-
-/**
- * `config` with the field at `pattern` set from `put` in EVERY element of each array on
- * the way (an engine may shuffle or page its items, and only this field holds the
- * sentinel, so all copies answer for it), creating a missing key for an optional field.
- * Undefined when the path runs through an empty or missing array: the fixture cannot
- * carry the field.
- */
-function withField(config: unknown, pattern: string, put: (old: unknown) => string): unknown {
-  const parts = pattern
-    .split('.')
-    .flatMap((part) => (part.endsWith('[]') ? [part.slice(0, -2), '[]'] : [part]));
-  let reached = false;
-  const visit = (at: unknown, index: number): unknown => {
-    const part = parts[index];
-    if (part === undefined) return at;
-    const last = index === parts.length - 1;
-    if (part === '[]') {
-      if (!Array.isArray(at) || at.length === 0) return at;
-      return at.map((entry) => (last ? ((reached = true), put(entry)) : visit(entry, index + 1)));
-    }
-    const record = (at ?? {}) as Record<string, unknown>;
-    if (last) {
-      reached = true;
-      return { ...record, [part]: put(record[part]) };
-    }
-    const next = parts[index + 1] === '[]' ? (record[part] ?? undefined) : (record[part] ?? {});
-    return { ...record, [part]: visit(next, index + 1) };
-  };
-  const out = visit(copy(config), 0);
-  return reached ? out : undefined;
-}
-
-/**
- * The sentinel goes in front, so a field keeps its syntax (`[blanks]`, a citation's
- * link). Rich text that starts with a tag (a list, a table, a player) is replaced, since
- * nothing may stand before a block entry.
- */
-const putFor =
-  (_rule: FieldRule, sentinel: string) =>
-  (old: unknown): string =>
-    typeof old === 'string' && old !== '' && !old.startsWith('<') ? `${sentinel} ${old}` : sentinel;
 
 const MEDIA_SEED = {
   image: {
@@ -356,10 +249,21 @@ function seeded(field: string, config: unknown): unknown {
 interface Probe {
   /** `kind:type:path`, plus ` [variant]` when one field is probed in several contexts. */
   readonly field: string;
-  readonly rule: FieldRule;
   readonly render: (sentinel: string) => ReactElement | undefined;
   /** The language expected, when it is not the rule's own (a popup's context). */
   readonly expected?: string;
+  /** The rule, for the negative tests only; every real probe takes the map's. */
+  readonly rule?: FieldRule;
+}
+
+/** A probe's field without its variant: one classified field may have several probes. */
+const baseOf = (field: string): string => field.replace(/ \[.*\]$/, '');
+
+/** The map's rule for a probe: a probe of a field the map lacks is a test error. */
+function ruleOf(probe: Probe): FieldRule {
+  const found = probe.rule ?? INVENTORY.get(baseOf(probe.field));
+  if (found === undefined) throw new Error(`${probe.field}: not a classified text field`);
+  return found;
 }
 
 const exerciseFixture = (type: string): unknown =>
@@ -389,25 +293,6 @@ const blockContent = (type: string): unknown =>
 
 const isText = (rule: FieldRule): boolean =>
   rule.language === 'course' || rule.language === 'english';
-
-const TEXT = (path: string): FieldRule => ({
-  path,
-  language: 'english',
-  format: 'plain',
-  source: '',
-});
-const TITLE = (path: string): FieldRule => ({
-  path,
-  language: 'title',
-  format: 'title',
-  source: '',
-});
-const POPUP = (path: string): FieldRule => ({
-  path,
-  language: 'popup',
-  format: 'plain',
-  source: '',
-});
 
 /** Opens modal `m` from a button, inside an optional language context. */
 function ModalOpener() {
@@ -448,7 +333,6 @@ const inline = (text: string) => [parseRichText(text)];
 const OTHER_PROBES: readonly Probe[] = [
   {
     field: 'exercise:*:labels.*',
-    rule: TEXT('labels.*'),
     render: (s) => {
       const config = withField(exerciseFixture('radio-quiz'), 'labels.check', () => s);
       return <RadioQuizExercise config={config} />;
@@ -456,7 +340,6 @@ const OTHER_PROBES: readonly Probe[] = [
   },
   {
     field: 'block:*:title',
-    rule: TITLE('title'),
     render: (s) => (
       <ModalProvider modals={{}}>
         <HoverProvider hovers={{}}>
@@ -476,7 +359,6 @@ const OTHER_PROBES: readonly Probe[] = [
   },
   {
     field: 'block:*:content.instructions',
-    rule: TEXT('content.instructions'),
     render: (s) => (
       <ModalProvider modals={{}}>
         <HoverProvider hovers={{}}>
@@ -496,86 +378,142 @@ const OTHER_PROBES: readonly Probe[] = [
   // A modal opens in a portal: its own lang, else English, wherever it is opened from.
   {
     field: 'modal.json:title [lang es]',
-    rule: POPUP('title'),
     expected: 'es',
     render: (s) => openModalProbe({ title: s, lang: 'es', content: paragraph('x') }),
   },
   {
     field: 'modal.json:title [no lang, opened from lang ar]',
-    rule: POPUP('title'),
     expected: 'en',
     render: (s) => openModalProbe({ title: s, content: paragraph('x') }, 'ar'),
   },
   {
     field: 'modal.json:content[] [lang es]',
-    rule: POPUP('content[]'),
     expected: 'es',
     render: (s) => openModalProbe({ title: 'T', lang: 'es', content: paragraph(s) }),
   },
   {
     field: 'modal.json:content[] [no lang, opened from lang ar]',
-    rule: POPUP('content[]'),
     expected: 'en',
     render: (s) => openModalProbe({ title: 'T', content: paragraph(s) }, 'ar'),
   },
   // A hover card renders inline: its own lang, else the language around its term.
   {
     field: 'hover.json:title [lang es]',
-    rule: POPUP('title'),
     expected: 'es',
     render: (s) => hoverProbe({ title: s, lang: 'es', content: inline('x') }),
   },
   {
     field: 'hover.json:title [no lang, term in lang ar]',
-    rule: POPUP('title'),
     expected: 'ar',
     render: (s) => hoverProbe({ title: s, content: inline('x') }, 'ar'),
   },
   {
     field: 'hover.json:title [no lang, term in English]',
-    rule: POPUP('title'),
     expected: 'en',
     render: (s) => hoverProbe({ title: s, content: inline('x') }),
   },
   {
     field: 'hover.json:content[] [lang es]',
-    rule: POPUP('content[]'),
     expected: 'es',
     render: (s) => hoverProbe({ lang: 'es', content: inline(s) }),
   },
   {
     field: 'hover.json:content[] [no lang, term in lang ar]',
-    rule: POPUP('content[]'),
     expected: 'ar',
     render: (s) => hoverProbe({ content: inline(s) }, 'ar'),
   },
   {
     field: 'hover.json:content[] [no lang, term in English]',
-    rule: POPUP('content[]'),
     expected: 'en',
     render: (s) => hoverProbe({ content: inline(s) }),
   },
 ];
 
 /**
- * Classified text fields no probe here renders: the lesson and course page shell. Each
- * is in RENDER_UNVERIFIED with its reason; counted as classified, never as verified.
+ * The lesson page shell, probed on the example lesson assembled exactly as the build
+ * assembles it (`loadLo`, the Node reader) and rendered through `App`, the page the
+ * prerender and the browser both render. Field → how the sentinel goes into the
+ * assembled lesson. The example lesson holds one exercise set, so its fields are reached.
  */
-const UNPROBED: readonly string[] = [
-  'exercise:*:title',
-  'exercise:*:content.instructions',
-  'block:*:labels.*',
-  'course.json:courseTitle',
-  'course.json:landingCopy.heading',
-  'course.json:landingCopy.subheading',
-  'lo.json:title',
-  'lo.json:description',
-  'lo.json:hero.alt',
-  'lo.json:sections[].label',
-  'lo.json:sections[].navLabel',
-  'lo.json:sections[].exercises[].title',
-  'lo.json:sections[].exercises[].instructions',
-  'lo.json:sections[].exercises[].tabs[].media.*',
+const EXAMPLE_LO = loadLo('lo-00-example');
+
+const MEDIA_FIELDS = ['image.alt', 'image.caption', 'audio.label', 'transcript[]'] as const;
+
+const PAGE_EDITS: Readonly<Record<string, (lo: Loose, s: string) => void>> = {
+  'lo.json:title': (lo, s) => {
+    lo.title = s;
+  },
+  'lo.json:hero.alt': (lo, s) => {
+    lo.hero = { ...lo.hero, alt: s };
+  },
+  'lo.json:sections[].label': (lo, s) => {
+    for (const section of lo.sections) section.label = `${s} ${String(section.label)}`;
+  },
+  'lo.json:sections[].navLabel': (lo, s) => {
+    for (const section of lo.sections) section.navLabel = s;
+  },
+  'exercise:*:title': (lo, s) => {
+    for (const entry of lo.sections.flatMap((section: Loose) => section.exercises)) {
+      for (const config of entry.kind === 'set'
+        ? entry.tabs.map((t: Loose) => t.config)
+        : [entry.config]) {
+        config.title = s;
+      }
+    }
+  },
+  'exercise:*:content.instructions': (lo, s) => {
+    for (const entry of lo.sections.flatMap((section: Loose) => section.exercises)) {
+      if (entry.kind !== 'set') entry.config.content.instructions = s;
+    }
+  },
+  'lo.json:sections[].exercises[].title': (lo, s) => {
+    for (const entry of lo.sections.flatMap((section: Loose) => section.exercises)) {
+      if (entry.kind === 'set') entry.title = s;
+    }
+  },
+  'lo.json:sections[].exercises[].instructions': (lo, s) => {
+    for (const entry of lo.sections.flatMap((section: Loose) => section.exercises)) {
+      if (entry.kind === 'set') entry.instructions = s;
+    }
+  },
+  ...Object.fromEntries(
+    MEDIA_FIELDS.map((sub) => [
+      `lo.json:sections[].exercises[].tabs[].media.${sub}`,
+      (lo: Loose, s: string) => {
+        for (const entry of lo.sections.flatMap((section: Loose) => section.exercises)) {
+          if (entry.kind !== 'set') continue;
+          const media = withField(MEDIA_SEED, sub, putFor(s)) as Loose;
+          // The assembled lesson holds the transcript parsed, as the load parses it.
+          media.transcript = media.transcript.map((text: string) => parseRichTextEntry(text));
+          for (const tab of entry.tabs) tab.media = media;
+        }
+      },
+    ]),
+  ),
+};
+
+const PAGE_PROBES: readonly Probe[] = [
+  ...Object.entries(PAGE_EDITS).map(
+    ([field, edit]): Probe => ({
+      field,
+      render: (s) => {
+        const lo = copy(EXAMPLE_LO) as Loose;
+        edit(lo, s);
+        return <App lo={lo} />;
+      },
+    }),
+  ),
+  // The course home's lesson card: the other view of a lesson's title and description.
+  ...(['title', 'description'] as const).map(
+    (key): Probe => ({
+      field: `lo.json:${key} [course home card]`,
+      render: (s) => (
+        <CourseHome
+          lessons={[{ folder: 'lo-00-example', slug: 'example', title: 'T', [key]: s }]}
+        />
+      ),
+    }),
+  ),
 ];
 
 const PROBES: readonly Probe[] = [
@@ -584,10 +522,9 @@ const PROBES: readonly Probe[] = [
     rules.filter(isText).map(
       (rule): Probe => ({
         field: `exercise:${type}:${rule.path}`,
-        rule,
         render: (sentinel) => {
           const field = `exercise:${type}:${rule.path}`;
-          const put = PUTS[field]?.(sentinel) ?? putFor(rule, sentinel);
+          const put = PUTS[field]?.(sentinel) ?? putFor(sentinel);
           const config = withField(seeded(field, exerciseFixture(type)), rule.path, put) as
             | Loose
             | undefined;
@@ -605,13 +542,12 @@ const PROBES: readonly Probe[] = [
     rules.filter(isText).map(
       (rule): Probe => ({
         field: `block:${type}:${rule.path}`,
-        rule,
         render: (sentinel) => {
           const field = `block:${type}:${rule.path}`;
           const block = withField(
             seeded(field, { content: blockContent(type) }),
             rule.path,
-            putFor(rule, sentinel),
+            putFor(sentinel),
           ) as { content: unknown } | undefined;
           const Block = BLOCK_RENDERERS[type];
           return block === undefined || Block === undefined ? undefined : (
@@ -625,13 +561,19 @@ const PROBES: readonly Probe[] = [
       }),
     ),
   ),
+  // Last, on purpose: run before the engine probes, a mounted page left the inline-choice
+  // explanation probe finding nothing (not saved progress: storage is cleared between
+  // probes). The cause is not identified; the packet reports it.
+  ...PAGE_PROBES,
 ];
 
 interface Outcome {
   readonly field: string;
   readonly expected: string;
   readonly found: readonly Occurrence[];
-  readonly mismatched: readonly string[];
+  readonly allowed: readonly Occurrence[];
+  readonly unexplained: readonly Occurrence[];
+  readonly stale: readonly string[];
   readonly error?: string;
 }
 
@@ -639,25 +581,28 @@ let counter = 0;
 /** The field-specific action for the probe being rendered, run after mounting. */
 let pendingAction: (() => void) | undefined;
 
-function runProbe(probe: Probe): Outcome {
+function runProbe(probe: Probe, states: readonly (() => void)[] = GENERIC_STATES): Outcome {
   counter += 1;
   const sentinel = `qzx${String(counter).padStart(4, '0')}`;
-  const expected = probe.expected ?? expectedLang(probe.rule);
+  const expected = probe.expected ?? expectedLang(ruleOf(probe));
+  const empty = { allowed: [], unexplained: [], stale: [] };
   let error: string | undefined;
+  let found: Occurrence[] = [];
   try {
     const element = probe.render(sentinel);
-    if (element === undefined)
+    if (element === undefined) {
       return {
         field: probe.field,
         expected,
         found: [],
-        mismatched: [],
+        ...empty,
         error: 'fixture cannot carry the field',
       };
+    }
     mount(element);
-    if (occurrences(sentinel).length === 0) pendingAction?.();
+    const action = pendingAction;
     pendingAction = undefined;
-    revealStates(sentinel);
+    found = observe(sentinel, [...(action === undefined ? [] : [action]), ...states]);
   } catch (caught) {
     error = (caught as Error).message.slice(0, 400);
   }
@@ -667,61 +612,59 @@ function runProbe(probe: Probe): Outcome {
     [...document.querySelectorAll('.text-destructive')].find((element) =>
       /^Invalid\b/.test((element.textContent ?? '').trim()),
     ) ?? null;
-  if (refusal !== null)
+  if (refusal !== null) {
     error = `the view refused the config: ${(refusal.textContent ?? '').slice(0, 200)}`;
-  const found = refusal === null ? occurrences(sentinel) : [];
+    found = [];
+  }
   if (process.env.RENDER_AGREEMENT_DUMP === probe.field) {
     writeFileSync(
       `${process.env.RENDER_AGREEMENT_REPORT ?? '/dev/null'}.dump.html`,
       document.body.innerHTML,
     );
   }
-  act(() => root?.unmount());
-  root = undefined;
-  document.body.innerHTML = '';
-  const mismatched = [
-    ...new Set(found.filter((o) => o.lang !== expected).map((o) => o.sink)),
-  ].sort();
+  unmountAll();
+  const verdict = judge(found, expected, RENDER_DISCREPANCIES[probe.field] ?? []);
   return {
     field: probe.field,
     expected,
     found,
-    mismatched,
+    allowed: verdict.allowed,
+    unexplained: verdict.unexplained,
+    stale: verdict.stale.map((a) => `${a.sink} ${String(a.context)}`),
     ...(error === undefined ? {} : { error }),
   };
 }
 
-/** A probe's field without its variant: one classified field may have several probes. */
-const baseOf = (field: string): string => field.replace(/ \[.*\]$/, '');
-
 describe('render agreement — each mapped field renders in the map’s language', () => {
-  const outcomes = PROBES.map(runProbe);
+  const outcomes = PROBES.map((probe) => runProbe(probe));
+  const fields = [...INVENTORY.keys()].sort();
   const agrees = (o: Outcome): boolean =>
     o.found.some((occurrence) => occurrence.lang === o.expected) &&
-    JSON.stringify(o.mismatched) ===
-      JSON.stringify([...(RENDER_DISCREPANCIES[o.field] ?? [])].sort());
-  const fields = [...new Set([...outcomes.map((o) => baseOf(o.field)), ...UNPROBED])].sort();
-  const verifiedFields = fields.filter((field) => {
-    const probes = outcomes.filter((o) => baseOf(o.field) === field);
+    o.unexplained.length === 0 &&
+    o.stale.length === 0;
+  const probesOf = (field: string) => outcomes.filter((o) => baseOf(o.field) === field);
+  const rendered = fields.filter((field) => {
+    const probes = probesOf(field);
     return probes.length > 0 && probes.every(agrees);
   });
-  const unreached = [
-    ...outcomes.filter((o) => o.found.length === 0).map((o) => o.field),
-    ...UNPROBED,
-  ].sort();
+  const withDiscrepancy = rendered.filter((field) =>
+    probesOf(field).some((o) => o.allowed.length > 0),
+  );
+  const clean = rendered.filter((field) => !withDiscrepancy.includes(field));
+  const unverified = fields.filter((field) => !rendered.includes(field));
 
   if (process.env.RENDER_AGREEMENT_REPORT) {
     writeFileSync(
       process.env.RENDER_AGREEMENT_REPORT,
       JSON.stringify(
         {
-          classifiedFields: fields.length,
-          renderVerifiedFields: verifiedFields.length,
-          probes: outcomes.length,
+          classifiedTextFields: fields.length,
+          renderedWithoutDiscrepancy: clean,
+          renderedWithDocumentedDiscrepancy: withDiscrepancy,
           unverified: Object.fromEntries(
-            unreached.map((f) => [f, RENDER_UNVERIFIED[f] ?? '(no reason)']),
+            unverified.map((f) => [f, RENDER_UNVERIFIED[f] ?? '(no reason)']),
           ),
-          discrepancies: RENDER_DISCREPANCIES,
+          probes: outcomes.length,
           outcomes,
         },
         null,
@@ -730,28 +673,33 @@ describe('render agreement — each mapped field renders in the map’s language
     );
   }
 
-  it('finds every mismatch listed, and no other', () => {
+  it('accounts for every classified text field, from the map, and for nothing else', () => {
+    const probed = PROBES.map((probe) => baseOf(probe.field));
+    expect(renderCoverageGaps(fields, probed, Object.keys(RENDER_UNVERIFIED))).toEqual({
+      missing: [],
+      unknown: [],
+    });
+    expect(clean.length + withDiscrepancy.length + unverified.length).toBe(fields.length);
+  });
+
+  it('finds every documented discrepancy, exactly, and no other', () => {
     const wrong = outcomes
-      .filter((o) => o.found.length > 0)
-      .filter((o) => !agrees(o))
-      .map(
-        (o) =>
-          `${o.field}: expected ${o.expected}, differs at ${o.mismatched.join(', ') || '(none)'}`,
-      );
+      .filter((o) => o.found.length > 0 && !agrees(o))
+      .map((o) => ({
+        field: o.field,
+        expected: o.expected,
+        unexplained: o.unexplained,
+        stale: o.stale,
+      }));
     expect(wrong).toEqual([]);
   });
 
-  it('lists every field it could not reach, with a reason, and nothing it reached', () => {
-    expect(unreached).toEqual(Object.keys(RENDER_UNVERIFIED).sort());
-  });
-
-  it('counts classified and render-verified fields apart, and every classified field is one or the other', () => {
-    expect(verifiedFields.length + unreached.length).toBe(fields.length);
-    expect(verifiedFields.length).toBeGreaterThan(0);
+  it('lists every field it could not render, with a reason, and nothing it rendered', () => {
+    expect(unverified).toEqual(Object.keys(RENDER_UNVERIFIED).sort());
   });
 });
 
-describe('the agreement check catches a wrong map entry even when text is duplicated', () => {
+describe('the agreement check cannot be fooled', () => {
   it('reports a course field mapped as English, while the same words sit in an English field', () => {
     // Each card's native holds the same visible text as its target; only the sentinel
     // tells the two fields apart.
@@ -765,27 +713,55 @@ describe('the agreement check catches a wrong map entry even when text is duplic
       format: 'plain',
       source: '',
     };
-    const outcome = runProbe({
-      field: 'negative:flashcards:content.cards[].target',
-      rule: wrongRule,
-      render: (s) => (
-        <FlashcardsExercise
-          config={withField(fixture, 'content.cards[].target', (old) => `${s} ${String(old)}`)}
-        />
-      ),
-    });
+    const render = (s: string) => (
+      <FlashcardsExercise
+        config={withField(fixture, 'content.cards[].target', (old) => `${s} ${String(old)}`)}
+      />
+    );
+    const outcome = runProbe({ field: 'negative:flashcards', rule: wrongRule, render });
     expect(outcome.found.length, JSON.stringify(outcome)).toBeGreaterThan(0);
-    expect(outcome.mismatched, JSON.stringify(outcome)).toEqual(['text']);
-    expect(outcome.mismatched).toEqual(['text']);
+    expect(outcome.unexplained.map((o) => o.sink)).toContain('text');
     const right = runProbe({
-      field: 'negative:flashcards:content.cards[].target (right map)',
+      field: 'negative:flashcards (right map)',
       rule: { ...wrongRule, language: 'course' },
-      render: (s) => (
-        <FlashcardsExercise
-          config={withField(fixture, 'content.cards[].target', (old) => `${s} ${String(old)}`)}
-        />
-      ),
+      render,
     });
-    expect(right.mismatched).toEqual([]);
+    expect(right.unexplained).toEqual([]);
+  });
+
+  it('checks every state: a field right as mounted and wrong after Check is caught', () => {
+    function Flips({ s }: { s: string }) {
+      const [checked, setChecked] = useState(false);
+      return (
+        <div>
+          <p lang="es">{s}</p>
+          <button type="button" onClick={() => setChecked(true)}>
+            Check
+          </button>
+          {checked ? <p>Expected: {s}</p> : null}
+        </div>
+      );
+    }
+    const rule: FieldRule = { path: 'x', language: 'course', format: 'plain', source: '' };
+    const outcome = runProbe({ field: 'negative:states', rule, render: (s) => <Flips s={s} /> });
+    expect(outcome.found.map((o) => o.lang).sort()).toEqual(['en', 'es']);
+    expect(outcome.unexplained).toHaveLength(1);
+  });
+
+  it('lets an allowance cover only its own sink and text', () => {
+    const allowance: Allowance = { sink: '@aria-label', context: /^Word \{s\}: select$/ };
+    const found: Occurrence[] = [
+      { sink: 'text', lang: 'es', context: '{s}' },
+      { sink: '@aria-label', lang: 'en', context: 'Word {s}: select' },
+      { sink: '@aria-label', lang: 'en', context: 'Drag {s}' },
+      { sink: '@title', lang: 'en', context: 'Word {s}: select' },
+    ];
+    const verdict = judge(found, 'es', [allowance]);
+    expect(verdict.allowed).toHaveLength(1);
+    expect(verdict.unexplained.map((o) => `${o.sink} ${o.context}`)).toEqual([
+      '@aria-label Drag {s}',
+      '@title Word {s}: select',
+    ]);
+    expect(judge(found.slice(0, 1), 'es', [allowance]).stale).toEqual([allowance]);
   });
 });

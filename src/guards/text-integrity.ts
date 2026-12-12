@@ -362,7 +362,8 @@ export function wrongLetterProblems(
 /**
  * Every invisible mistake in one authored string.
  *
- * @param profile The course's language profile (`profileFor(TARGET_LANG)`), if any.
+ * @param profile A language profile for rule 4, if any. Guard i's course-wide checks pass
+ *   none here: rule 4 is read in each text's effective language (text-sweep.ts).
  */
 export function findTextProblems(text: string, profile?: LanguageProfile): TextProblem[] {
   const normal = text.normalize('NFC');

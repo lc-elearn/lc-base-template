@@ -30,6 +30,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { langInfo } from '../lib/lang-dir';
 import { CHARACTER_REFERENCE, decodeReference } from '../lo/rich-text/parse-rich-text';
 import {
   BIDI_CONTROLS,
@@ -134,6 +135,10 @@ const primary = (lang: string): string => lang.toLowerCase().split('-')[0] ?? ''
  * authoritative in every clause. It never applies the Arabic or Persian letter rules,
  * and no other profile gets it.
  *
+ * D7 (approved): in a Russian course, rule 4 also keeps reading values that are not
+ * text, as before PR 3 (`sweepCourse`); a Russian-only backwards-compatibility decision
+ * that leaves with this exception.
+ *
  * EXIT CONDITION: once the Russian course's content and the template's language limits
  * it works around (plain-string engine fields with no override, spec §11; untagged
  * English fields holding Russian) have been reviewed and corrected, reassess whether
@@ -166,12 +171,31 @@ function runProblems(run: LanguageRun, courseLang: string): TextProblem[] {
   ];
 }
 
-/** The course's `languageCode`, or '' when course.json is missing or has none. */
-function courseLanguageOf(repoRoot: string): string {
+/** The course's `languageCode`, and a problem when it is missing or not in the map. */
+function courseLanguageOf(repoRoot: string): { code: string; problem?: SweepProblem } {
   const file = path.join(repoRoot, 'course.json');
-  if (!existsSync(file)) return '';
-  const code = (JSON.parse(readFileSync(file, 'utf-8')) as { languageCode?: unknown }).languageCode;
-  return typeof code === 'string' ? code : '';
+  const parsed: unknown = existsSync(file) ? JSON.parse(readFileSync(file, 'utf-8')) : undefined;
+  const code =
+    parsed !== null && typeof parsed === 'object' && 'languageCode' in parsed
+      ? parsed.languageCode
+      : undefined;
+  const fail = (detail: string) => ({
+    source: 'course.json',
+    pointer: '/languageCode',
+    kind: 'unknown-lang' as const,
+    detail: showControls(detail),
+  });
+  if (typeof code !== 'string') {
+    const where =
+      parsed === undefined ? 'there is no course.json' : 'course.json has no languageCode';
+    return { code: '', problem: fail(`${where}: no language is assumed for the course`) };
+  }
+  try {
+    langInfo(code);
+    return { code };
+  } catch (error) {
+    return { code, problem: fail(`course.json languageCode: ${(error as Error).message}`) };
+  }
 }
 
 /**
@@ -195,12 +219,13 @@ function languageProblems(runs: readonly LanguageRun[], courseLang: string): Swe
 
 /**
  * Every guard i problem in a course, in its own language (`course.json`'s
- * `languageCode`).
+ * `languageCode`, which must be in the generated language map: a missing or unknown
+ * code is reported at course.json, and no language or direction is assumed).
  *
  * @throws naming the file, on JSON that does not parse.
  */
 export function sweepCourse(repoRoot: string): SweepProblem[] {
-  const courseLang = courseLanguageOf(repoRoot);
+  const { code: courseLang, problem: courseLangProblem } = courseLanguageOf(repoRoot);
   const walk = walkCourse(repoRoot);
   const { leaves, decoded, invalid } = walk;
   const unparsed = new Set(invalid.map(({ leaf }) => leaf));
@@ -215,8 +240,10 @@ export function sweepCourse(repoRoot: string): SweepProblem[] {
       const generic = leaf.isAssetPath ? [] : findTextProblems(leaf.value);
       const values = holdsReference(leaf.value) ? (decodedBy.get(leaf) ?? []) : [];
       const isRich = leaf.rule?.format === 'inline' || leaf.rule?.format === 'entries';
-      // A value that is not text (an id, an enum, a lang, a path) had rule 4 in a Russian
-      // course before effective language; it keeps it (a departure, reported for review).
+      // D7, Russian backwards compatibility (approved, TODO E67): in a Russian course a
+      // value that is not text (an id, an enum, a lang) keeps the rule 4 it had before
+      // effective language. It gets no rendered language, no Arabic or Persian letter
+      // rule, and a direct asset path stays excluded. It leaves with RU_LEGACY_RULE_4.
       const notText = leaf.rule === undefined || leaf.rule.language === 'none';
       const legacy = notText && !leaf.isAssetPath && russian !== undefined;
       return [
@@ -239,5 +266,6 @@ export function sweepCourse(repoRoot: string): SweepProblem[] {
       }),
     ),
     ...invalid.map(({ leaf, message }) => at(leaf, { kind: 'rich-text-invalid', detail: message })),
+    ...(courseLangProblem === undefined ? [] : [courseLangProblem]),
   ];
 }

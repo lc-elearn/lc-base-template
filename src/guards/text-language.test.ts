@@ -245,6 +245,52 @@ describe('a language tag the map lacks', () => {
   });
 });
 
+describe('the course language itself (Codex review of Checkpoint 3)', () => {
+  // Codex's case: a primary subtag alone, built so lang-baseline.test.ts never reads it
+  // as a declared tag. Like UNRESOLVABLE_LANG, `zz` is private use (BCP 47).
+  const BARE_ZZ = ['z', 'z'].join('');
+
+  it.each([BARE_ZZ, UNRESOLVABLE_LANG])(
+    'fails a languageCode the map lacks (%s), at course.json#/languageCode',
+    (code) => {
+      const problems = sweepCourse(courseWith(code, {}));
+      expect(problems.map((p) => `${p.kind} ${p.source}#${p.pointer}`)).toEqual([
+        'unknown-lang course.json#/languageCode',
+      ]);
+      expect(problems[0]?.detail).toContain(code);
+      expect(problems[0]?.detail).toContain('lang:map');
+    },
+  );
+
+  it('fails a course.json with no languageCode: no language is assumed', () => {
+    const rest = Object.fromEntries(
+      Object.entries(courseJson('es')).filter(([key]) => key !== 'languageCode'),
+    );
+    const root = writeCourse({
+      'course.json': rest,
+      [`${LO}/lo.json`]: loJson(['00-prose']),
+      ...prose('p'),
+    });
+    const problems = sweepCourse(root);
+    expect(problems.map((p) => `${p.kind} ${p.source}#${p.pointer}`)).toEqual([
+      'unknown-lang course.json#/languageCode',
+    ]);
+    expect(problems[0]?.detail).toContain('no languageCode');
+  });
+
+  it('fails a course with no course.json at all', () => {
+    const root = writeCourse({ [`${LO}/lo.json`]: loJson(['00-prose']), ...prose('p') });
+    expect(found(root)).toEqual(['unknown-lang course.json#/languageCode']);
+  });
+
+  it.each(['es', 'ru', 'ru-RU', 'ar', 'ar-EG', 'fa', 'fa-AF'])(
+    'passes %s, a tag in the map, regional tags included',
+    (code) => {
+      expect(found(courseWith(code, {}))).toEqual([]);
+    },
+  );
+});
+
 describe('RU_LEGACY_RULE_4: the Russian stress-mark rule (decision R3, revision 3)', () => {
   const ru = (files: Readonly<Record<string, unknown>>) => courseWith('ru', files);
   const one = (pointer: string) => [`misplaced-mark ${pointer}`];
@@ -338,7 +384,7 @@ describe('RU_LEGACY_RULE_4: the Russian stress-mark rule (decision R3, revision 
     expect(found(courseWith('es', prose(Q_STRESSED)))).toEqual([]);
   });
 
-  it('keeps the protection a Russian course had on not-text values (departure, flagged)', () => {
+  it('D7: keeps the protection a Russian course had on values that are not text', () => {
     const root = ru({
       [`${LO}/lo.json`]: {
         ...loJson(['00-prose']),
@@ -346,5 +392,27 @@ describe('RU_LEGACY_RULE_4: the Russian stress-mark rule (decision R3, revision 
       },
     });
     expect(found(root)).toEqual(['misplaced-mark lo.json#/sections/0/id']);
+  });
+
+  it('D7 stays Russian and stays off metadata otherwise: no letter rule, no asset path', () => {
+    const sectioned = (id: string) => ({
+      [`${LO}/lo.json`]: {
+        ...loJson(['00-prose']),
+        sections: [{ id, label: 'One', blocks: ['00-prose'] }],
+      },
+    });
+    // Arabic and Persian letter rules never read an id.
+    expect(found(courseWith('ar', sectioned(`o${FA_YEH}`)))).toEqual([]);
+    expect(found(courseWith('fa', sectioned(`o${AR_YEH}`)))).toEqual([]);
+    // Rule 4 reads no id outside a Russian course.
+    expect(found(courseWith('es', sectioned(`o${Q_STRESSED}`)))).toEqual([]);
+    // A direct asset path stays excluded in a Russian course.
+    const audio = {
+      [`${LO}/exercises/01-f/exercise.json`]: {
+        type: 'flashcards',
+        content: { cards: [{ target: 't', native: 'n', audio: `audio/${Q_STRESSED}.mp3` }] },
+      },
+    };
+    expect(found(ru(audio))).toEqual([]);
   });
 });

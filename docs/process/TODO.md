@@ -3235,6 +3235,42 @@ rather than the Language Centre's course factory; the maintainer took three smal
     as `a105840` (14:46 UTC). The Pages deploy of `a105840` succeeded; the live front
     page's `Bienvenido` carries `lang="es"`, and `exercise-showcase.html` shows the
     mixed-language set's tabs as "Part N الجزء", the tab row named by its heading.
+  - **PR 3 — guard i additions and the span's `data-example`. IN PROGRESS, local only**:
+    branch `claude/rtl-guard-i`, plan revision 4
+    [`2026-12-12-rtl-pr3-plan.md`](2026-12-12-rtl-pr3-plan.md). Checkpoints 1–3, and the
+    corrections Codex's reviews asked for, are committed locally; Checkpoint 4 (the examples register and docs), the
+    push and the pull request each wait for a go-ahead. Decisions recorded here:
+    - **D7, approved by Codex 2026-12-12: Russian backwards compatibility on values that
+      are not text.** In a course whose `languageCode` is Russian, rule 4 (the stress
+      mark) keeps reading ids, enums, `lang` values and other non-asset values the map
+      calls `none`, as it did before PR 3. It gives them no rendered language, the Arabic
+      and Persian letter rules never read them, and direct asset paths stay excluded.
+      It leaves with `RU_LEGACY_RULE_4`, by the same recorded decision.
+    - **Accessibility: course-language text inside English accessible text.** Found by
+      PR 3's render agreement (`src/guards/text-fields.render.test.tsx`) and left as it
+      renders. Each is checked in markup only; no screen reader has been tried, so how a
+      screen reader speaks them is **not confirmed**.
+      - **line-match word label** (`LineMatchExercise.tsx`, "Word {label}: select to
+        connect", an English `aria-label`). **PR 10.** Acceptance: the label's word sits
+        in its own language (an accessible name built from a `lang` element, e.g.
+        `aria-labelledby`), the render-agreement allowance is removed, and a screen-reader
+        check is recorded.
+      - **vocabulary Listen button** (`VocabularyRow.tsx`, "Listen: {term}" as `title`
+        and `aria-label`). **PR 9.** Acceptance: the term in the accessible name and the
+        tooltip carries the course language, the allowance is removed, and a screen-reader
+        check is recorded.
+      - **modal screen-reader description** (`ModalProvider.tsx`, "Extra information
+        about {title}", which ignores `modal.lang`). **PR 9.** Acceptance: the title inside
+        the description renders in the modal's language, the allowance is removed, and a
+        screen-reader check is recorded.
+      - **conjugation screen-reader label** (`ConjugationExercise.tsx`, "Conjugated form
+        for {person}"). **Release 2** (typed-answer engines). Acceptance as above.
+      - **Also found, not caught by a probe, left as they render:** the vocabulary
+        self-test's hidden-word span and its A–Z letter headings show the term with no
+        `lang`; AnswerFeedback's screen-reader key lists the differing segments with no
+        `lang`; drag-fill-gaps' `labels.blank` is an English string used as an
+        `aria-label` inside the sentence's course-language `<p lang>` (mapped as course
+        language for that reason). Each goes with its engine or block PR (9–13).
   - **Keyboard order and input direction — SPECIFIED 2026-12-11, not implemented, not
     verified**: spec
     [§6.6](../specs/2026-12-08-rtl-design.md#66-keyboard-order-and-input-direction).
@@ -3242,8 +3278,7 @@ rather than the Language Centre's course factory; the maintainer took three smal
     its checks 1–6 are for the typed-answer engines and sit in spec §9.5's acceptance
     table. PR 2's language spans do not satisfy them.
   - **Not started, each needs Ped's go-ahead** (spec §10 table, dependencies in §14.3):
-    PR 3 guard i additions and the span's `data-example`; PR 4
-    logical properties and their guard; PR 5 `RTL_SUPPORTED` gate; PR 6 profiles and
+    PR 4 logical properties and their guard; PR 5 `RTL_SUPPORTED` gate; PR 6 profiles and
     isolated builds; PR 7 the Arabic starter content; PR 8 fonts and tokens; PR 9 content
     blocks; PRs 10–13 the engines wave by wave; PR 14 author guidance. Then publishing the
     RTL site (spec §5.6), M2 and M3.

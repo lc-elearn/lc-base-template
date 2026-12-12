@@ -12,10 +12,13 @@ import { BLOCK_FIXTURES } from '@/ui-showcase/block-fixtures';
 import {
   BLOCK_FIELDS,
   EXERCISE_FIELDS,
+  FILE_FIELDS,
   fileKindOf,
   patternOf,
+  renderCoverageGaps,
   ruleFor,
   rulesFor,
+  textFieldInventory,
 } from './text-fields';
 import { walkFile } from './text-walk';
 
@@ -133,5 +136,52 @@ describe('patterns and rules', () => {
       language: 'english',
       format: 'entries',
     });
+  });
+});
+
+describe('the render-agreement inventory, derived from the map alone (Codex review of Checkpoint 3)', () => {
+  const inventory = textFieldInventory();
+
+  it('holds every text rule of every engine, block, the envelope and each file, and no `none` rule', () => {
+    const textRules = (rules: readonly { language: string }[]) =>
+      rules.filter((entry) => entry.language !== 'none').length;
+    const expected =
+      2 * textRules(rulesFor('exercise', 'select')?.slice(EXERCISE_FIELDS.select.length) ?? []) +
+      Object.values(EXERCISE_FIELDS).reduce((sum, rules) => sum + textRules(rules), 0) +
+      Object.values(BLOCK_FIELDS).reduce((sum, rules) => sum + textRules(rules), 0) +
+      Object.values(FILE_FIELDS).reduce((sum, rules) => sum + textRules(rules), 0);
+    expect(inventory.size).toBe(expected);
+    expect([...inventory.values()].filter((entry) => entry.language === 'none')).toEqual([]);
+  });
+
+  it('keys fields by kind, type and path, with the envelope under `*`', () => {
+    expect(inventory.get('exercise:flashcards:content.cards[].target')?.language).toBe('course');
+    expect(inventory.get('block:vocabulary:content.items[].term')?.language).toBe('course');
+    expect(inventory.get('exercise:*:title')?.language).toBe('title');
+    expect(inventory.get('block:*:title')?.language).toBe('title');
+    expect(inventory.get('exercise:*:labels.*')?.language).toBe('english');
+    expect(inventory.get('exercise:drag-fill-gaps:labels.blank')?.language).toBe('course');
+    expect(inventory.get('lo.json:sections[].exercises[].tabs[].media.image.alt')?.language).toBe(
+      'english',
+    );
+    expect(inventory.get('modal.json:content[]')?.language).toBe('popup');
+    expect(inventory.get('course.json:courseTitle')?.language).toBe('title');
+    expect(inventory.has('course.json:languageCode')).toBe(false);
+  });
+
+  it('fails a newly classified field that no probe renders and no unverified entry explains', () => {
+    const covered = [...inventory.keys()];
+    expect(renderCoverageGaps(inventory.keys(), covered, [])).toEqual({ missing: [], unknown: [] });
+    const withNewField = [...inventory.keys(), 'exercise:select:content.newField'];
+    expect(renderCoverageGaps(withNewField, covered, [])).toEqual({
+      missing: ['exercise:select:content.newField'],
+      unknown: [],
+    });
+  });
+
+  it('fails a probe or an unverified entry for a field the map does not classify', () => {
+    expect(
+      renderCoverageGaps(inventory.keys(), [...inventory.keys(), 'exercise:x:y'], ['z:w']),
+    ).toEqual({ missing: [], unknown: ['exercise:x:y', 'z:w'] });
   });
 });
