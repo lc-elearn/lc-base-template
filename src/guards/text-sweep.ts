@@ -8,12 +8,16 @@
  *     holds the two equal). The text-field map does not narrow this: a field the map calls
  *     `none` is still swept (plan, "Generic coverage: today and PR 3").
  *   - Bidi controls on RAW values: every string, asset paths included (decision R7).
- *   - Rules 1–3 and bidi on DECODED rich text, only where a field holds a character
- *     reference: otherwise the decoded text is the raw text without its tags, which the
- *     raw check already read. Text and spoken labels get rules 1–3; every decoded value,
- *     URLs, targets and audio paths included, gets the bidi check and nothing else. A
- *     decoded problem identical to a raw one is reported once, and a bidi control only as
- *     many times as references add it.
+ *   - Rules 1–3 on DECODED rich text (text and spoken labels), only where a field holds
+ *     a character reference: otherwise the decoded text is the raw text without its
+ *     tags, which the raw check already read. A decoded problem identical to a raw one is
+ *     reported once.
+ *   - Bidi controls ENCODED in a rich-text field: each character reference the parser
+ *     would decode to one, wherever it sits (text, a retained attribute, an attribute the
+ *     parser ignores), one problem per reference, located in the raw text. A typed control
+ *     is the raw check's; an encoded one is this check's; neither can stand for the other
+ *     (Codex review of Checkpoints 1–2). References are found with the parser's own
+ *     `CHARACTER_REFERENCE` and `decodeReference`, never a second definition.
  *   - Every leaf is classified by the map (text-fields.ts), and every rich-text field
  *     parses with the load's own parser.
  *
@@ -22,8 +26,9 @@
  *
  * Node only; relative imports only (AGENTS.md, hard constraint 1).
  */
+import { CHARACTER_REFERENCE, decodeReference } from '../lo/rich-text/parse-rich-text';
 import {
-  bidiControlsIn,
+  BIDI_CONTROLS,
   bidiProblems,
   findTextProblems,
   type LanguageProfile,
@@ -43,8 +48,8 @@ export interface SweepProblem {
   readonly detail: string;
 }
 
-/** A decimal, hexadecimal or named character reference: what the parser decodes. */
-const REFERENCE = /&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/i;
+/** Code points written out either side of a reference, as the rules do. */
+const CONTEXT = 12;
 
 const at = (leaf: TextLeaf, problem: Pick<SweepProblem, 'kind' | 'detail'>): SweepProblem => ({
   source: leaf.file,
@@ -55,6 +60,7 @@ const at = (leaf: TextLeaf, problem: Pick<SweepProblem, 'kind' | 'detail'>): Swe
 
 /** Rules 1–3 on decoded text and labels, less what the raw value already reported. */
 function decodedGeneric(leaf: TextLeaf, values: readonly DecodedValue[]): SweepProblem[] {
+  if (values.length === 0) return [];
   const reported = new Set(findTextProblems(leaf.value).map((problem) => problem.detail));
   return values
     .filter((value) => value.kind !== 'attribute')
@@ -69,24 +75,25 @@ function decodedGeneric(leaf: TextLeaf, values: readonly DecodedValue[]): SweepP
     );
 }
 
-/** Bidi controls in decoded values beyond those typed literally in the raw value. */
-function decodedBidi(leaf: TextLeaf, values: readonly DecodedValue[]): SweepProblem[] {
-  const typed = new Map<string, number>();
-  for (const control of bidiControlsIn(leaf.value)) {
-    typed.set(control, (typed.get(control) ?? 0) + 1);
-  }
-  return values.flatMap((value) => {
-    const problems = bidiProblems(value.value);
-    return bidiControlsIn(value.value).flatMap((control, index) => {
-      const left = typed.get(control) ?? 0;
-      if (left > 0) {
-        typed.set(control, left - 1);
-        return [];
-      }
-      const where = value.kind === 'attribute' ? ` in its ${value.name ?? 'attribute'}` : '';
-      const detail = `${problems[index]?.detail ?? control}${where} (from a character reference)`;
-      return [at(leaf, { kind: 'bidi-control', detail })];
-    });
+/** True when a rich-text field holds a reference the parser would decode. */
+const holdsReference = (value: string): boolean => value.search(CHARACTER_REFERENCE) !== -1;
+
+/**
+ * One problem per character reference in a rich-text field that the parser decodes to a
+ * bidi control, located by its own position in the raw text.
+ */
+function encodedBidi(leaf: TextLeaf): SweepProblem[] {
+  return [...leaf.value.matchAll(CHARACTER_REFERENCE)].flatMap((match) => {
+    const control = decodeReference(match[0]);
+    if (!BIDI_CONTROLS.includes(control)) return [];
+    const [problem] = bidiProblems(control);
+    const from = Math.max(0, match.index - CONTEXT);
+    const where = leaf.value.slice(from, match.index + match[0].length + CONTEXT);
+    const name = problem?.detail.split(' in «')[0] ?? control;
+    const detail =
+      `${name} from a character reference, ${match[0]}, in «${where}»: direction ` +
+      "comes from a language tag (<span lang='…'>), never from a stored control; delete it";
+    return [at(leaf, { kind: 'bidi-control', detail })];
   });
 }
 
@@ -110,6 +117,7 @@ function unclassified(leaf: TextLeaf): SweepProblem[] {
  */
 export function sweepCourse(repoRoot: string, profile?: LanguageProfile): SweepProblem[] {
   const { leaves, decoded, invalid } = walkCourse(repoRoot);
+  const unparsed = new Set(invalid.map(({ leaf }) => leaf));
   const decodedBy = new Map<TextLeaf, DecodedValue[]>();
   for (const value of decoded) {
     decodedBy.set(value.leaf, [...(decodedBy.get(value.leaf) ?? []), value]);
@@ -117,12 +125,13 @@ export function sweepCourse(repoRoot: string, profile?: LanguageProfile): SweepP
   return [
     ...leaves.flatMap((leaf) => {
       const generic = leaf.isAssetPath ? [] : findTextProblems(leaf.value, profile);
-      const values = REFERENCE.test(leaf.value) ? (decodedBy.get(leaf) ?? []) : [];
+      const values = holdsReference(leaf.value) ? (decodedBy.get(leaf) ?? []) : [];
+      const isRich = leaf.rule?.format === 'inline' || leaf.rule?.format === 'entries';
       return [
         ...generic.map((problem) => at(leaf, problem)),
         ...bidiProblems(leaf.value).map((problem) => at(leaf, problem)),
         ...decodedGeneric(leaf, values),
-        ...decodedBidi(leaf, values),
+        ...(isRich && !unparsed.has(leaf) ? encodedBidi(leaf) : []),
         ...unclassified(leaf),
       ];
     }),

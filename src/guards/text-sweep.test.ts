@@ -64,16 +64,27 @@ const prose = (...text: string[]) => ({
 
 const kinds = (root: string) => sweepCourse(root).map((problem) => problem.kind);
 
+/**
+ * For every course file: the strings `collectStrings` (the pre-PR-3 collector) returns,
+ * and the raw values the new sweep hands to rules 1–4. The course is walked once.
+ */
+function bothSweeps(root: string): [file: string, before: string[], after: string[]][] {
+  const byFile = new Map<string, string[]>();
+  for (const leaf of walkCourse(root).leaves) {
+    if (!leaf.isAssetPath) byFile.set(leaf.file, [...(byFile.get(leaf.file) ?? []), leaf.value]);
+  }
+  return courseFiles(root).map((file) => {
+    const relative = path.relative(root, file).split(path.sep).join('/');
+    const before = collectStrings(JSON.parse(readFileSync(file, 'utf-8')));
+    return [relative, before, byFile.get(relative) ?? []];
+  });
+}
+
 describe('generic coverage is exactly what guard i swept before PR 3', () => {
   it('sweeps the same strings as collectStrings, file by file, in the repo', () => {
-    for (const file of courseFiles(REPO_ROOT)) {
-      const relative = path.relative(REPO_ROOT, file).split(path.sep).join('/');
-      const before = collectStrings(JSON.parse(readFileSync(file, 'utf-8')));
-      const after = walkCourse(REPO_ROOT)
-        .leaves.filter((leaf) => leaf.file === relative && !leaf.isAssetPath)
-        .map((leaf) => leaf.value);
-      expect(after, relative).toEqual(before);
-    }
+    const files = bothSweeps(REPO_ROOT);
+    expect(files.length).toBeGreaterThan(10);
+    for (const [file, before, after] of files) expect(after, file).toEqual(before);
   });
 
   it('sweeps the same strings as collectStrings in a course with every kind of value', () => {
@@ -88,14 +99,7 @@ describe('generic coverage is exactly what guard i swept before PR 3', () => {
       },
       ...prose('p'),
     });
-    for (const file of courseFiles(root)) {
-      const relative = path.relative(root, file).split(path.sep).join('/');
-      const before = collectStrings(JSON.parse(readFileSync(file, 'utf-8')));
-      const after = walkCourse(root)
-        .leaves.filter((leaf) => leaf.file === relative && !leaf.isAssetPath)
-        .map((leaf) => leaf.value);
-      expect(after, relative).toEqual(before);
-    }
+    for (const [file, before, after] of bothSweeps(root)) expect(after, file).toEqual(before);
   });
 
   // Each of these values is "not text" to the map, and each was checked before PR 3.
@@ -255,6 +259,62 @@ describe('bidi controls, typed or encoded', () => {
 
   it('applies rules 1–3 to decoded text: a stray mark by reference fails once', () => {
     expect(kinds(course({ ...base, ...prose('a &#x301; b') }))).toEqual(['stray-mark']);
+  });
+});
+
+describe('bidi controls keep their own occurrence (Codex, CP1–2)', () => {
+  const base = { 'course.json': COURSE_JSON, [`${LO}/lo.json`]: LO_JSON };
+  const problemsIn = (html: string) => sweepCourse(course({ ...base, ...prose(html) }));
+  const encoded = (problems: readonly { detail: string }[]) =>
+    problems.filter((p) => p.detail.includes('character reference'));
+
+  it('reports a typed control in an ignored attribute and an encoded one in text', () => {
+    const problems = problemsIn(`<strong title="${RLO}">a&#8238;</strong>`);
+    expect(problems.map((p) => p.kind)).toEqual(['bidi-control', 'bidi-control']);
+    expect(encoded(problems)).toHaveLength(1);
+    expect(encoded(problems)[0]?.detail).toContain('&#8238;');
+  });
+
+  it('does not give an encoded control in text the name of a typed one in href', () => {
+    const problems = problemsIn(`&#x202E;<a href="https://x/${RLO}">X</a>`);
+    expect(problems).toHaveLength(2);
+    expect(encoded(problems)).toHaveLength(1);
+    expect(encoded(problems)[0]?.detail).toContain('&#x202E;');
+    // Located by its own place in the raw text, never named after the typed one's attribute.
+    expect(encoded(problems)[0]?.detail).toContain('«&#x202E;<a href');
+    expect(encoded(problems)[0]?.detail).not.toContain('in its href');
+  });
+
+  it('keeps both in the reverse order', () => {
+    const problems = problemsIn(`<a href="https://x/&#x202E;">X</a>${RLO}`);
+    expect(problems).toHaveLength(2);
+    expect(encoded(problems)).toHaveLength(1);
+  });
+
+  it('counts repeated identical controls, typed and encoded', () => {
+    const problems = problemsIn(`${RLO} ${RLO} &#x202E; &#x202E;`);
+    expect(problems).toHaveLength(4);
+    expect(encoded(problems)).toHaveLength(2);
+  });
+
+  it('finds controls in separate text nodes and attributes', () => {
+    expect(encoded(problemsIn("<em>&#x202E;</em> <a href='https://x/&#8238;'>l</a>"))).toHaveLength(
+      2,
+    );
+  });
+
+  it('finds an encoded control in an attribute the parser ignores', () => {
+    expect(encoded(problemsIn("<strong title='&#x202E;'>a</strong>"))).toHaveLength(1);
+  });
+
+  it('mixes typed, decimal, lower-case hex and upper-case hex', () => {
+    const problems = problemsIn(`${RLO} &#8238; &#x202e; &#X202E;`);
+    expect(problems).toHaveLength(4);
+    expect(encoded(problems)).toHaveLength(3);
+  });
+
+  it('passes a reference the parser leaves as text: &amp;#x202E; renders as written', () => {
+    expect(problemsIn('a &amp;#x202E; b')).toEqual([]);
   });
 });
 

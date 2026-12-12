@@ -427,7 +427,7 @@ describe("data-example='incorrect' (RTL spec §8.1)", () => {
 
   test.each([
     ["<span lang='fa' data-example='incorrect' data-example='incorrect'>x</span>", 'data-example'],
-    ["<span lang='fa' data-example='x' data-example='incorrect'>x</span>", 'data-example'],
+    ["<span lang='fa' data-example='incorrect' data-example='x'>x</span>", 'data-example'],
     ["<span lang='en' lang='fa' data-example='incorrect'>x</span>", 'lang'],
   ])('rejects a repeated lang or data-example: %s', (html, name) => {
     expect(() => parseRichText(html, 'lo-config/x.json')).toThrow(`repeats ${name}`);
@@ -446,5 +446,68 @@ describe("data-example='incorrect' (RTL spec §8.1)", () => {
     expect(() => parseRichText(html, 'lo-config/x.json')).toThrow(
       `data-example goes only on a language span, not on ${tag}`,
     );
+  });
+});
+
+describe('attribute syntax: malformed markup cannot make or lose an exemption (Codex, CP1–2)', () => {
+  test.each([
+    ["<span lang='fa' @data-example='incorrect'>x</span>"],
+    ["<span lang='fa'data-example='incorrect'>x</span>"],
+    ["<span lang='fa' data-example='incorrect' = >x</span>"],
+    ["<span lang='fa' data-example='incorrect' 'stray'>x</span>"],
+    ['<span lang="fa" data-example="incorrect"x>x</span>'],
+  ])('rejects malformed attributes: %s', (html) => {
+    expect(() => parseRichText(html, 'lo-config/x.json')).toThrow('malformed attribute');
+  });
+
+  test('rejects a doubled = : the value read is "=", not incorrect', () => {
+    expect(() => parseRichText("<span lang='fa' data-example=='incorrect'>x</span>")).toThrow(
+      "data-example takes only the value 'incorrect'",
+    );
+  });
+
+  test.each([
+    ["<span lang='fa'>x</span lang='fa' data-example='incorrect'>"],
+    ["<span lang='fa'>x</span data-example='incorrect'>"],
+    ["<strong>x</strong class='a'>"],
+  ])('rejects attributes on a closing tag: %s', (html) => {
+    expect(() => parseRichText(html, 'lo-config/x.json')).toThrow('closing tag');
+  });
+
+  test.each([
+    ["<span lang='fa' data-example='&#105;ncorrect'>x</span>"],
+    ["<span lang='fa' data-example='&#x69;ncorrect'>x</span>"],
+    ["<span lang='fa' data-example='in&#99;orrect'>x</span>"],
+  ])('takes the value incorrect only as typed, never encoded: %s', (html) => {
+    expect(() => parseRichText(html, 'lo-config/x.json')).toThrow(
+      "data-example takes only the value 'incorrect'",
+    );
+  });
+
+  test.each([
+    ["<span\tlang='fa'\ndata-example='incorrect'  >x</span>"],
+    ['<span DATA-EXAMPLE=incorrect LANG=fa>x</span>'],
+    ['<span lang = "fa" data-example = \'incorrect\'>x</span>'],
+  ])('keeps legitimate attribute syntax: %s', (html) => {
+    expect(parseRichText(html)).toMatchObject([{ kind: 'lang', example: 'incorrect' }]);
+  });
+
+  test('keeps the rest of the grammar: unquoted values, bare names, self-closing tags', () => {
+    expect(parseRichText('a<br/>b<br />c')).toHaveLength(5);
+    expect(
+      parseRichText('<a class=modal-link data-modal-target=m>p</a> <a href=https://x.org/a>l</a>'),
+    ).toMatchObject([{ kind: 'modalLink', target: 'm' }, {}, { kind: 'link' }]);
+    expect(parseRichText("<span data-audio='a.mp3' data-audio-label='L'/>")).toMatchObject([
+      { kind: 'audio' },
+    ]);
+  });
+
+  test('still decodes character references in authored text and other attributes', () => {
+    expect(parseRichText("<span lang='fa' data-example='incorrect'>&#1610;</span>")).toEqual([
+      { kind: 'lang', lang: 'fa', example: 'incorrect', children: [{ kind: 'text', value: 'ي' }] },
+    ]);
+    expect(parseRichText("<a href='https://x.org/?a=1&amp;b=2'>l</a>")).toMatchObject([
+      { kind: 'link', href: 'https://x.org/?a=1&b=2' },
+    ]);
   });
 });
