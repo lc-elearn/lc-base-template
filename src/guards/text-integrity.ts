@@ -307,11 +307,6 @@ const BIDI_NAMES: Readonly<Record<string, string>> = {
   '\u2069': 'POP DIRECTIONAL ISOLATE',
 };
 
-/** Every bidi control in `text`, in order, repeats included. */
-export function bidiControlsIn(text: string): string[] {
-  return [...text].filter((char) => BIDI_CONTROLS.includes(char));
-}
-
 /** The text around code point `index`, with every bidi control written out. */
 function aroundControl(chars: readonly string[], index: number): string {
   return chars
