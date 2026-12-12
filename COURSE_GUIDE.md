@@ -44,6 +44,7 @@ lessons, one folder each, each lesson's own media folder, and your course's sett
 | `public/images/lo-NN-slug/`                                                                                                                            | that lesson's images, its card and banner art included                                                                                                               | merges once CI is green, no review   |
 | `public/audio/lo-NN-slug/`                                                                                                                             | that lesson's audio                                                                                                                                                  | merges once CI is green, no review   |
 | `course.json`                                                                                                                                          | your course's title, language code, home-page heading and subheading, logo and icon names, and whether it opens on its list of lessons or on its one lesson (`home`) | merges once CI is green, no review   |
+| `text-integrity-examples.json`                                                                                                                         | the reviewed list of teaching examples: a wrong letter shown on purpose, marked in the text with `data-example='incorrect'`                                          | waits for the maintainer             |
 | `lo-config/lo-00-example/`, `public/images/lo-00-example/`, `public/audio/lo-00-example/`                                                              | the template's example lesson: copy it, never change it                                                                                                              | waits for the maintainer             |
 | `public/images/footer/`, `public/images/line-match/`, `public/images/placeholders/`, `public/images/lo-placeholder.svg`, `public/audio/showcase-demo/` | the template's shared media: the institutional logos, and what the exercises and showcase use                                                                        | waits for the maintainer             |
 | anything else in `lo-config/`, `public/images/` or `public/audio/`                                                                                     | not a lesson's own folder (a loose file, another subfolder)                                                                                                          | waits for the maintainer — ask first |
@@ -54,8 +55,15 @@ build with a message naming `course.json` and the field. Its rules are the templ
 (`src/config/course.config.ts`), so ask the maintainer for a new setting.
 
 `.github/CODEOWNERS` encodes this table, and a test (`src/docs/codeowners.test.ts`) holds
-the file to it. A pull request that mixes a lesson with anything from the last four rows
+the file to it. A pull request that mixes a lesson with anything from the last five rows
 waits for the maintainer as a whole, so keep lessons in pull requests of their own.
+
+A lesson may show a wrong letter on purpose, such as the Arabic kaf in a Persian word to
+show learners what not to type. The check that catches wrong letters (guard i) fails it
+unless it is marked and listed. Mark it in the text,
+`<span lang='fa' data-example='incorrect'>…</span>`, and ask the maintainer to list it in
+`text-integrity-examples.json` with the reason; until then the checks fail, naming the
+span. Only that span's wrong letters are let through; every other check still reads it.
 
 If a lesson seems to need a change outside its own two or three folders, **stop and ask
 the maintainer**: it usually means the content model needs extending, which is done once

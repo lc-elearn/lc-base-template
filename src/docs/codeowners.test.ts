@@ -128,6 +128,14 @@ describe('.github/CODEOWNERS follows the path policy', () => {
 
   // TODO §E45: the course's own settings (title, language, home-page text) are the
   // author's; the rules they must follow (src/config/course.config.ts) stay core.
+  // Guard i's register of reviewed teaching examples (RTL PR 3): an entry lets a wrong
+  // letter through, so the maintainer reviews every one, named in its own line.
+  it('keeps text-integrity-examples.json with the maintainer, by a rule of its own', () => {
+    expect(ownersOf(rules, 'text-integrity-examples.json')).toEqual([MAINTAINER]);
+    const own = rules.filter((rule) => rule.pattern === '/text-integrity-examples.json');
+    expect(own.map((rule) => rule.owners)).toEqual([[MAINTAINER]]);
+  });
+
   it('an author merges course.json, the course settings, without review', () => {
     expect(ownersOf(rules, 'course.json')).toEqual([]);
     expect(ownersOf(rules, 'src/config/course.config.ts')).toContain(MAINTAINER);

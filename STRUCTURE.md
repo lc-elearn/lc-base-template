@@ -80,6 +80,13 @@ block's `content`, against its type's schema (`parseBlockContent`); that failure
 names the block type and the field, not the file. Either way the build stops before
 it writes a lesson page, so it never emits a half-rendered one.
 
+Beside `lo-config/`, at the course root, an optional `text-integrity-examples.json`
+lists the reviewed teaching examples **guard i** lets through: a wrong letter shown on
+purpose, marked in the text with `<span lang='…' data-example='incorrect'>`. The
+maintainer owns it (`.github/CODEOWNERS`); its rules are in
+`src/guards/text-integrity-examples.ts` and
+[`COURSE_GUIDE.md`](COURSE_GUIDE.md#what-you-may-edit).
+
 ## `public/` — static assets
 
 Copied to the site root untouched. Media mirrors the same `<ordinal>-<type>`

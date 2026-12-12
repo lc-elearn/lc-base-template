@@ -634,6 +634,15 @@ language**, never by the course's language alone:
      in its pull request.
 - Marks shown alone keep the existing rule: on the dotted circle ◌ or a no-break space.
 
+**Built in PR 3** (2026-12-12, local, under review): as proposed, with the details the
+guard spec records in its §7
+([`2026-11-12-text-integrity-guard-design.md`](2026-11-12-text-integrity-guard-design.md#7-rtl-additions-rtl-pr-3-2026-12-12)).
+An entry in `text-integrity-examples.json` names the field by JSON pointer and the
+span's `lang` as well as the exact text, the rule and the reason, plus an `occurrence`
+when one field holds the same marked text twice. The guard reads each field's language
+from a text-field map checked against the rendered views; Russian keeps its stress-mark
+coverage through a recorded exception (`RU_LEGACY_RULE_4`).
+
 ### 8.2 Existing non-English strings
 
 When the segment type lands, existing strings in the new fields are audited: the

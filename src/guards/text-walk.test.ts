@@ -129,3 +129,38 @@ describe('decoding rich text with the load’s own parsers', () => {
     expect(result.decoded.map((value) => value.value)).toEqual(['fine']);
   });
 });
+
+describe('marked teaching-example spans', () => {
+  const file = 'lo-config/lo-x/blocks/00-prose/block.json';
+  const walk = (text: string) =>
+    walkFile(file, { type: 'prose', presentation: 'plain', content: { text: [text] } });
+
+  it('records each marked span with its lang and whole decoded text, runs joined', () => {
+    const result = walk(
+      "a <span lang='fa' data-example='incorrect'>x<strong>y</strong> <em>&#x7A;</em></span> b",
+    );
+    expect(result.markedSpans.map(({ lang, text }) => ({ lang, text }))).toEqual([
+      { lang: 'fa', text: 'xy z' },
+    ]);
+  });
+
+  it('tags runs whose nearest span is the marked one, and no others', () => {
+    const result = walk(
+      "<span lang='fa' data-example='incorrect'>x <span lang='ar'>y</span> z</span> w",
+    );
+    const [span] = result.markedSpans;
+    const tagged = result.decoded.filter((value) => value.example === span).map((v) => v.value);
+    expect(tagged).toEqual(['x ', ' z']);
+    expect(result.decoded.find((value) => value.value === 'y')?.example).toBeUndefined();
+    expect(result.decoded.find((value) => value.value === ' w')?.example).toBeUndefined();
+  });
+
+  it('links a marked span inside another to its outer span', () => {
+    const result = walk(
+      "<span lang='fa' data-example='incorrect'>x <span lang='fa' data-example='incorrect'>y</span></span>",
+    );
+    const [outer, inner] = result.markedSpans;
+    expect(outer?.outer).toBeUndefined();
+    expect(inner?.outer).toBe(outer);
+  });
+});

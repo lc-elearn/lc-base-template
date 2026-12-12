@@ -61,6 +61,23 @@ export interface DecodedValue {
    * again (RTL spec §4.4).
    */
   readonly spanLang?: string;
+  /**
+   * The marked teaching-example span (`data-example='incorrect'`) this value sits in,
+   * when that span is its NEAREST language span. A language span nested inside the
+   * marked one starts a run of its own, with no example (plan, "matching semantics").
+   */
+  readonly example?: MarkedSpan;
+}
+
+/** A language span marked `data-example='incorrect'`: one teaching example in the text. */
+export interface MarkedSpan {
+  readonly leaf: TextLeaf;
+  /** The span's own `lang`, as written. */
+  readonly lang: string;
+  /** Its whole decoded text: every text run inside it, formatting and nested spans included. */
+  readonly text: string;
+  /** The marked span it sits inside, if any: a `nested-example` problem for both. */
+  readonly outer?: MarkedSpan;
 }
 
 /** A rich-text field the load's parser rejects. */
@@ -73,6 +90,8 @@ export interface WalkResult {
   readonly leaves: readonly TextLeaf[];
   readonly decoded: readonly DecodedValue[];
   readonly invalid: readonly InvalidRichText[];
+  /** Every marked span, in document order. */
+  readonly markedSpans: readonly MarkedSpan[];
 }
 
 /** `/content/cards/3/target`, the pointer a report names. */
@@ -135,13 +154,41 @@ function langOfSegment(json: unknown, leafPath: JsonPath): string | undefined {
   return isRecord(segment) && typeof segment.lang === 'string' ? segment.lang : undefined;
 }
 
-/** What a list of inline nodes decodes to, depth first. */
+/** The text a list of inline nodes shows, every run joined, as the reader sees it. */
+function textOf(nodes: readonly RichTextNode[]): string {
+  return nodes
+    .map((node) => {
+      switch (node.kind) {
+        case 'text':
+          return node.value;
+        case 'break':
+        case 'audio':
+          return '';
+        default:
+          return textOf(node.children);
+      }
+    })
+    .join('');
+}
+
+/** Where a node sits: its nearest language span, and the marked span if that is the one. */
+interface Scope {
+  readonly spanLang?: string;
+  readonly example?: MarkedSpan;
+}
+
+/** What a list of inline nodes decodes to, depth first; marked spans go to `spans`. */
 function fromNodes(
   leaf: TextLeaf,
   nodes: readonly RichTextNode[],
-  spanLang?: string,
+  scope: Scope,
+  spans: MarkedSpan[],
+  enclosing?: MarkedSpan,
 ): DecodedValue[] {
-  const inSpan = spanLang === undefined ? {} : { spanLang };
+  const inSpan = {
+    ...(scope.spanLang === undefined ? {} : { spanLang: scope.spanLang }),
+    ...(scope.example === undefined ? {} : { example: scope.example }),
+  };
   const attribute = (name: string, value: string): DecodedValue => ({
     leaf,
     kind: 'attribute',
@@ -149,7 +196,8 @@ function fromNodes(
     value,
     ...inSpan,
   });
-  const inside = (children: readonly RichTextNode[]) => fromNodes(leaf, children, spanLang);
+  const inside = (children: readonly RichTextNode[]) =>
+    fromNodes(leaf, children, scope, spans, enclosing);
   return nodes.flatMap((node): DecodedValue[] => {
     switch (node.kind) {
       case 'text':
@@ -159,8 +207,19 @@ function fromNodes(
       case 'strong':
       case 'em':
         return inside(node.children);
-      case 'lang':
-        return fromNodes(leaf, node.children, node.lang);
+      case 'lang': {
+        if (node.example === undefined) {
+          return fromNodes(leaf, node.children, { spanLang: node.lang }, spans, enclosing);
+        }
+        const span: MarkedSpan = {
+          leaf,
+          lang: node.lang,
+          text: textOf(node.children),
+          ...(enclosing === undefined ? {} : { outer: enclosing }),
+        };
+        spans.push(span);
+        return fromNodes(leaf, node.children, { spanLang: node.lang, example: span }, spans, span);
+      }
       case 'link':
         return [attribute('href', node.href), ...inside(node.children)];
       case 'modalLink':
@@ -187,17 +246,18 @@ function fromNodes(
 }
 
 /** What one rich-text entry decodes to: every entry kind the entry parser returns. */
-function fromEntry(leaf: TextLeaf, entry: RichTextEntry): DecodedValue[] {
+function fromEntry(leaf: TextLeaf, entry: RichTextEntry, spans: MarkedSpan[]): DecodedValue[] {
+  const read = (nodes: readonly RichTextNode[]) => fromNodes(leaf, nodes, {}, spans);
   switch (entry.kind) {
     case 'paragraph':
     case 'heading':
-      return fromNodes(leaf, entry.children);
+      return read(entry.children);
     case 'list':
-      return entry.items.flatMap((item) => fromNodes(leaf, item));
+      return entry.items.flatMap((item) => read(item));
     case 'table':
       return [
-        ...fromNodes(leaf, entry.caption),
-        ...[...entry.head, ...entry.body].flat().flatMap((cell) => fromNodes(leaf, cell.children)),
+        ...read(entry.caption),
+        ...[...entry.head, ...entry.body].flat().flatMap((cell) => read(cell.children)),
       ];
     case 'audioPlayer':
       return [
@@ -208,12 +268,12 @@ function fromEntry(leaf: TextLeaf, entry: RichTextEntry): DecodedValue[] {
 }
 
 /** Parse one rich-text leaf the way the load does: popups alone may hold an `<h3>`. */
-function decodeLeaf(leaf: TextLeaf): DecodedValue[] {
+function decodeLeaf(leaf: TextLeaf, spans: MarkedSpan[]): DecodedValue[] {
   const format = leaf.rule?.format;
-  if (format === 'inline') return fromNodes(leaf, parseRichText(leaf.value, leaf.file));
+  if (format === 'inline') return fromNodes(leaf, parseRichText(leaf.value, leaf.file), {}, spans);
   if (format === 'entries') {
     const headings = fileKindOf(leaf.file) === 'modal';
-    return fromEntry(leaf, parseRichTextEntry(leaf.value, leaf.file, { headings }));
+    return fromEntry(leaf, parseRichTextEntry(leaf.value, leaf.file, { headings }), spans);
   }
   return [];
 }
@@ -223,14 +283,17 @@ export function walkFile(file: string, json: unknown): WalkResult {
   const leaves = classifyFile(file, json);
   const decoded: DecodedValue[] = [];
   const invalid: InvalidRichText[] = [];
+  const markedSpans: MarkedSpan[] = [];
   for (const leaf of leaves) {
+    const spans: MarkedSpan[] = [];
     try {
-      decoded.push(...decodeLeaf(leaf));
+      decoded.push(...decodeLeaf(leaf, spans));
+      markedSpans.push(...spans);
     } catch (error) {
       invalid.push({ leaf, message: (error as Error).message });
     }
   }
-  return { leaves, decoded, invalid };
+  return { leaves, decoded, invalid, markedSpans };
 }
 
 /** The files guard i sweeps: every JSON file under `lo-config/`, and `course.json`. */
@@ -255,5 +318,6 @@ export function walkCourse(repoRoot: string): WalkResult {
     leaves: results.flatMap((result) => result.leaves),
     decoded: results.flatMap((result) => result.decoded),
     invalid: results.flatMap((result) => result.invalid),
+    markedSpans: results.flatMap((result) => result.markedSpans),
   };
 }

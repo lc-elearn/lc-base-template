@@ -1,6 +1,7 @@
 # Guard i — text integrity (E60)
 
-**Date:** 2026-11-12 · **Status:** built 2026-11-12 (TODO §E60)
+**Date:** 2026-11-12 · **Status:** built 2026-11-12 (TODO §E60); extended for
+right-to-left text by RTL PR 3, 2026-12-12 (§7, TODO §E67)
 **Code:** `src/guards/text-integrity.ts`, tests beside it · **Replaces:** the accent and
 Latin-letter checks of the Russian course's own `check-learning-object` script (course
 PR 8)
@@ -63,9 +64,11 @@ export const LANGUAGE_PROFILES = {
 };
 ```
 
-Keyed on the primary subtag of `TARGET_LANG` (`src/lib/lang.ts`, which is
-`course.json`'s `languageCode`), so `ru` and `ru-RU` both read `ru`. A course whose code
-has no entry gets rules 1–3 only. Adding a language is one entry: a mark and the letters
+Keyed on a primary subtag, so `ru` and `ru-RU` both read `ru`. Until RTL PR 3 the
+profile was the course's (`course.json`'s `languageCode`) and applied to every string;
+since PR 3 each piece of text is read under the profile of its own **effective
+language**, with a Russian exception that keeps the old coverage (§7). A language with
+no entry gets rules 1–3 only. Adding a language is one entry: a mark and the letters
 it may sit on.
 
 NFC composes a stress mark on к or г into one letter, Macedonian `ќ` or `ѓ`, so rule 4
@@ -87,8 +90,9 @@ redundant, not wrong, and the author's own script accepts it.
   d and `resolveAsset()` accept either form, so rule 1 would fail a path that works. An
   image's `alt` is text, and is swept.
 - **JSON keys**: schema field names, not authored text.
-- **HTML entities** (`&#769;`) are not decoded: the only entity in any course's lessons
-  today is `&amp;`.
+- **Character references in plain fields** (`&#769;`) are not decoded: React shows them
+  as written. In a rich-text field they are decoded with the load's own parser, and
+  rules 1–3, the letter rules and the bidi rule read the decoded text too (§7).
 
 **Known limits, left on purpose** (found in review, 2026-11-12; none occurs in any course):
 
@@ -124,3 +128,81 @@ hit. The Latin-letter mistakes the author's script was written for never reached
 Once the update reaches the Russian course, its author can drop the script's accent and
 Latin-letter checks (rules 2–4 cover them) and its missing-file check (guard d), keeping
 only the card-and-banner rule, which is a course decision.
+
+## 7. RTL additions (RTL PR 3, 2026-12-12)
+
+Plan: [`docs/process/2026-12-12-rtl-pr3-plan.md`](../process/2026-12-12-rtl-pr3-plan.md),
+revision 4; RTL spec §8.1. The decisions below are **maintainer decisions following
+independent review**: Codex reviewed each checkpoint, and Ped is the approval authority.
+
+**The text-field map** (`src/guards/text-fields.ts`). Guard i reads raw JSON, so a map
+says what language each field renders in: `course`, `english`, `title` (segments),
+`popup`, or `none` (ids, enums, paths), by file kind, block or engine type and path, with
+the view that renders it. A string no rule matches fails (`unclassified-field`); a
+rich-text field the load's parser rejects fails (`rich-text-invalid`). A render-agreement
+test (`text-fields.render.test.tsx`) renders the real views and checks the map field by
+field; its inventory comes from the map, and the few fields it cannot render are listed
+with reasons (`RENDER_UNVERIFIED`).
+
+**Generic coverage is unchanged.** Rules 1–3 still read every string but asset paths,
+with no language profile, as §2 says; they also read decoded rich text.
+
+**Bidi controls.** The nine embedding, override and isolate controls (U+202A–202E,
+U+2066–2069) fail anywhere, asset paths included, typed or written as a character
+reference in rich text: direction comes from `<span lang>`, never from a stored control.
+ZWNJ, ZWJ, LRM, RLM and ALM pass. No message ever contains a raw control; each is shown
+as `‹U+XXXX›`.
+
+**Effective language** (`src/guards/text-language.ts`). Each piece of text has a language
+and a source: `explicit` (a span's, a title segment's or a popup's `lang`), `implicit`
+(the field's language from the map; an untagged title segment is English), or
+`unresolved` (a hover card with no `lang` that no term uses). There is no fallback to the
+course language. A modal takes its own `lang`, else English; a hover card its own `lang`,
+else the language at each place its term is used. Every `lang`, and `course.json`'s
+`languageCode`, must be in the generated language map (`unknown-lang`).
+
+**Letter rules** (`wrong-letter`): in Arabic text, Persian yeh ی U+06CC and keheh ک
+U+06A9 fail (use ي U+064A and ك U+0643); in Persian text, the reverse. Alef maksura
+U+0649 waits for the Persian reviewer.
+
+**Rule 4 in its effective language, and `RU_LEGACY_RULE_4`.** The Russian stress-mark rule
+reads Russian text in any course. In a course whose `languageCode` is Russian it also
+reads text that is English only implicitly and text whose language is unresolved, as it
+did before PR 3; explicit language always wins. **D7**: in a Russian course it also keeps
+reading values that are not text (ids, enums, `lang` values), with no rendered language,
+no letter rule, and asset paths still excluded. Both leave together, by a recorded
+decision, once the Russian course's untagged English fields have been reviewed (TODO
+§E67).
+
+**One policy.** The repository test in `text-integrity.test.ts` reads rules 1–3 itself
+and takes the language rules from the sweep (`text-sweep.ts`), so it can never overrule an
+explicit `lang` or a listed teaching example.
+
+**Teaching examples** (`src/guards/text-integrity-examples.ts`). A wrong letter shown on
+purpose is marked, `<span lang='fa' data-example='incorrect'>…</span>` (the parser
+accepts the attribute on a language span only), and listed in the optional
+`text-integrity-examples.json` at the course root, which the maintainer owns
+(`.github/CODEOWNERS`):
+
+```json
+{
+  "examples": [
+    {
+      "file": "lo-config/lo-03-letters/blocks/02-grammar/block.json",
+      "field": "/content/text/4",
+      "lang": "fa",
+      "text": "كتاب",
+      "rule": "wrong-letter",
+      "reason": "The Arabic kaf, shown as the letter not to type in Persian."
+    }
+  ]
+}
+```
+
+An entry matches one marked span by file, JSON pointer, `lang` and its whole decoded text
+exactly (every run, nested formatting included), plus `occurrence` (1-based) when the
+field holds the same marked text more than once. It exempts that span's `wrong-letter`
+problems in the span's own language and nothing else: rules 1–3, rule 4 and the bidi rule
+still read it, a nested language span is checked as usual, and a hover card opened from
+inside it is not exempt. Unlisted, stale, duplicate, ambiguous and nested examples fail,
+and so does a listed span with no wrong letter to excuse (`example-without-violation`).

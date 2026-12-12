@@ -173,7 +173,13 @@ through.
   tatweel letter forms, Arabic-Indic digits. Settled as provisional fonts confirmed from
   samples (spec §7).
 
-## Next step
+## Where it stands
 
-Ped reviews the spec. No code and no publishing until he approves it. Then the first
-milestone is M1, the RTL starter (spec §10); these eight lessons move later (M3).
+The spec's architecture is approved (Ped, 9 December 2026), and the work goes PR by PR
+(spec §10), each with Ped's go-ahead; the live state is TODO §E67. PR 1 (the language
+map) and PR 2 (segments and language spans) are merged. PR 3 (guard i: effective
+language, Arabic and Persian letter rules, bidi controls, and reviewed teaching examples)
+is built locally and under review; what it decided is in the guard spec's §7
+([`2026-11-12-text-integrity-guard-design.md`](../specs/2026-11-12-text-integrity-guard-design.md)).
+The first milestone is M1, the RTL starter; these eight lessons move later (M3). No RTL
+page is published before PR 6, PR 7 and Ped's go-ahead.

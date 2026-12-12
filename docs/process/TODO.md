@@ -3235,13 +3235,21 @@ rather than the Language Centre's course factory; the maintainer took three smal
     as `a105840` (14:46 UTC). The Pages deploy of `a105840` succeeded; the live front
     page's `Bienvenido` carries `lang="es"`, and `exercise-showcase.html` shows the
     mixed-language set's tabs as "Part N الجزء", the tab row named by its heading.
-  - **PR 3 — guard i additions and the span's `data-example`. IN PROGRESS, local only**:
-    branch `claude/rtl-guard-i`, plan revision 4
-    [`2026-12-12-rtl-pr3-plan.md`](2026-12-12-rtl-pr3-plan.md). Checkpoints 1–3, and the
-    corrections Codex's reviews asked for, are committed locally; Checkpoint 4 (the examples register and docs), the
-    push and the pull request each wait for a go-ahead. Decisions recorded here:
-    - **D7, approved by Codex 2026-12-12: Russian backwards compatibility on values that
-      are not text.** In a course whose `languageCode` is Russian, rule 4 (the stress
+  - **PR 3 — guard i additions and the span's `data-example`. BUILT LOCALLY, under
+    final review; not pushed**: branch `claude/rtl-guard-i`, plan revision 4
+    [`2026-12-12-rtl-pr3-plan.md`](2026-12-12-rtl-pr3-plan.md). All four checkpoints and
+    the corrections each review asked for are committed locally. The push and the pull
+    request each wait for a go-ahead. What it does is in the guard spec's §7
+    ([`2026-11-12-text-integrity-guard-design.md`](../specs/2026-11-12-text-integrity-guard-design.md)).
+    **Maintainer decisions following independent review** (Codex reviewed each
+    checkpoint; Ped is the approval authority): the guard-side text-field map (R1); a
+    render-agreement test (R2); `RU_LEGACY_RULE_4` with clause 3 (R3, R6); unused hover
+    cards unresolved (R4); four gated checkpoints (R5); the bidi rule on asset paths (R7);
+    D7 below; the teaching-examples register, matched by file, field, `lang`, exact text
+    and occurrence, exempting only `wrong-letter` in the span's own language, maintainer-
+    owned through CODEOWNERS.
+    - **D7, approved 2026-12-12 after Codex's review: Russian backwards compatibility on
+      values that are not text.** In a course whose `languageCode` is Russian, rule 4 (the stress
       mark) keeps reading ids, enums, `lang` values and other non-asset values the map
       calls `none`, as it did before PR 3. It gives them no rendered language, the Arabic
       and Persian letter rules never read them, and direct asset paths stay excluded.

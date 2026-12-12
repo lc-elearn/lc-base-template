@@ -813,9 +813,10 @@ doc it links:
   (no raw hex/px bypassing the token chain), **g** CSS layer discipline (every rule in
   `@layer`, no `!important`), **h** semantic DOM (the spec §17 contract over rendered
   output) and **i** text integrity (no invisible mistakes in lesson text: an accent stored
-  as a separate mark, a mark with no letter under it, one word in two alphabets, and the
-  course language's own rule, keyed on `course.json`'s `languageCode`; the failure names
-  the file and the word, and the fix is to type the word again —
+  as a separate mark, a mark with no letter under it, one word in two alphabets, a stored
+  bidi control, and each language's own rules read in the language the text renders in,
+  such as the Russian stress mark and the Arabic and Persian yeh and kaf; the failure
+  names the file and the field, and the fix is usually to type the word again —
   [spec](docs/specs/2026-11-12-text-integrity-guard-design.md)). **b–i** are the eight
   sweeps in `src/guards/`; **a** is not a sweep — the Zod
   schemas run on every load, and their contract tests sit beside them: the LO schemas in

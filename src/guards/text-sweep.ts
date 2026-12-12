@@ -26,6 +26,10 @@
  * (`misplaced-mark`) under the text's own profile or `RU_LEGACY_RULE_4`. Rules 1–3 never
  * depend on language. Every diagnostic has its bidi controls written out as code points.
  *
+ * TEACHING EXAMPLES (Checkpoint 4, text-integrity-examples.ts): a run whose nearest
+ * language span is a marked, listed example loses its `wrong-letter` problems and only
+ * those; the register's own problems are reported here too.
+ *
  * Node only; relative imports only (AGENTS.md, hard constraint 1).
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -44,8 +48,9 @@ import {
   type TextProblemKind,
   wrongLetterProblems,
 } from './text-integrity';
+import { type ExampleProblemKind, loadExamples, matchExamples } from './text-integrity-examples';
 import { type LangContext, type LanguageRun, languageRuns } from './text-language';
-import type { DecodedValue, TextLeaf } from './text-walk';
+import type { DecodedValue, MarkedSpan, TextLeaf } from './text-walk';
 import { pointerOf, walkCourse } from './text-walk';
 
 /** One problem, located so an author can find it. */
@@ -59,7 +64,9 @@ export interface SweepProblem {
     | 'unclassified-field'
     | 'rich-text-invalid'
     | 'unknown-lang'
-    | 'hover-in-hover';
+    | 'hover-in-hover'
+    | ExampleProblemKind
+    | 'example-without-violation';
   readonly detail: string;
 }
 
@@ -202,10 +209,19 @@ function courseLanguageOf(repoRoot: string): { code: string; problem?: SweepProb
  * The language rules for every run, once per piece of text and pair of profiles: a hover
  * card read in two contexts that select the same rules is checked once, while every
  * occurrence inside one piece of text is still reported.
+ *
+ * A run whose nearest language span is a listed teaching example (`exempt`) loses its
+ * `wrong-letter` problems, and only those; the span is noted as having earned its mark.
+ * Every other rule, rule 4 included, still reads it.
  */
-function languageProblems(runs: readonly LanguageRun[], courseLang: string): SweepProblem[] {
+function languageProblems(
+  runs: readonly LanguageRun[],
+  courseLang: string,
+  exempt: ReadonlySet<MarkedSpan>,
+): { problems: SweepProblem[]; earned: ReadonlySet<MarkedSpan> } {
   const seen = new Map<object, Set<string>>();
-  return runs.flatMap((run) => {
+  const earned = new Set<MarkedSpan>();
+  const problems = runs.flatMap((run) => {
     const letters = run.context.lang ?? '';
     const marks = markProfileFor(run.context, courseLang) === undefined ? '' : 'marks';
     const key = `${letters}|${marks}`;
@@ -213,8 +229,35 @@ function languageProblems(runs: readonly LanguageRun[], courseLang: string): Swe
     const keys = seen.get(piece) ?? new Set<string>();
     if (keys.has(key)) return [];
     seen.set(piece, keys.add(key));
-    return runProblems(run, courseLang).map((problem) => at(run.leaf, problem));
+    const example = run.from?.example;
+    const isExempt =
+      example !== undefined && exempt.has(example) && run.context.lang === example.lang;
+    return runProblems(run, courseLang)
+      .filter((problem) => {
+        if (!isExempt || problem.kind !== 'wrong-letter') return true;
+        earned.add(example);
+        return false;
+      })
+      .map((problem) => at(run.leaf, problem));
   });
+  return { problems, earned };
+}
+
+/** A listed example with no wrong letter in its own language has not earned its mark. */
+function unearned(
+  exempt: ReadonlySet<MarkedSpan>,
+  earned: ReadonlySet<MarkedSpan>,
+): SweepProblem[] {
+  return [...exempt]
+    .filter((span) => !earned.has(span))
+    .map((span) =>
+      at(span.leaf, {
+        kind: 'example-without-violation',
+        detail:
+          `span lang '${span.lang}' «${span.text}» is listed as a teaching example but has no ` +
+          `wrong letter in '${span.lang}': remove the mark and its entry`,
+      }),
+    );
 }
 
 /**
@@ -234,6 +277,9 @@ export function sweepCourse(repoRoot: string): SweepProblem[] {
     decodedBy.set(value.leaf, [...(decodedBy.get(value.leaf) ?? []), value]);
   }
   const language = languageRuns(walk, courseLang);
+  const register = loadExamples(repoRoot);
+  const examples = matchExamples(register.entries, walk.markedSpans);
+  const lettered = languageProblems(language.runs, courseLang, examples.exempt);
   const russian = primary(courseLang) === 'ru' ? profileFor('ru') : undefined;
   return [
     ...leaves.flatMap((leaf) => {
@@ -255,7 +301,10 @@ export function sweepCourse(repoRoot: string): SweepProblem[] {
         ...unclassified(leaf),
       ];
     }),
-    ...languageProblems(language.runs, courseLang),
+    ...lettered.problems,
+    ...examples.problems.map((problem) => ({ ...problem, detail: showControls(problem.detail) })),
+    ...register.problems.map((problem) => ({ ...problem, detail: showControls(problem.detail) })),
+    ...unearned(examples.exempt, lettered.earned),
     ...language.unknownLangs.map(({ leaf, message }) =>
       at(leaf, { kind: 'unknown-lang', detail: message }),
     ),
