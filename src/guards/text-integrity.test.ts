@@ -12,7 +12,6 @@ import { TARGET_LANG } from '@/lib/lang';
 import {
   authoredStrings,
   BIDI_CONTROLS,
-  bidiControlsIn,
   bidiProblems,
   collectStrings,
   findTextProblems,
@@ -172,8 +171,14 @@ describe('rule 3 — one word, one script (Latin, Cyrillic, Greek)', () => {
 });
 
 describe('rule 4 — the language profile', () => {
-  it('has Russian, and nothing else yet', () => {
-    expect(Object.keys(LANGUAGE_PROFILES)).toEqual(['ru']);
+  it('has Russian, Arabic and Persian, and nothing else (no new profiles beyond RTL PR 3)', () => {
+    expect(Object.keys(LANGUAGE_PROFILES)).toEqual(['ru', 'ar', 'fa']);
+  });
+
+  it('keeps the letter rules apart from the Russian mark rule', () => {
+    expect(LANGUAGE_PROFILES.ru?.forbiddenLetters).toBeUndefined();
+    expect(LANGUAGE_PROFILES.ar?.markBases).toBeUndefined();
+    expect(LANGUAGE_PROFILES.fa?.markBases).toBeUndefined();
   });
 
   it('reads the primary subtag, in any case', () => {
@@ -250,7 +255,7 @@ describe('bidi controls — direction comes from markup, never from stored contr
 
   it('reports each control in a string, not just the first', () => {
     expect(bidiProblems('\u202Ea\u2066b\u2069')).toHaveLength(3);
-    expect(bidiControlsIn('\u202Ea\u202E')).toEqual(['\u202E', '\u202E']);
+    expect(bidiProblems('\u202Ea\u202E')).toHaveLength(2);
   });
 
   it('passes ZWNJ, ZWJ, LRM, RLM and the Arabic letter mark, which stay allowed', () => {

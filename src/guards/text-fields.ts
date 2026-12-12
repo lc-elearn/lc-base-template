@@ -96,7 +96,7 @@ export const BLOCK_FIELDS: Readonly<Record<string, readonly FieldRule[]>> = {
   prose: textBlock('english', 'TextBlock.tsx:43,52'),
   intro: [
     ...textBlock('english', 'TextBlock.tsx:65-69'),
-    none('content.image.src', 'text-block-schema.ts:38 (asset)'),
+    none('content.image.src', 'outcomes-block-schema.ts:27 (asset)'),
     english('content.image.alt', 'TextBlock.tsx:88'),
   ],
   grammar: textBlock('course', 'TextBlock.tsx:102 (div lang={TARGET_LANG})'),
@@ -119,7 +119,7 @@ export const BLOCK_FIELDS: Readonly<Record<string, readonly FieldRule[]>> = {
     english('content.image.alt', 'OutcomesBlock.tsx:88'),
   ],
   tabs: [
-    english('content.label', 'TabSet.tsx:128 (tab row aria-label)'),
+    english('content.label', 'TabSet.tsx:141,158 (aria-label, built at :128)'),
     rule('content.intro[]', 'english', 'entries', 'TabsBlock.tsx:25'),
     english('content.tabs[].label', 'TabSet.tsx:145,152'),
     english('content.tabs[].instructions', 'TabsBlock.tsx:36'),
@@ -141,7 +141,7 @@ const FOOTNOTE = course('content.footnote', 'every engine renders footnote under
 /** Exercise content by `type` (EXERCISE_CONFIG_SCHEMAS). */
 export const EXERCISE_FIELDS: Readonly<Record<string, readonly FieldRule[]>> = {
   select: [
-    course('content.items[].text', 'SelectExercise.tsx:118,194'),
+    course('content.items[].text', 'SelectExercise.tsx:260-262; options :212'),
     none('content.items[].audio', 'select-schema.ts:34 (asset)'),
     none('content.layoutMode', 'select-schema.ts:43 (enum)'),
     FOOTNOTE,
@@ -160,7 +160,7 @@ export const EXERCISE_FIELDS: Readonly<Record<string, readonly FieldRule[]>> = {
     FOOTNOTE,
   ],
   'inline-gap': [
-    course('content.items[].text', 'InlineTypedGapExercise.tsx:204-221'),
+    course('content.items[].text', 'InlineTypedGapExercise.tsx:265-267; blanks :204-221'),
     course('content.items[].prompt', 'InlineTypedGapExercise.tsx:283'),
     none('content.items[].audio', 'inline-gap-schema.ts:42 (asset)'),
     course('content.listenDescriptionText', 'InlineTypedGapExercise.tsx:347'),
@@ -181,6 +181,10 @@ export const EXERCISE_FIELDS: Readonly<Record<string, readonly FieldRule[]>> = {
     FOOTNOTE,
   ],
   'drag-fill-gaps': [
+    // The empty slot's aria-label sits inside the sentence's <p lang={TARGET_LANG}>, so
+    // this one UI string renders in the course language (a rendering discrepancy,
+    // reported in the Checkpoint 3 packet; the map follows the renderer).
+    course('labels.blank', 'DragFillGapsExercise.tsx:338 (inside <p lang> :326)'),
     course('content.items[].text', 'DragFillGapsExercise.tsx:302,326'),
     none('content.items[].audio', 'drag-fill-gaps-schema.ts:41 (asset)'),
     FOOTNOTE,
@@ -217,8 +221,8 @@ export const EXERCISE_FIELDS: Readonly<Record<string, readonly FieldRule[]>> = {
     FOOTNOTE,
   ],
   conjugation: [
-    course('content.verb', 'ConjugationExercise.tsx:161'),
-    course('content.tense', 'ConjugationExercise.tsx:161'),
+    course('content.verb', 'ConjugationExercise.tsx:221-222 (built at :161)'),
+    course('content.tense', 'ConjugationExercise.tsx:221-222 (built at :161)'),
     course('content.prompt', 'ConjugationExercise.tsx:225'),
     none('content.answerMode', 'conjugation-schema.ts:65 (enum)'),
     course('content.rows[].person', 'ConjugationExercise.tsx:185'),
@@ -229,7 +233,7 @@ export const EXERCISE_FIELDS: Readonly<Record<string, readonly FieldRule[]>> = {
   reading: [
     course('content.passage', 'ReadingExercise.tsx:218'),
     none('content.image.src', 'reading-schema.ts:87 (asset)'),
-    english('content.image.alt', 'ReadingExercise.tsx:207'),
+    english('content.image.alt', 'ReadingExercise.tsx:208'),
     none('content.questions[].type', 'reading-schema.ts:56,69 (literal)'),
     course('content.questions[].prompt', 'ReadingExercise.tsx:169'),
     course('content.questions[].options[]', 'ReadingExercise.tsx:174'),
@@ -286,8 +290,8 @@ export const FILE_FIELDS: Readonly<Record<string, readonly FieldRule[]>> = {
     none('sections[].blocks[]', 'lo-schema.ts:348 (block ref)'),
     ...EXERCISE_SET,
     none('modals[]', 'lo-schema.ts:424 (modal id)'),
-    none('hovers[]', 'lo-schema.ts:432 (hover id)'),
-    none('credits', 'lo-schema.ts:438 (modal id)'),
+    none('hovers[]', 'lo-schema.ts:431 (hover id)'),
+    none('credits', 'lo-schema.ts:439 (modal id)'),
   ],
   'modal.json': [
     rule('title', 'popup', 'title', 'ModalProvider.tsx:62-66'),
@@ -315,7 +319,11 @@ export function fileKindOf(file: string): FileKind | undefined {
   return undefined;
 }
 
-/** Every rule for one file, by its kind and (for blocks and exercises) its `type`. */
+/**
+ * Every rule for one file, by its kind and (for blocks and exercises) its `type`. A
+ * type's own rules come first, so they win over the envelope's (`labels.blank` in
+ * drag-fill-gaps over `labels.*`).
+ */
 export function rulesFor(kind: FileKind, type: unknown): readonly FieldRule[] | undefined {
   switch (kind) {
     case 'course':
@@ -328,11 +336,11 @@ export function rulesFor(kind: FileKind, type: unknown): readonly FieldRule[] | 
       return FILE_FIELDS['hover.json'];
     case 'block':
       return typeof type === 'string' && Object.hasOwn(BLOCK_FIELDS, type)
-        ? [...ENVELOPE, none('defaultOpen', 'lo-schema.ts (boolean)'), ...BLOCK_FIELDS[type]]
+        ? [...BLOCK_FIELDS[type], ...ENVELOPE, none('defaultOpen', 'lo-schema.ts (boolean)')]
         : undefined;
     case 'exercise':
       return typeof type === 'string' && Object.hasOwn(EXERCISE_FIELDS, type)
-        ? [...ENVELOPE, ...EXERCISE_FIELDS[type]]
+        ? [...EXERCISE_FIELDS[type], ...ENVELOPE]
         : undefined;
   }
 }
@@ -372,5 +380,50 @@ export function ruleFor(rules: readonly FieldRule[], pattern: string): FieldRule
   const segmentOf = titled(text);
   if (segmentOf !== undefined) return segmentOf;
   const langOf = titled(SEGMENT_LANG.exec(pattern)?.[1]);
-  return langOf === undefined ? undefined : none(pattern, `${langOf.source} (segment lang)`);
+  // A segment's lang: not text, but kept recognisable as part of a title (format `title`).
+  return langOf === undefined
+    ? undefined
+    : rule(pattern, 'none', 'title', `${langOf.source} (segment lang)`);
 }
+
+/**
+ * Fields the render-agreement test (text-fields.render.test.tsx) cannot reach with a
+ * standard fixture, each with why. `kind:type:path` → reason. The test fails if a field
+ * here becomes reachable, or if an unreachable field is missing, so this stays exact.
+ */
+export const RENDER_UNVERIFIED: Readonly<Record<string, string>> = {
+  'exercise:conjugation:content.rows[].options[]':
+    'never rendered: the schema refuses choice mode and the typed view ignores options (conjugation-schema.ts:50)',
+  'exercise:reading:content.questions[].answer':
+    'not rendered as text: grading maps it to the option it equals (reading-grading.ts:58), which the options probe covers',
+  'exercise:dictation:content.columns.prompt':
+    'not rendered by dictation: its prompt column is the audio column, headed by the engine; the typed-transform probe covers the field',
+  // The lesson and course page shell: these render only in an assembled page.
+  'exercise:*:title':
+    'rendered by the lesson page (LoAccordion via lo-page-sections, or a set tab via TabSet), never by an engine view; the block-title probe covers LoAccordion',
+  'exercise:*:content.instructions':
+    'rendered by ExerciseHost (ExerciseInstructions), which loads the engine lazily; not mounted here',
+  'block:*:labels.*':
+    'no block reads labels through one key every block has; each block names its own',
+  'course.json:courseTitle':
+    'page shell (CourseHome, Header, prerender head): needs an assembled course; TitleText rendering is PR 2’s lang and hydration tests',
+  'course.json:landingCopy.heading':
+    'page shell (CourseHome): needs an assembled course; TitleText as above',
+  'course.json:landingCopy.subheading':
+    'page shell (CourseHome): needs an assembled course; TitleText as above',
+  'lo.json:title':
+    'page shell (LoHero, LoCard, LessonRail, prerender head): needs an assembled lesson; TitleText as above',
+  'lo.json:description':
+    'page shell (LoCard, prerender meta): needs an assembled lesson; TitleText as above',
+  'lo.json:hero.alt': 'page shell (LoHero): needs an assembled lesson',
+  'lo.json:sections[].label':
+    'page shell (PageLayout, Header): needs an assembled lesson; TitleText as above',
+  'lo.json:sections[].navLabel':
+    'page shell (Header): needs an assembled lesson; TitleText as above',
+  'lo.json:sections[].exercises[].title':
+    'page shell (lo-page-sections → LoAccordion): needs an assembled set',
+  'lo.json:sections[].exercises[].instructions':
+    'page shell (ExerciseSet → ExerciseInstructions): needs an assembled set',
+  'lo.json:sections[].exercises[].tabs[].media.*':
+    'ExerciseSet renders the same MediaPanel the tabs block does, which the block:tabs media probes verify; the set itself needs an assembled lesson',
+};

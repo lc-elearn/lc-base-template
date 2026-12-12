@@ -21,20 +21,29 @@
  *   - Every leaf is classified by the map (text-fields.ts), and every rich-text field
  *     parses with the load's own parser.
  *
- * Until Checkpoint 3 (effective language) rule 4 runs as it always has: under the
- * course's own profile, on every raw value.
+ * LANGUAGE RULES (Checkpoint 3) read each piece of text in its effective language
+ * (text-language.ts): `wrong-letter` under the Arabic or Persian profile, and rule 4
+ * (`misplaced-mark`) under the text's own profile or `RU_LEGACY_RULE_4`. Rules 1–3 never
+ * depend on language. Every diagnostic has its bidi controls written out as code points.
  *
  * Node only; relative imports only (AGENTS.md, hard constraint 1).
  */
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { CHARACTER_REFERENCE, decodeReference } from '../lo/rich-text/parse-rich-text';
 import {
   BIDI_CONTROLS,
   bidiProblems,
   findTextProblems,
   type LanguageProfile,
+  misplacedMarkProblems,
+  profileFor,
+  showControls,
   type TextProblem,
   type TextProblemKind,
+  wrongLetterProblems,
 } from './text-integrity';
+import { type LangContext, type LanguageRun, languageRuns } from './text-language';
 import type { DecodedValue, TextLeaf } from './text-walk';
 import { pointerOf, walkCourse } from './text-walk';
 
@@ -44,7 +53,12 @@ export interface SweepProblem {
   readonly source: string;
   /** JSON pointer to the string, `/content/cards/0/target`. */
   readonly pointer: string;
-  readonly kind: TextProblemKind | 'unclassified-field' | 'rich-text-invalid';
+  readonly kind:
+    | TextProblemKind
+    | 'unclassified-field'
+    | 'rich-text-invalid'
+    | 'unknown-lang'
+    | 'hover-in-hover';
   readonly detail: string;
 }
 
@@ -55,7 +69,7 @@ const at = (leaf: TextLeaf, problem: Pick<SweepProblem, 'kind' | 'detail'>): Swe
   source: leaf.file,
   pointer: pointerOf(leaf.path),
   kind: problem.kind,
-  detail: problem.detail,
+  detail: showControls(problem.detail),
 });
 
 /** Rules 1–3 on decoded text and labels, less what the raw value already reported. */
@@ -109,32 +123,121 @@ function unclassified(leaf: TextLeaf): SweepProblem[] {
   ];
 }
 
+const primary = (lang: string): string => lang.toLowerCase().split('-')[0] ?? '';
+
 /**
- * Every guard i problem in a course.
+ * RU_LEGACY_RULE_4 (decision R3, plan revisions 3–4): the Russian stress-mark rule keeps
+ * the coverage it had before effective language, and nothing more. In a course whose
+ * `languageCode` is Russian, rule 4 also reads text that is English only implicitly
+ * (clause 2) and text whose language is unresolved (clause 3). Clause 1, Russian text in
+ * any course, is the text's own profile and needs no exception. Explicit language is
+ * authoritative in every clause. It never applies the Arabic or Persian letter rules,
+ * and no other profile gets it.
  *
- * @param profile The course's language profile (`profileFor(TARGET_LANG)`), if any.
+ * EXIT CONDITION: once the Russian course's content and the template's language limits
+ * it works around (plain-string engine fields with no override, spec §11; untagged
+ * English fields holding Russian) have been reviewed and corrected, reassess whether
+ * strict effective language can replace this without losing needed protection, and
+ * remove it only by a recorded decision (TODO E67).
+ */
+export function RU_LEGACY_RULE_4(context: LangContext, courseLang: string): boolean {
+  if (primary(courseLang) !== 'ru') return false;
+  if (context.source === 'unresolved') return true;
+  return context.source === 'implicit' && primary(context.lang ?? '') === 'en';
+}
+
+/** The profile rule 4 reads a run under, if any: its own, else the Russian legacy one. */
+function markProfileFor(context: LangContext, courseLang: string): LanguageProfile | undefined {
+  const own = context.lang === undefined ? undefined : profileFor(context.lang);
+  if (own?.markBases !== undefined) return own;
+  return RU_LEGACY_RULE_4(context, courseLang) ? profileFor('ru') : undefined;
+}
+
+/** The language rules for one run. */
+function runProblems(run: LanguageRun, courseLang: string): TextProblem[] {
+  const { lang } = run.context;
+  const letters = lang === undefined ? undefined : profileFor(lang);
+  const marks = markProfileFor(run.context, courseLang);
+  return [
+    ...(lang !== undefined && letters?.forbiddenLetters !== undefined
+      ? wrongLetterProblems(run.value, letters, lang)
+      : []),
+    ...(marks === undefined ? [] : misplacedMarkProblems(run.value, marks)),
+  ];
+}
+
+/** The course's `languageCode`, or '' when course.json is missing or has none. */
+function courseLanguageOf(repoRoot: string): string {
+  const file = path.join(repoRoot, 'course.json');
+  if (!existsSync(file)) return '';
+  const code = (JSON.parse(readFileSync(file, 'utf-8')) as { languageCode?: unknown }).languageCode;
+  return typeof code === 'string' ? code : '';
+}
+
+/**
+ * The language rules for every run, once per piece of text and pair of profiles: a hover
+ * card read in two contexts that select the same rules is checked once, while every
+ * occurrence inside one piece of text is still reported.
+ */
+function languageProblems(runs: readonly LanguageRun[], courseLang: string): SweepProblem[] {
+  const seen = new Map<object, Set<string>>();
+  return runs.flatMap((run) => {
+    const letters = run.context.lang ?? '';
+    const marks = markProfileFor(run.context, courseLang) === undefined ? '' : 'marks';
+    const key = `${letters}|${marks}`;
+    const piece: object = run.from ?? run.leaf;
+    const keys = seen.get(piece) ?? new Set<string>();
+    if (keys.has(key)) return [];
+    seen.set(piece, keys.add(key));
+    return runProblems(run, courseLang).map((problem) => at(run.leaf, problem));
+  });
+}
+
+/**
+ * Every guard i problem in a course, in its own language (`course.json`'s
+ * `languageCode`).
+ *
  * @throws naming the file, on JSON that does not parse.
  */
-export function sweepCourse(repoRoot: string, profile?: LanguageProfile): SweepProblem[] {
-  const { leaves, decoded, invalid } = walkCourse(repoRoot);
+export function sweepCourse(repoRoot: string): SweepProblem[] {
+  const courseLang = courseLanguageOf(repoRoot);
+  const walk = walkCourse(repoRoot);
+  const { leaves, decoded, invalid } = walk;
   const unparsed = new Set(invalid.map(({ leaf }) => leaf));
   const decodedBy = new Map<TextLeaf, DecodedValue[]>();
   for (const value of decoded) {
     decodedBy.set(value.leaf, [...(decodedBy.get(value.leaf) ?? []), value]);
   }
+  const language = languageRuns(walk, courseLang);
+  const russian = primary(courseLang) === 'ru' ? profileFor('ru') : undefined;
   return [
     ...leaves.flatMap((leaf) => {
-      const generic = leaf.isAssetPath ? [] : findTextProblems(leaf.value, profile);
+      const generic = leaf.isAssetPath ? [] : findTextProblems(leaf.value);
       const values = holdsReference(leaf.value) ? (decodedBy.get(leaf) ?? []) : [];
       const isRich = leaf.rule?.format === 'inline' || leaf.rule?.format === 'entries';
+      // A value that is not text (an id, an enum, a lang, a path) had rule 4 in a Russian
+      // course before effective language; it keeps it (a departure, reported for review).
+      const notText = leaf.rule === undefined || leaf.rule.language === 'none';
+      const legacy = notText && !leaf.isAssetPath && russian !== undefined;
       return [
         ...generic.map((problem) => at(leaf, problem)),
+        ...(legacy ? misplacedMarkProblems(leaf.value, russian) : []).map((p) => at(leaf, p)),
         ...bidiProblems(leaf.value).map((problem) => at(leaf, problem)),
         ...decodedGeneric(leaf, values),
         ...(isRich && !unparsed.has(leaf) ? encodedBidi(leaf) : []),
         ...unclassified(leaf),
       ];
     }),
+    ...languageProblems(language.runs, courseLang),
+    ...language.unknownLangs.map(({ leaf, message }) =>
+      at(leaf, { kind: 'unknown-lang', detail: message }),
+    ),
+    ...language.hoverInHover.map(({ leaf }) =>
+      at(leaf, {
+        kind: 'hover-in-hover',
+        detail: 'a hover card cannot hold another hover term (the load refuses it too)',
+      }),
+    ),
     ...invalid.map(({ leaf, message }) => at(leaf, { kind: 'rich-text-invalid', detail: message })),
   ];
 }

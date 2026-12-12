@@ -10,8 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { TARGET_LANG } from '@/lib/lang';
-import { collectStrings, profileFor } from './text-integrity';
+import { collectStrings } from './text-integrity';
 import { sweepCourse } from './text-sweep';
 import { courseFiles, walkCourse } from './text-walk';
 
@@ -160,13 +159,13 @@ describe('generic coverage is exactly what guard i swept before PR 3', () => {
     expect(kinds(root)).toEqual([]);
   });
 
-  it('keeps rule 4 under the course profile on every raw value, as before', () => {
+  it('keeps rule 4 in a Russian course on text it read before (RU_LEGACY_RULE_4)', () => {
     const root = course({
-      'course.json': COURSE_JSON,
+      'course.json': { ...COURSE_JSON, languageCode: 'ru' },
       [`${LO}/lo.json`]: LO_JSON,
       ...prose(`q${ACUTE}`),
     });
-    expect(sweepCourse(root, profileFor('ru')).map((p) => p.kind)).toEqual(['misplaced-mark']);
+    expect(kinds(root)).toEqual(['misplaced-mark']);
   });
 });
 
@@ -318,6 +317,22 @@ describe('bidi controls keep their own occurrence (Codex, CP1–2)', () => {
   });
 });
 
+describe('diagnostics never carry a bidi control (Codex, checkpoint 3)', () => {
+  const NINE = ['202A', '202B', '202C', '202D', '202E', '2066', '2067', '2068', '2069'];
+  const base = { 'course.json': COURSE_JSON, [`${LO}/lo.json`]: LO_JSON };
+
+  it.each(NINE)('writes a typed U+%s next to an encoded one as a code point', (hex) => {
+    const typed = String.fromCodePoint(Number.parseInt(hex, 16));
+    const problems = sweepCourse(course({ ...base, ...prose(`a${typed}&#x${hex};b`) }));
+    expect(problems.map((p) => p.kind)).toEqual(['bidi-control', 'bidi-control']);
+    expect(problems.filter((p) => p.detail.includes('character reference'))).toHaveLength(1);
+    for (const problem of problems) {
+      expect([...problem.detail].filter((c) => c === typed)).toEqual([]);
+      expect(problem.detail).toContain(`‹U+${hex}›`);
+    }
+  });
+});
+
 describe('every field classified, every rich-text field parsed', () => {
   const base = { 'course.json': COURSE_JSON, [`${LO}/lo.json`]: LO_JSON };
 
@@ -345,7 +360,7 @@ describe('every field classified, every rich-text field parsed', () => {
 
 describe('the repo itself', () => {
   it('has no guard i problems: every field classified, parsed, and clean', () => {
-    const problems = sweepCourse(REPO_ROOT, profileFor(TARGET_LANG));
+    const problems = sweepCourse(REPO_ROOT);
     expect(
       problems,
       problems.map((p) => `  ${p.source}${p.pointer} → ${p.kind}: ${p.detail}`).join('\n'),

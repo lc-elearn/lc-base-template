@@ -36,6 +36,13 @@ export interface TextLeaf {
   readonly rule: FieldRule | undefined;
   /** True when the key holding it is one of guard d's `ASSET_KEYS` (an asset path). */
   readonly isAssetPath: boolean;
+  /**
+   * For a title segment's `text`: the segment's own `lang`, if it has one. An untagged
+   * segment is English (title-schema.ts); this is undefined for it.
+   */
+  readonly segmentLang?: string;
+  /** For a leaf of `modal.json` or `hover.json`: the popup's own `lang`, if it has one. */
+  readonly popupLang?: string;
 }
 
 /**
@@ -48,6 +55,12 @@ export interface DecodedValue {
   /** For `attribute` and `label`: which one (`href`, `data-audio-label`, …). */
   readonly name?: string;
   readonly value: string;
+  /**
+   * The `lang` of the innermost language span around it, if any. Set on entering a span
+   * and dropped on leaving it, so text after a nested span takes its parent's language
+   * again (RTL spec §4.4).
+   */
+  readonly spanLang?: string;
 }
 
 /** A rich-text field the load's parser rejects. */
@@ -87,50 +100,87 @@ export function classifyFile(file: string, json: unknown): TextLeaf[] {
   const kind = fileKindOf(file);
   const type = isRecord(json) ? json.type : undefined;
   const rules = kind === undefined ? undefined : rulesFor(kind, type);
+  const popupLang =
+    (kind === 'modal' || kind === 'hover') && isRecord(json) && typeof json.lang === 'string'
+      ? json.lang
+      : undefined;
   return stringLeaves(json).map(([leafPath, value]) => {
     const pattern = patternOf(leafPath);
     const key = leafPath.at(-1);
+    const rule = rules === undefined ? undefined : ruleFor(rules, pattern);
+    const segmentLang =
+      rule?.format === 'title' && key === 'text' ? langOfSegment(json, leafPath) : undefined;
     return {
       file,
       path: leafPath,
       pattern,
       value,
-      rule: rules === undefined ? undefined : ruleFor(rules, pattern),
+      rule,
       isAssetPath: typeof key === 'string' && (ASSET_KEYS as readonly string[]).includes(key),
+      ...(segmentLang === undefined ? {} : { segmentLang }),
+      ...(popupLang === undefined ? {} : { popupLang }),
     };
   });
 }
 
+/** The `lang` beside a segment's `text` at `leafPath`, if it is a string. */
+function langOfSegment(json: unknown, leafPath: JsonPath): string | undefined {
+  const segment = leafPath
+    .slice(0, -1)
+    .reduce<unknown>(
+      (at, part) =>
+        isRecord(at) || Array.isArray(at) ? (at as Record<string, unknown>)[part] : undefined,
+      json,
+    );
+  return isRecord(segment) && typeof segment.lang === 'string' ? segment.lang : undefined;
+}
+
 /** What a list of inline nodes decodes to, depth first. */
-function fromNodes(leaf: TextLeaf, nodes: readonly RichTextNode[]): DecodedValue[] {
+function fromNodes(
+  leaf: TextLeaf,
+  nodes: readonly RichTextNode[],
+  spanLang?: string,
+): DecodedValue[] {
+  const inSpan = spanLang === undefined ? {} : { spanLang };
   const attribute = (name: string, value: string): DecodedValue => ({
     leaf,
     kind: 'attribute',
     name,
     value,
+    ...inSpan,
   });
+  const inside = (children: readonly RichTextNode[]) => fromNodes(leaf, children, spanLang);
   return nodes.flatMap((node): DecodedValue[] => {
     switch (node.kind) {
       case 'text':
-        return [{ leaf, kind: 'text', value: node.value }];
+        return [{ leaf, kind: 'text', value: node.value, ...inSpan }];
       case 'break':
         return [];
       case 'strong':
       case 'em':
+        return inside(node.children);
       case 'lang':
-        return fromNodes(leaf, node.children);
+        return fromNodes(leaf, node.children, node.lang);
       case 'link':
-        return [attribute('href', node.href), ...fromNodes(leaf, node.children)];
+        return [attribute('href', node.href), ...inside(node.children)];
       case 'modalLink':
-        return [attribute('data-modal-target', node.target), ...fromNodes(leaf, node.children)];
+        return [attribute('data-modal-target', node.target), ...inside(node.children)];
       case 'hoverTerm':
-        return [attribute('data-hover-target', node.target), ...fromNodes(leaf, node.children)];
+        return [attribute('data-hover-target', node.target), ...inside(node.children)];
       case 'audio':
         return [
           attribute('data-audio', node.soundFile),
           ...(node.label === undefined
             ? []
-            : [{ leaf, kind: 'label' as const, name: 'data-audio-label', value: node.label }]),
+            : [
+                {
+                  leaf,
+                  kind: 'label' as const,
+                  name: 'data-audio-label',
+                  value: node.label,
+                  ...inSpan,
+                },
+              ]),
         ];
     }
   });

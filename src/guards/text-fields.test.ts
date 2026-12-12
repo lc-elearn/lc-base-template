@@ -110,6 +110,13 @@ describe('patterns and rules', () => {
     expect(ruleFor(rules, 'labels.check.deeper')).toBeUndefined();
   });
 
+  it('lets a type’s own rule win over the envelope’s', () => {
+    expect(ruleFor(rulesFor('exercise', 'drag-fill-gaps') ?? [], 'labels.blank')?.language).toBe(
+      'course',
+    );
+    expect(ruleFor(rulesFor('exercise', 'select') ?? [], 'labels.blank')?.language).toBe('english');
+  });
+
   it('has no rules for a block or engine type that does not exist', () => {
     expect(rulesFor('block', 'no-such-block')).toBeUndefined();
     expect(rulesFor('exercise', 'no-such-engine')).toBeUndefined();

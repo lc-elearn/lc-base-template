@@ -77,6 +77,7 @@ export type TextProblemKind =
   | 'stray-mark'
   | 'mixed-script'
   | 'misplaced-mark'
+  | 'wrong-letter'
   | 'bidi-control';
 
 /** One mistake, described so an author can find it: marks are written `‹U+0301›`. */
@@ -87,8 +88,13 @@ export interface TextProblem {
 
 /** What one language adds to the rules every course gets. */
 export interface LanguageProfile {
-  /** A combining mark the language restricts → every letter it may sit on. */
-  readonly markBases: Readonly<Record<string, string>>;
+  /** A combining mark the language restricts → every letter it may sit on (rule 4). */
+  readonly markBases?: Readonly<Record<string, string>>;
+  /**
+   * A letter the language does not use → the one it uses instead (RTL spec §8.1,
+   * `wrong-letter`). Persian ی and ک in Arabic text; Arabic ي and ك in Persian text.
+   */
+  readonly forbiddenLetters?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -99,6 +105,10 @@ export interface LanguageProfile {
  */
 export const LANGUAGE_PROFILES: Readonly<Record<string, LanguageProfile>> = {
   ru: { markBases: { '\u0301': 'аеёиоуыэюяАЕЁИОУЫЭЮЯ' } },
+  // Arabic: Persian yeh U+06CC and keheh U+06A9 → Arabic yeh U+064A and kaf U+0643.
+  ar: { forbiddenLetters: { '\u06CC': '\u064A', '\u06A9': '\u0643' } },
+  // Persian: the reverse (review R9). Alef maksura U+0649 waits for the Persian reviewer.
+  fa: { forbiddenLetters: { '\u064A': '\u06CC', '\u0643': '\u06A9' } },
 };
 
 /** The profile for a course's language code (`ru`, `ru-RU`, `RU`), if it has one. */
@@ -134,9 +144,21 @@ function codePoint(char: string): string {
   return `U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
 }
 
-/** The text with every combining mark written out, since a mark cannot be seen. */
+/** The nine prohibited bidi controls, as a character class (see BIDI_CONTROLS). */
+const BIDI_CONTROL = /[\u202A-\u202E\u2066-\u2069]/gu;
+
+/**
+ * The text with every bidi control written out as its code point, so no diagnostic
+ * ever carries one (Codex review, checkpoint 3): a control in a message would reorder
+ * the message itself.
+ */
+export function showControls(text: string): string {
+  return text.replace(BIDI_CONTROL, (control) => `‹${codePoint(control)}›`);
+}
+
+/** The text with every combining mark and bidi control written out: neither can be seen. */
 function visible(text: string): string {
-  return text.replace(/\p{M}/gu, (mark) => `‹${codePoint(mark)}›`);
+  return showControls(text.replace(/\p{M}/gu, (mark) => `‹${codePoint(mark)}›`));
 }
 
 /** The text around code point `index`, made visible. */
@@ -218,7 +240,7 @@ function misplaced(
   where: string,
   profile: LanguageProfile,
 ): TextProblem[] {
-  const allowed = profile.markBases[mark] ?? '';
+  const allowed = profile.markBases?.[mark] ?? '';
   if (allowed.includes(base)) return [];
   const detail = `${codePoint(mark)} sits on «${base}» in «${where}»; the course's language allows it only on ${allowed}`;
   return [{ kind: 'misplaced-mark', detail }];
@@ -235,9 +257,10 @@ function composedMisplaced(
   profile: LanguageProfile,
 ): TextProblem[] {
   const [base, ...marks] = [...(chars[index] ?? '').normalize('NFD')];
-  const mark = marks.find((entry) => Object.hasOwn(profile.markBases, entry));
+  const bases = profile.markBases ?? {};
+  const mark = marks.find((entry) => Object.hasOwn(bases, entry));
   if (base === undefined || mark === undefined) return [];
-  const allowedScript = scriptOf([...(profile.markBases[mark] ?? '')][0] ?? '');
+  const allowedScript = scriptOf([...(bases[mark] ?? '')][0] ?? '');
   if (allowedScript === undefined || scriptOf(base) !== allowedScript) return [];
   return misplaced(mark, base, around(chars, index), profile);
 }
@@ -245,7 +268,8 @@ function composedMisplaced(
 /** Rule 4: a mark the language restricts, sitting on a letter it may not. */
 function misplacedMarks(chars: readonly string[], profile: LanguageProfile): TextProblem[] {
   return chars.flatMap((char, index) => {
-    if (!Object.hasOwn(profile.markBases, char)) return composedMisplaced(chars, index, profile);
+    if (!Object.hasOwn(profile.markBases ?? {}, char))
+      return composedMisplaced(chars, index, profile);
     const base = baseOf(chars, index);
     // No letter under it at all is rule 2's to report, once.
     if (base === undefined || !LETTER.test(base)) return [];
@@ -310,6 +334,33 @@ export function bidiProblems(text: string): TextProblem[] {
       "direction comes from a language tag (<span lang='…'> or a title segment's lang), " +
       'never from a stored control; delete it';
     return [{ kind: 'bidi-control' as const, detail }];
+  });
+}
+
+/** Rule 4 alone, on one string read under `profile` (effective language, text-sweep.ts). */
+export function misplacedMarkProblems(text: string, profile: LanguageProfile): TextProblem[] {
+  return misplacedMarks([...text.normalize('NFC')], profile);
+}
+
+/**
+ * `wrong-letter` (RTL spec §8.1): each letter `profile` forbids, in text whose effective
+ * language is `lang`. Tatweel and every other letter pass.
+ */
+export function wrongLetterProblems(
+  text: string,
+  profile: LanguageProfile,
+  lang: string,
+): TextProblem[] {
+  const forbidden = profile.forbiddenLetters ?? {};
+  const chars = [...text.normalize('NFC')];
+  return chars.flatMap((char, index) => {
+    const instead = forbidden[char];
+    if (instead === undefined) return [];
+    const detail =
+      `${char} ${codePoint(char)} in text whose language is ${lang}, in «${around(chars, index)}»: ` +
+      `${lang} writes ${instead} ${codePoint(instead)}; mark the text with its own lang if it is ` +
+      'another language';
+    return [{ kind: 'wrong-letter' as const, detail }];
   });
 }
 
