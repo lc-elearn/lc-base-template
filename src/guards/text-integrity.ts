@@ -30,6 +30,13 @@
  *      script is that script's own letter (the é of a French gloss) and passes.
  * Rules 2–4 read the NFC form, so a decomposed accent is reported once, by rule 1.
  *
+ * A FIFTH RULE (RTL spec §8.1, RTL PR 3): `bidi-control`, no embedding, override or
+ * isolate control (U+202A–202E, U+2066–2069) in any course. It is `bidiProblems`, kept
+ * apart from `findTextProblems` so it can also read asset paths and decoded attributes.
+ * text-sweep.ts runs every rule over a whole course, with the text-field map
+ * (text-fields.ts) and the rich-text decoding (text-walk.ts); the plan is
+ * docs/process/2026-12-12-rtl-pr3-plan.md.
+ *
  * WHAT IS SWEPT: every string VALUE in `lo-config/**\/*.json` and `course.json`, read
  * off disk (never through `load-lo-glob.ts`, which is Vite-only). A word is a run of
  * letters and marks, so HTML tags, spaces, digits and punctuation split words: an English
@@ -61,8 +68,16 @@ import path from 'node:path';
 import { toPosixPath } from '@/build/posix-path';
 import { ASSET_KEYS, loConfigFiles } from './asset-existence';
 
-/** Which rule a problem broke; the spec's §2 names them the same way. */
-export type TextProblemKind = 'not-nfc' | 'stray-mark' | 'mixed-script' | 'misplaced-mark';
+/**
+ * Which rule a problem broke; the spec's §2 names the first four the same way.
+ * `bidi-control` is RTL spec §8.1's, added by RTL PR 3.
+ */
+export type TextProblemKind =
+  | 'not-nfc'
+  | 'stray-mark'
+  | 'mixed-script'
+  | 'misplaced-mark'
+  | 'bidi-control';
 
 /** One mistake, described so an author can find it: marks are written `‹U+0301›`. */
 export interface TextProblem {
@@ -235,6 +250,66 @@ function misplacedMarks(chars: readonly string[], profile: LanguageProfile): Tex
     // No letter under it at all is rule 2's to report, once.
     if (base === undefined || !LETTER.test(base)) return [];
     return misplaced(char, base, around(chars, index), profile);
+  });
+}
+
+/**
+ * The nine bidi controls content may not hold (RTL spec §8.1): the embeddings and
+ * overrides U+202A–202E and the isolates U+2066–2069. Direction comes from markup only;
+ * `displayText` generates isolates in output and never stores them. ZWNJ, ZWJ, LRM, RLM
+ * and the Arabic letter mark (U+061C) stay allowed.
+ */
+export const BIDI_CONTROLS: readonly string[] = [
+  '\u202A',
+  '\u202B',
+  '\u202C',
+  '\u202D',
+  '\u202E',
+  '\u2066',
+  '\u2067',
+  '\u2068',
+  '\u2069',
+];
+
+const BIDI_NAMES: Readonly<Record<string, string>> = {
+  '\u202A': 'LEFT-TO-RIGHT EMBEDDING',
+  '\u202B': 'RIGHT-TO-LEFT EMBEDDING',
+  '\u202C': 'POP DIRECTIONAL FORMATTING',
+  '\u202D': 'LEFT-TO-RIGHT OVERRIDE',
+  '\u202E': 'RIGHT-TO-LEFT OVERRIDE',
+  '\u2066': 'LEFT-TO-RIGHT ISOLATE',
+  '\u2067': 'RIGHT-TO-LEFT ISOLATE',
+  '\u2068': 'FIRST STRONG ISOLATE',
+  '\u2069': 'POP DIRECTIONAL ISOLATE',
+};
+
+/** Every bidi control in `text`, in order, repeats included. */
+export function bidiControlsIn(text: string): string[] {
+  return [...text].filter((char) => BIDI_CONTROLS.includes(char));
+}
+
+/** The text around code point `index`, with every bidi control written out. */
+function aroundControl(chars: readonly string[], index: number): string {
+  return chars
+    .slice(Math.max(0, index - CONTEXT), index + CONTEXT + 1)
+    .map((char) => (BIDI_CONTROLS.includes(char) ? `‹${codePoint(char)}›` : char))
+    .join('');
+}
+
+/**
+ * The bidi-control rule (RTL spec §8.1): one problem per control, in every course,
+ * whatever the language. Separate from `findTextProblems`, so guard i can run it on
+ * values rules 1–4 never read (asset paths, decoded attributes).
+ */
+export function bidiProblems(text: string): TextProblem[] {
+  const chars = [...text];
+  return chars.flatMap((char, index) => {
+    if (!BIDI_CONTROLS.includes(char)) return [];
+    const detail =
+      `${codePoint(char)} (${BIDI_NAMES[char] ?? 'bidi control'}) in «${aroundControl(chars, index)}»: ` +
+      "direction comes from a language tag (<span lang='…'> or a title segment's lang), " +
+      'never from a stored control; delete it';
+    return [{ kind: 'bidi-control' as const, detail }];
   });
 }
 

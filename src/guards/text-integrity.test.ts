@@ -11,6 +11,9 @@ import { describe, expect, it } from 'vitest';
 import { TARGET_LANG } from '@/lib/lang';
 import {
   authoredStrings,
+  BIDI_CONTROLS,
+  bidiControlsIn,
+  bidiProblems,
   collectStrings,
   findTextProblems,
   LANGUAGE_PROFILES,
@@ -223,6 +226,39 @@ describe('rule 4 — the language profile', () => {
 
   it('does not report a mark twice: one with no letter is stray, not misplaced', () => {
     expect(kinds(findTextProblems(`на ${ACUTE} Acc`, RU))).toEqual(['stray-mark']);
+  });
+});
+
+describe('bidi controls — direction comes from markup, never from stored controls (RTL §8.1)', () => {
+  // The nine: embeddings and overrides U+202A–202E, isolates U+2066–2069.
+  const NINE = ['202A', '202B', '202C', '202D', '202E', '2066', '2067', '2068', '2069'];
+
+  it('lists exactly the nine prohibited code points', () => {
+    expect(
+      [...BIDI_CONTROLS].map((c) => (c.codePointAt(0) ?? 0).toString(16).toUpperCase()),
+    ).toEqual(NINE);
+  });
+
+  it.each(NINE)('fails U+%s, naming it and where it sits', (hex) => {
+    const control = String.fromCodePoint(Number.parseInt(hex, 16));
+    const problems = bidiProblems(`abc ${control}def`);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]?.kind).toBe('bidi-control');
+    expect(problems[0]?.detail).toContain(`U+${hex}`);
+    expect(problems[0]?.detail).toContain('abc');
+  });
+
+  it('reports each control in a string, not just the first', () => {
+    expect(bidiProblems('\u202Ea\u2066b\u2069')).toHaveLength(3);
+    expect(bidiControlsIn('\u202Ea\u202E')).toEqual(['\u202E', '\u202E']);
+  });
+
+  it('passes ZWNJ, ZWJ, LRM, RLM and the Arabic letter mark, which stay allowed', () => {
+    expect(bidiProblems('\u200C\u200D\u200E\u200F\u061C')).toEqual([]);
+  });
+
+  it('is not one of rules 1–4: findTextProblems is unchanged', () => {
+    expect(findTextProblems('\u202Eabc')).toEqual([]);
   });
 });
 
