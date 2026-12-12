@@ -287,3 +287,41 @@ describe('headings (popups only, E56)', () => {
     expect(() => parseRichText('x <h3>Team</h3>')).not.toThrow(/own entry/);
   });
 });
+
+describe('data-example on entry-level tags (RTL spec §8.1)', () => {
+  const AUDIO_FILE = 'audio/x.mp3';
+  test.each([
+    ["<ul data-example='incorrect'><li>a</li></ul>", '<ul>'],
+    ["<ol><li data-example='incorrect'>a</li></ol>", '<li>'],
+    ["<table data-example='incorrect'><tr><th>a</th></tr><tr><td>b</td></tr></table>", '<table>'],
+    ["<table><tr data-example='incorrect'><th>a</th></tr><tr><td>b</td></tr></table>", '<tr>'],
+    ["<table><tr><th data-example='incorrect'>a</th></tr><tr><td>b</td></tr></table>", '<th>'],
+    ["<table><tr><th>a</th></tr><tr><td data-example='incorrect'>b</td></tr></table>", '<td>'],
+    [
+      "<table><caption data-example='incorrect'>c</caption><tr><th>a</th></tr><tr><td>b</td></tr></table>",
+      '<caption>',
+    ],
+    [
+      `<span data-audio-player="${AUDIO_FILE}" data-audio-label="L" data-example="incorrect"></span>`,
+      '<span>',
+    ],
+  ])('rejects %s', (html, tag) => {
+    expect(() => parseRichTextEntry(html, 'lo-config/x.json')).toThrow(
+      `data-example goes only on a language span, not on ${tag}`,
+    );
+  });
+
+  test('rejects it on a popup heading', () => {
+    expect(() =>
+      parseRichTextEntry("<h3 data-example='incorrect'>H</h3>", 'lo-config/x.json', {
+        headings: true,
+      }),
+    ).toThrow('data-example goes only on a language span, not on <h3>');
+  });
+
+  test('accepts a marked language span inside a list item', () => {
+    expect(
+      parseRichTextEntry("<ul><li><span lang='fa' data-example='incorrect'>x</span></li></ul>"),
+    ).toMatchObject({ kind: 'list', items: [[{ kind: 'lang', example: 'incorrect' }]] });
+  });
+});

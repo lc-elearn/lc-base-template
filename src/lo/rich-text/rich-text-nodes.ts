@@ -77,6 +77,11 @@ export interface AudioNode {
 export interface LangSpanNode {
   readonly kind: 'lang';
   readonly lang: string;
+  /**
+   * `data-example='incorrect'` (RTL spec §8.1): a teaching example misspelt on purpose.
+   * Only guard i reads it; rendering ignores it. Absent unless authored.
+   */
+  readonly example?: 'incorrect';
   readonly children: readonly RichTextNode[];
 }
 

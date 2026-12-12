@@ -69,14 +69,48 @@ export interface Tag {
 /** Matches one attribute: quoted value, or bare name with no value. */
 const ATTRIBUTE_PATTERN = /([a-z][a-z0-9-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/gi;
 
+/**
+ * Attributes that decide a span's language or a guard exemption (RTL spec §8.1). Written
+ * twice, the later one would silently win, so a repeat of either is an error.
+ */
+const SINGLE_ATTRIBUTES = new Set(['lang', 'data-example']);
+
+/** The one value `data-example` takes, and the only tag it may sit on (RTL spec §8.1). */
+export const DATA_EXAMPLE = 'incorrect';
+
 /** Parse the attribute section of a tag into a lowercased-key map. */
-function parseAttributes(source: string): Readonly<Record<string, string>> {
+function parseAttributes(
+  source: string,
+  name: string,
+  fail: (message: string) => never,
+): Readonly<Record<string, string>> {
   const attributes: Record<string, string> = {};
   for (const match of source.matchAll(ATTRIBUTE_PATTERN)) {
-    const [, name, doubleQuoted, singleQuoted, bare] = match;
-    attributes[name.toLowerCase()] = decode(doubleQuoted ?? singleQuoted ?? bare ?? '');
+    const [, rawName, doubleQuoted, singleQuoted, bare] = match;
+    const key = rawName.toLowerCase();
+    if (SINGLE_ATTRIBUTES.has(key) && Object.hasOwn(attributes, key)) {
+      fail(`<${name}> repeats ${key}: write it once`);
+    }
+    attributes[key] = decode(doubleQuoted ?? singleQuoted ?? bare ?? '');
   }
   return attributes;
+}
+
+/**
+ * `data-example` belongs on a language span and nowhere else (RTL spec §8.1). Checked
+ * here, in the one tag reader both parsers share, so no tag can ignore it silently.
+ */
+function assertExamplePlacement(
+  name: string,
+  attributes: Readonly<Record<string, string>>,
+  fail: (message: string) => never,
+): void {
+  if (!Object.hasOwn(attributes, 'data-example')) return;
+  if (name === 'span' && Object.hasOwn(attributes, 'lang')) return;
+  fail(
+    `data-example goes only on a language span, not on <${name}>: ` +
+      `write <span lang='…' data-example='${DATA_EXAMPLE}'>`,
+  );
 }
 
 /**
@@ -111,14 +145,10 @@ export function readTag(html: string, start: number, fail: (message: string) => 
 
   const body = html.slice(bodyStart, index).trim();
   const isSelfClosing = body.endsWith('/');
+  const attributes = parseAttributes(isSelfClosing ? body.slice(0, -1) : body, name, fail);
+  assertExamplePlacement(name, attributes, fail);
 
-  return {
-    name,
-    attributes: parseAttributes(isSelfClosing ? body.slice(0, -1) : body),
-    isClosing,
-    isSelfClosing,
-    end: index + 1,
-  };
+  return { name, attributes, isClosing, isSelfClosing, end: index + 1 };
 }
 
 /**
@@ -268,7 +298,9 @@ function makeLangSpan(
 ): RichTextNode {
   const lang = attributes.lang.trim();
   if (lang === '') fail("<span lang> needs a language tag, e.g. <span lang='ar'>");
-  const others = Object.keys(attributes).filter((name) => name !== 'lang');
+  const others = Object.keys(attributes).filter(
+    (name) => name !== 'lang' && name !== 'data-example',
+  );
   if (others.length > 0) {
     fail(
       `<span lang='${lang}'> takes only lang, not ${others.join(', ')}: put a hover term ` +
@@ -280,7 +312,12 @@ function makeLangSpan(
   } catch (error) {
     fail((error as Error).message);
   }
-  return { kind: 'lang', lang, children };
+  const example = attributes['data-example'];
+  if (example === undefined) return { kind: 'lang', lang, children };
+  if (example !== DATA_EXAMPLE) {
+    fail(`<span lang='${lang}'> data-example takes only the value '${DATA_EXAMPLE}'`);
+  }
+  return { kind: 'lang', lang, example: DATA_EXAMPLE, children };
 }
 
 /** An open element awaiting its closing tag. */

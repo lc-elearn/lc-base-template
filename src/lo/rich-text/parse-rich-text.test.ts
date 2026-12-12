@@ -380,3 +380,71 @@ describe('<span lang>', () => {
     expect(() => parseRichText('<u>x</u>')).toThrow('span[lang]');
   });
 });
+
+describe("data-example='incorrect' (RTL spec §8.1)", () => {
+  const MARKED = { kind: 'lang', lang: 'fa', example: 'incorrect' };
+
+  test.each([
+    ["<span lang='fa' data-example='incorrect'>x</span>"],
+    ['<span data-example="incorrect" lang="fa">x</span>'],
+    ["<span  lang = 'fa'   data-example = 'incorrect' >x</span>"],
+    ['<span lang=fa data-example=incorrect>x</span>'],
+    ["<span lang='fa' DATA-EXAMPLE='incorrect'>x</span>"],
+  ])('marks a language span: %s', (html) => {
+    expect(parseRichText(html)).toEqual([{ ...MARKED, children: [{ kind: 'text', value: 'x' }] }]);
+  });
+
+  test('leaves an unmarked span with no example key, so nothing is exempted by default', () => {
+    const [node] = parseRichText("<span lang='fa'>x</span>");
+    expect(node).not.toHaveProperty('example');
+  });
+
+  test('marks a nested span without marking its parent', () => {
+    const [outer] = parseRichText(
+      "<span lang='ar'>a <span lang='fa' data-example='incorrect'>b</span></span>",
+    );
+    expect(outer).not.toHaveProperty('example');
+    expect(outer).toMatchObject({ children: [{ kind: 'text' }, MARKED] });
+  });
+
+  test('parses a marked span inside a marked span (guard i rejects it, not the parser)', () => {
+    const html =
+      "<span lang='fa' data-example='incorrect'>a <span lang='fa' data-example='incorrect'>b</span></span>";
+    expect(parseRichText(html)).toMatchObject([{ ...MARKED, children: [{}, MARKED] }]);
+  });
+
+  test.each([
+    ["<span lang='fa' data-example='correct'>x</span>"],
+    ["<span lang='fa' data-example=''>x</span>"],
+    ["<span lang='fa' data-example>x</span>"],
+    ["<span lang='fa' data-example='INCORRECT'>x</span>"],
+    ["<span lang='fa' data-example='incorrect '>x</span>"],
+  ])('rejects any value but exactly incorrect: %s', (html) => {
+    expect(() => parseRichText(html, 'lo-config/x.json')).toThrow(
+      "data-example takes only the value 'incorrect'",
+    );
+  });
+
+  test.each([
+    ["<span lang='fa' data-example='incorrect' data-example='incorrect'>x</span>", 'data-example'],
+    ["<span lang='fa' data-example='x' data-example='incorrect'>x</span>", 'data-example'],
+    ["<span lang='en' lang='fa' data-example='incorrect'>x</span>", 'lang'],
+  ])('rejects a repeated lang or data-example: %s', (html, name) => {
+    expect(() => parseRichText(html, 'lo-config/x.json')).toThrow(`repeats ${name}`);
+  });
+
+  test.each([
+    ["<span data-example='incorrect'>x</span>", '<span>'],
+    ["<strong data-example='incorrect'>x</strong>", '<strong>'],
+    ["<em data-example='incorrect'>x</em>", '<em>'],
+    ["a<br data-example='incorrect'/>b", '<br>'],
+    ["<a href='https://x.org' data-example='incorrect'>x</a>", '<a>'],
+    ["<a class='modal-link' data-modal-target='m' data-example='incorrect'>x</a>", '<a>'],
+    ["<span class='hover-term' data-hover-target='h' data-example='incorrect'>x</span>", '<span>'],
+    ["<span data-audio='a.mp3' data-example='incorrect'></span>", '<span>'],
+  ])('rejects data-example on anything but a language span: %s', (html, tag) => {
+    expect(() => parseRichText(html, 'lo-config/x.json')).toThrow(
+      `data-example goes only on a language span, not on ${tag}`,
+    );
+  });
+});

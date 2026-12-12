@@ -45,6 +45,9 @@ function MixedTitles() {
           </p>
         </LangProvider>
       </div>
+      <p className="marked-example">
+        <RichText nodes={parseRichText("a <span lang='fa' data-example='incorrect'>ي</span>")} />
+      </p>
     </>
   );
 }
@@ -64,6 +67,7 @@ const EXPECTED: readonly (readonly [string, string])[] = [
   ],
   ['div[dir="rtl"] p', 'ع <span lang="en" dir="ltr">E <span lang="ar" dir="rtl">ب</span></span>'],
   ['div[lang="ar"]:not([dir]) p', '<span lang="ar" dir="rtl">ب</span>'],
+  ['p.marked-example', 'a <span lang="fa" dir="rtl">ي</span>'],
 ];
 
 function expectMarkup(container: HTMLElement, moment: string): void {
