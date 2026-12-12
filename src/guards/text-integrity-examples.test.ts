@@ -178,6 +178,64 @@ describe('a listed teaching example', () => {
   });
 });
 
+describe('spoken audio labels never inherit an exemption (Codex review of Checkpoint 4)', () => {
+  /** Persian "book" written correctly, with the keheh: nothing to excuse. */
+  const RIGHT_FA = `${FA_KAF}\u062A\u0627\u0628`;
+  const icon = (label: string) =>
+    `<span data-audio='audio/example.mp3' data-audio-label='${label}'></span>`;
+  const listed = (visible: string, text: readonly string[]) =>
+    course(text, { examples: [entry({ text: visible })] });
+  const AT = 'blocks/00-prose/block.json#/content/text/0';
+
+  it('passes listed wrong visible text with a correct label', () => {
+    expect(found(listed(WRONG_FA, [marked(`${WRONG_FA}${icon(FA_YEH)}`)]))).toEqual([]);
+  });
+
+  it('fails a wrong label beside listed wrong visible text: the label was not reviewed', () => {
+    expect(found(listed(WRONG_FA, [marked(`${WRONG_FA}${icon(AR_YEH)}`)]))).toEqual([
+      `wrong-letter ${AT}`,
+    ]);
+  });
+
+  it('fails a wrong label beside correct visible text, and the label earns nothing', () => {
+    expect(found(listed(RIGHT_FA, [marked(`${RIGHT_FA}${icon(AR_YEH)}`)]))).toEqual([
+      `wrong-letter ${AT}`,
+      `example-without-violation ${AT}`,
+    ]);
+  });
+
+  it('fails an encoded wrong label', () => {
+    expect(found(listed(WRONG_FA, [marked(`${WRONG_FA}${icon('&#x64A;')}`)]))).toEqual([
+      `wrong-letter ${AT}`,
+    ]);
+  });
+
+  it('fails each of several wrong labels', () => {
+    const text = marked(`${WRONG_FA}${icon(AR_YEH)} ${icon(`${AR_KAF}`)}`);
+    expect(found(listed(`${WRONG_FA} `, [text]))).toEqual([
+      `wrong-letter ${AT}`,
+      `wrong-letter ${AT}`,
+    ]);
+  });
+
+  it('fails a wrong label inside nested formatting in the span', () => {
+    const text = marked(`${WRONG_FA}<strong><em>${icon(AR_YEH)}</em></strong>`);
+    expect(found(listed(WRONG_FA, [text]))).toEqual([`wrong-letter ${AT}`]);
+  });
+
+  it('reads a label outside any marked span in its own effective language', () => {
+    expect(found(course([`<span lang='fa'>${icon(AR_YEH)}</span>`]))).toEqual([
+      `wrong-letter ${AT}`,
+    ]);
+    // Prose is English: a label there gets no letter rule; an Arabic span's label does.
+    expect(found(course([icon(FA_YEH)]))).toEqual([]);
+    expect(found(course([`<span lang='ar'>${icon(AR_YEH)}</span>`]))).toEqual([]);
+    expect(found(course([`<span lang='ar'>${icon(FA_YEH)}</span>`]))).toEqual([
+      `wrong-letter ${AT}`,
+    ]);
+  });
+});
+
 describe('one entry, one occurrence', () => {
   it('covers one field only: the same text in a second field still fails', () => {
     const root = course([marked(WRONG_FA), marked(WRONG_FA)], { examples: [entry()] });

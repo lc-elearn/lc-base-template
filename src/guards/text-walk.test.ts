@@ -155,6 +155,16 @@ describe('marked teaching-example spans', () => {
     expect(result.decoded.find((value) => value.value === ' w')?.example).toBeUndefined();
   });
 
+  it('gives a spoken label inside a marked span its language but never the example', () => {
+    const result = walk(
+      "<span lang='fa' data-example='incorrect'>x<span data-audio='a.mp3' data-audio-label='y'></span></span>",
+    );
+    const label = result.decoded.find((value) => value.kind === 'label');
+    expect(label).toMatchObject({ value: 'y', spanLang: 'fa' });
+    expect(label?.example).toBeUndefined();
+    expect(result.markedSpans[0]?.text).toBe('x');
+  });
+
   it('links a marked span inside another to its outer span', () => {
     const result = walk(
       "<span lang='fa' data-example='incorrect'>x <span lang='fa' data-example='incorrect'>y</span></span>",

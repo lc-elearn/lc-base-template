@@ -16,7 +16,8 @@ Everything after it still needs Ped's go-ahead. Its §2 is the single list of de
 The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in
 PR 14 (spec §10), as [`../ROADMAP.md`](../ROADMAP.md) says items do.
 
-Last updated 11 December 2026, after PR 2 was merged.
+Last updated 12 December 2026: PR 3 (guard i) built locally and under final review, not
+pushed (TODO §E67).
 
 ## Decided so far
 

@@ -230,8 +230,12 @@ function languageProblems(
     if (keys.has(key)) return [];
     seen.set(piece, keys.add(key));
     const example = run.from?.example;
+    // Only the span's own visible text: a spoken label never inherits the exemption.
     const isExempt =
-      example !== undefined && exempt.has(example) && run.context.lang === example.lang;
+      example !== undefined &&
+      run.from?.kind === 'text' &&
+      exempt.has(example) &&
+      run.context.lang === example.lang;
     return runProblems(run, courseLang)
       .filter((problem) => {
         if (!isExempt || problem.kind !== 'wrong-letter') return true;

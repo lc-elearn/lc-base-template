@@ -28,11 +28,11 @@
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { act, type ComponentType, type ReactElement, useState } from 'react';
+import { act, type ComponentType, type ReactElement, Suspense, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import App from '@/App';
 import CourseHome from '@/components/home/CourseHome';
-import type { ExerciseComponentProps } from '@/exercises/lazy-registry';
+import { EXERCISE_REGISTRY, type ExerciseComponentProps } from '@/exercises/lazy-registry';
 import ConjugationExercise from '@/exercises/conjugation/ConjugationExercise';
 import DictationExercise from '@/exercises/dictation/DictationExercise';
 import DragFillGapsExercise from '@/exercises/drag-fill-gaps/DragFillGapsExercise';
@@ -607,14 +607,23 @@ let counter = 0;
 /** The field-specific action for the probe being rendered, run after mounting. */
 let pendingAction: (() => void) | undefined;
 
+/** One probe, with Math.random seeded for it and restored however it ends. */
 function runProbe(probe: Probe, states: readonly (() => void)[] = GENERIC_STATES): Outcome {
+  const restoreRandom = seedRandom();
+  try {
+    return probeOnce(probe, states);
+  } finally {
+    restoreRandom();
+  }
+}
+
+function probeOnce(probe: Probe, states: readonly (() => void)[]): Outcome {
   counter += 1;
   const sentinel = `qzx${String(counter).padStart(4, '0')}`;
   const expected = probe.expected ?? expectedLang(ruleOf(probe));
   const empty = { allowed: [], unexplained: [], stale: [] };
   let error: string | undefined;
   let found: Occurrence[] = [];
-  seedRandom();
   try {
     const element = probe.render(sentinel);
     if (element === undefined) {
@@ -661,6 +670,43 @@ function runProbe(probe: Probe, states: readonly (() => void)[] = GENERIC_STATES
     ...(error === undefined ? {} : { error }),
   };
 }
+
+/** The real Math.random, captured before any probe seeds it (the restore tests read it). */
+const REAL_RANDOM = Math.random;
+
+/**
+ * Resolve every lazily loaded engine once, inside act, before any probe runs. The page
+ * probes mount `ExerciseHost`, whose engines come from `lazy()` (lazy-registry.ts); a
+ * first render suspends, and the import resolving later, outside act, is what React
+ * warns about once the act environment is on. Resolved here, every later render of an
+ * engine is synchronous, inside its probe's act.
+ */
+async function resolveLazyEngines(): Promise<void> {
+  const PENDING = 'lazy-engines-pending';
+  await act(async () => {
+    mount(
+      <Suspense fallback={<i data-testid={PENDING} />}>
+        {Object.entries(EXERCISE_REGISTRY).map(([type, Engine]) =>
+          Engine === undefined ? null : <Engine key={type} config={exerciseFixture(type)} />,
+        )}
+      </Suspense>,
+    );
+  });
+  for (
+    let tries = 0;
+    tries < 100 && document.querySelector(`[data-testid="${PENDING}"]`);
+    tries += 1
+  ) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+  const pending = document.querySelector(`[data-testid="${PENDING}"]`) !== null;
+  unmountAll();
+  if (pending) throw new Error('the lazy engines did not resolve');
+}
+
+await resolveLazyEngines();
 
 describe('render agreement — each mapped field renders in the map’s language', () => {
   const outcomes = PROBES.map((probe) => runProbe(probe));
@@ -780,6 +826,30 @@ describe('probe isolation: a probe’s verdict does not depend on which probes r
     const alone = probe === undefined ? undefined : runProbe(probe);
     expect(alone?.found.length).toBeGreaterThan(0);
     expect(alone?.unexplained).toEqual([]);
+  });
+});
+
+describe('probe isolation: the seeded Math.random is restored after every probe', () => {
+  const original = REAL_RANDOM;
+
+  it('after a probe that renders', () => {
+    runProbe({ field: 'lo.json:title', render: () => <p>x</p> });
+    expect(Math.random).toBe(original);
+  });
+
+  it('after a probe whose fixture cannot carry the field (early return)', () => {
+    runProbe({ field: 'lo.json:title', render: () => undefined });
+    expect(Math.random).toBe(original);
+  });
+
+  it('after a probe whose render throws', () => {
+    runProbe({
+      field: 'lo.json:title',
+      render: () => {
+        throw new Error('boom');
+      },
+    });
+    expect(Math.random).toBe(original);
   });
 });
 

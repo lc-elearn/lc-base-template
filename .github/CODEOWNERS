@@ -26,9 +26,9 @@
 # The course's own settings (title, language, home-page text): its author's, while the
 # rules they follow, src/config/course.config.ts, stay with the maintainer (TODO §E45).
 /course.json
-# Guard i's register of reviewed teaching examples (RTL PR 3): each entry lets one
-# intentionally wrong letter through, so the maintainer reviews every change. Inside the
-# no-owner block above on purpose: an author may mark an example, only the maintainer
+# Guard i's register of reviewed teaching examples (RTL PR 3): each entry authorises
+# one reviewed marked span, which may hold several intentionally wrong letters, so the
+# maintainer reviews every change. An author may mark an example; only the maintainer
 # lists it (COURSE_GUIDE.md, "What you may edit").
 /text-integrity-examples.json  @pedbad
 

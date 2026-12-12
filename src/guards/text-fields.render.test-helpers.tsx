@@ -8,6 +8,10 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { vi } from 'vitest';
 
+// React's act() checks this flag: without it every act() call warns that the
+// environment is not configured for it (as ListenAlong.test.tsx and others set it).
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
 /** One place a sentinel appears: where, in which language, and the text around it. */
 export interface Occurrence {
   /** `text`, or `@<attribute>` (`@aria-label`, `@title`, `@value`, …). */
@@ -88,17 +92,20 @@ const PROBE_SEED = 0x5eed;
  * without this a probe's layout depends on how many random numbers the probes before
  * it drew. A field action that answers "the first item" wrongly then meets a different
  * first item, and can answer it correctly (the cause of the order dependence Codex
- * found in review). mulberry32: small, fast, deterministic.
+ * found in review). mulberry32: small, fast, deterministic. Returns the restore: the
+ * caller undoes the spy in a `finally`, so the real Math.random is back after every
+ * probe, whether it returned early or threw.
  */
-export function seedRandom(seed: number = PROBE_SEED): void {
+export function seedRandom(seed: number = PROBE_SEED): () => void {
   let state = seed >>> 0;
-  vi.spyOn(Math, 'random').mockImplementation(() => {
+  const spy = vi.spyOn(Math, 'random').mockImplementation(() => {
     state = (state + 0x6d2b79f5) >>> 0;
     let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   });
+  return () => spy.mockRestore();
 }
 
 let root: Root | undefined;

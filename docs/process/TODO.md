@@ -3254,6 +3254,18 @@ rather than the Language Centre's course factory; the maintainer took three smal
       calls `none`, as it did before PR 3. It gives them no rendered language, the Arabic
       and Persian letter rules never read them, and direct asset paths stay excluded.
       It leaves with `RU_LEGACY_RULE_4`, by the same recorded decision.
+    - **Follow-up: the Russian course's 79 stressed strings in implicitly English fields
+      (retires `RU_LEGACY_RULE_4`).** Guard i reads them through `RU_LEGACY_RULE_4`'s
+      clause 2: 69 vocabulary topic headings, 9 intro `content.text` paragraphs and 1
+      gloss, none with explicit language markup (PR 3's scan of the Russian course at
+      `8862d96`). Each is reviewed in the Russian course: Russian text gets a `lang='ru'`
+      span or segment, and English text loses its stray stress mark. No course content
+      changes as part of PR 3. **Retiring the exception:** once that review is done and
+      the template's plain-string engine fields that cannot carry a language (spec §11)
+      have been reviewed, check whether strict effective language alone keeps the
+      protection the course needs (a rescan shows nothing read only by clause 2 or 3, and
+      D7's metadata values no longer need rule 4). Then remove `RU_LEGACY_RULE_4` and D7
+      together, by a recorded maintainer decision after review.
     - **Accessibility: course-language text inside English accessible text.** Found by
       PR 3's render agreement (`src/guards/text-fields.render.test.tsx`) and left as it
       renders. Each is checked in markup only; no screen reader has been tried, so how a

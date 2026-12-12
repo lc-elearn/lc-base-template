@@ -204,5 +204,8 @@ exactly (every run, nested formatting included), plus `occurrence` (1-based) whe
 field holds the same marked text more than once. It exempts that span's `wrong-letter`
 problems in the span's own language and nothing else: rules 1–3, rule 4 and the bidi rule
 still read it, a nested language span is checked as usual, and a hover card opened from
-inside it is not exempt. Unlisted, stale, duplicate, ambiguous and nested examples fail,
+inside it is not exempt. A spoken label inside the span (an audio icon's
+`data-audio-label`) is not part of its registered text and never inherits the
+exemption: it keeps the span's language and every rule reads it, and its wrong letters
+never count as the example's own. Unlisted, stale, duplicate, ambiguous and nested examples fail,
 and so does a listed span with no wrong letter to excuse (`example-without-violation`).

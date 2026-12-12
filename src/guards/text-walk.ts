@@ -65,6 +65,8 @@ export interface DecodedValue {
    * The marked teaching-example span (`data-example='incorrect'`) this value sits in,
    * when that span is its NEAREST language span. A language span nested inside the
    * marked one starts a run of its own, with no example (plan, "matching semantics").
+   * Only `text` and `attribute` values carry it: a spoken `data-audio-label` keeps the
+   * span's language but never the example, since the registered text leaves it out.
    */
   readonly example?: MarkedSpan;
 }
@@ -237,7 +239,9 @@ function fromNodes(
                   kind: 'label' as const,
                   name: 'data-audio-label',
                   value: node.label,
-                  ...inSpan,
+                  // Its language, never the example: a spoken label is not part of the
+                  // span's registered text (textOf skips it), so it was never reviewed.
+                  ...(scope.spanLang === undefined ? {} : { spanLang: scope.spanLang }),
                 },
               ]),
         ];

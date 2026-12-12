@@ -380,6 +380,34 @@ describe('the repository check and the sweep agree on rule 4 (one effective-lang
     expect(repositoryProblems(course)).toEqual([]);
   });
 
+  it('agrees with the sweep on audio labels inside a listed teaching example', () => {
+    const kaf = '\u0643\u062A\u0627\u0628';
+    const label = "<span data-audio='audio/example.mp3' data-audio-label='\u064A'></span>";
+    const course = writeCourse({
+      'course.json': courseJson('ar'),
+      [`${LO}/lo.json`]: loJson(['00-prose']),
+      ...block('00-prose', 'prose', {
+        text: [`<span lang='fa' data-example='incorrect'>${kaf}${label}</span>`],
+      }),
+      'text-integrity-examples.json': {
+        examples: [
+          {
+            file: `${LO}/blocks/00-prose/block.json`,
+            field: '/content/text/0',
+            lang: 'fa',
+            text: kaf,
+            rule: 'wrong-letter',
+            reason: 'The Arabic kaf, shown as the letter not to type in Persian.',
+          },
+        ],
+      },
+    });
+    const letters = (problems: readonly string[]) =>
+      problems.filter((problem) => problem.includes('wrong-letter')).length;
+    expect(sweepCourse(course).filter((p) => p.kind === 'wrong-letter')).toHaveLength(1);
+    expect(letters(repositoryProblems(course))).toBe(1);
+  });
+
   it('keeps the asset-path exclusion and rules 1–3 for any language', () => {
     const course = ru({
       ...block('00-prose', 'prose', {

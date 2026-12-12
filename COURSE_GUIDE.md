@@ -63,7 +63,8 @@ show learners what not to type. The check that catches wrong letters (guard i) f
 unless it is marked and listed. Mark it in the text,
 `<span lang='fa' data-example='incorrect'>…</span>`, and ask the maintainer to list it in
 `text-integrity-examples.json` with the reason; until then the checks fail, naming the
-span. Only that span's wrong letters are let through; every other check still reads it.
+span. Only the wrong letters in that span's visible text are let through; every other
+check still reads it, and an audio icon's spoken label inside it is checked as usual.
 
 If a lesson seems to need a change outside its own two or three folders, **stop and ask
 the maintainer**: it usually means the content model needs extending, which is done once

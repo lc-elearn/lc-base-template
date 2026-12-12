@@ -6,8 +6,10 @@
  * word. The author marks it in the text, `<span lang='fa' data-example='incorrect'>…</span>`,
  * and the maintainer lists it in the course root's `text-integrity-examples.json`
  * (CODEOWNERS: maintainer-owned). Only a span that is both marked and listed is exempt,
- * and only from `wrong-letter` problems in runs whose nearest language span is that span,
- * in its own language. Every other rule still fires inside it.
+ * and only from `wrong-letter` problems in visible text runs whose nearest language span
+ * is that span, in its own language. Every other rule still fires inside it. A spoken
+ * label inside it (`data-audio-label`) is outside its registered text and never shares
+ * the exemption, nor earns its required violation (Codex review of Checkpoint 4).
  *
  * IDENTITY. `(file, field, lang, text, occurrence)`: `field` the JSON pointer of the string,
  * `text` the span's whole decoded text exactly (every run, nested formatting and nested
