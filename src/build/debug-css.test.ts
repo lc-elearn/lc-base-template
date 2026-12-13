@@ -15,6 +15,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { unscannedDirsFrom } from './source-negation';
 
 const SRC = path.resolve(import.meta.dirname, '..');
 const read = (relative: string): string => readFileSync(path.join(SRC, relative), 'utf-8');
@@ -47,6 +48,12 @@ describe('debug pages have their own stylesheet', () => {
     DEBUG_FOLDERS.forEach((folder) => {
       expect(debugCss).not.toContain(`@source not "${folder}"`);
     });
+  });
+
+  // The debug sheet runs its own scan, so it needs its own exclusion: guard tests spell
+  // the utilities they check for, and no debug page uses them (RTL PR 4, P4-12).
+  it('debug.css does not scan src/guards/ either', () => {
+    expect(unscannedDirsFrom(read('debug.css'))).toContain('src/guards/');
   });
 
   it.each([

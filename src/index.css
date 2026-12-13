@@ -39,6 +39,13 @@
    scanned there, so nothing that styles the docs hub lives under `docs/`. */
 @source not "../docs";
 
+/* The guards are Node-only checks that style nothing, but their tests spell the very
+   utilities they look for, and Tailwind read every one into this sheet, so rules that
+   only a guard test mentioned shipped to every LO page. RTL PR 4, decision P4-12.
+   Comments are scanned too: name no utility here. debug.css excludes the folder as well.
+   Pinned by src/build/source-negation.test.ts. */
+@source not "./guards";
+
 /* The debug pages (sandbox, exercise showcase, UI showcase, code style, CULP syllabi,
    Claude skills) are never deployed, so their
    classes must not ride in the sheet every LO page loads. `debug.css` imports this file

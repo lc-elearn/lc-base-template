@@ -53,6 +53,16 @@ describe('the @source not list', () => {
   });
 });
 
+// The guards are Node-only checks that style nothing, but their tests spell the very
+// utilities they check for, and Tailwind shipped what only they mentioned in main-*.css
+// (RTL PR 4, decision P4-12). This file is scanned too, so it names no utility. Read
+// through the same parser as the list above, so a commented-out line does not count.
+describe('guard sources stay out of the main scan', () => {
+  it('index.css does not scan src/guards/', () => {
+    expect(unscannedDirsFrom(readIndexCss())).toContain('src/guards/');
+  });
+});
+
 describe('floors — a rename or a moved folder must fail loudly, not pass vacuously', () => {
   // Guard d's lesson: a collector that silently finds nothing reports green.
   it('found the ui folder and the app sources', () => {
