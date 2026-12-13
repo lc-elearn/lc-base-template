@@ -36,10 +36,11 @@ export const EXERCISE_TYPE_KEYS = [
 export type ExerciseType = (typeof EXERCISE_TYPE_KEYS)[number];
 
 /**
- * The engines a right-to-left course may use (RTL spec §5.5). In a course whose language
- * runs right to left, an exercise of any other type fails the load. Empty until the
- * approved engine waves add to it, each in its own PR (spec §10, PRs 10–13). The docs
- * list it from here, written by `bun run docs:rtl-engines`; nobody keeps a second copy.
+ * The engines a right-to-left course may use (RTL spec §5.5). Spec §5.5 makes an
+ * exercise of any other type fail the load in a course whose language runs right to
+ * left; that check is not wired yet, so for now this list only feeds the docs. Empty
+ * until the approved engine waves across PRs 10–13 add to it (spec §10). The docs list
+ * it from here, written by `bun run docs:rtl-engines`; nobody keeps a second copy.
  */
 export const RTL_SUPPORTED: readonly ExerciseType[] = [];
 

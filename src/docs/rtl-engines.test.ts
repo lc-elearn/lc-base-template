@@ -5,9 +5,10 @@
  * Simulated support lives here only: the lists passed to `renderRtlEngines` below are test
  * data. The shipped list, `RTL_SUPPORTED`, stays empty until an engine PR adds to it.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { RTL_SUPPORTED, RTL_SUPPORTED_DOC } from '../config/exercise-types';
 import {
   REPO_ROOT,
@@ -17,6 +18,7 @@ import {
   RTL_ENGINES_START,
   renderRtlEngines,
   spliceRtlEngines,
+  writeRtlEnginesFile,
 } from './rtl-engines';
 
 const EMPTY_STATE = 'No exercise engines are currently supported in right-to-left courses.';
@@ -208,5 +210,98 @@ describe('D5: the link the gate will print', () => {
   it('points at a heading that appears exactly once', () => {
     const lines = readFileSync(RTL_ENGINES_PATH, 'utf8').split('\n');
     expect(lines.filter((line) => line === '## Supported engines')).toHaveLength(1);
+  });
+});
+
+/**
+ * B1 (Codex, CP1 review): section boundaries are Markdown's, not a regex's. Each case
+ * below was accepted by the first CP1 splice, which then deleted the other section's
+ * heading lying between the markers.
+ */
+const START = '<!-- rtl-engines:start -->';
+const END = '<!-- rtl-engines:end -->';
+const BETWEEN = (inner: readonly string[]): string =>
+  sample(['## Supported engines', '', START, '', 'old body', '', ...inner, '', END]);
+
+describe('B1: real Markdown section boundaries', () => {
+  const boundaries: readonly (readonly [string, readonly string[]])[] = [
+    ['an H2 indented by three spaces', ['   ## Other section', '', 'Other text.']],
+    ['an H2 with a tab after the hashes', ['##\tOther section', '', 'Other text.']],
+    ['a Setext H1', ['Other section', '=============', '', 'Other text.']],
+    ['a Setext H2', ['Other section', '-------------', '', 'Other text.']],
+  ];
+
+  it.each(boundaries)('ends the section at %s, so markers across it are refused', (_n, inner) => {
+    expect(() => spliceRtlEngines(BETWEEN(inner), 'new body')).toThrow(
+      /inside the "## Supported engines" section/,
+    );
+  });
+
+  it('keeps an H3 subordinate: a subheading before the markers stays in the section', () => {
+    const doc = sample(['## Supported engines', '', '### Detail', '', START, '', 'old', '', END]);
+    expect(spliceRtlEngines(doc, 'new body')).toContain(`${START}\n\nnew body\n\n${END}`);
+  });
+
+  it('refuses a heading and markers that exist only inside a fenced code example', () => {
+    const doc = sample(['```md', '## Supported engines', '', START, '', 'old', '', END, '```']);
+    expect(() => spliceRtlEngines(doc, 'new body')).toThrow(/exactly one "## Supported engines"/);
+  });
+
+  it('refuses markers that exist only inside a code example within the section', () => {
+    const doc = sample(['## Supported engines', '', '```md', START, '', 'old', '', END, '```']);
+    expect(() => spliceRtlEngines(doc, 'new body')).toThrow(/outside any code block/);
+  });
+
+  it('refuses a Supported engines heading not written in the canonical form', () => {
+    const doc = sample(['  ## Supported engines', '', START, '', 'old', '', END]);
+    expect(() => spliceRtlEngines(doc, 'new body')).toThrow(/exactly one "## Supported engines"/);
+  });
+
+  it('refuses a second Supported engines section written as a Setext heading', () => {
+    const doc = `${VALID}\nSupported engines\n-----------------\n\nMore.\n`;
+    expect(() => spliceRtlEngines(doc, 'new body')).toThrow(/exactly one "## Supported engines"/);
+  });
+
+  it('refuses CR line endings, which would shift every line number', () => {
+    expect(() => spliceRtlEngines(VALID.replaceAll('\n', '\r\n'), 'new body')).toThrow(/LF/);
+  });
+});
+
+describe('B1: writeRtlEnginesFile leaves a refused file byte-identical', () => {
+  let dir = '';
+  afterEach(() => {
+    if (dir !== '') rmSync(dir, { recursive: true, force: true });
+    dir = '';
+  });
+  const tempFile = (content: string): string => {
+    dir = mkdtempSync(path.join(tmpdir(), 'rtl-engines-'));
+    const file = path.join(dir, 'RIGHT-TO-LEFT.md');
+    writeFileSync(file, content);
+    return file;
+  };
+
+  it('writes nothing when a real heading lies between the markers', () => {
+    const original = BETWEEN(['   ## Other section', '', 'Other text.']);
+    const file = tempFile(original);
+    const before = readFileSync(file);
+    expect(() => writeRtlEnginesFile(file, [])).toThrow();
+    expect(readFileSync(file).equals(before)).toBe(true);
+    expect(readFileSync(file, 'utf8')).toContain('   ## Other section');
+  });
+
+  it('writes nothing when the section exists only inside a code example', () => {
+    const file = tempFile(sample(['```md', '## Supported engines', START, END, '```']));
+    const before = readFileSync(file);
+    expect(() => writeRtlEnginesFile(file, [])).toThrow();
+    expect(readFileSync(file).equals(before)).toBe(true);
+  });
+
+  it('writes a valid file once, then leaves it byte-identical on a second run', () => {
+    const file = tempFile(VALID);
+    expect(writeRtlEnginesFile(file, [])).toBe(true);
+    const once = readFileSync(file);
+    expect(writeRtlEnginesFile(file, [])).toBe(false);
+    expect(readFileSync(file).equals(once)).toBe(true);
+    expect(once.toString('utf8')).toContain(`${START}\n\n${renderRtlEngines([])}\n\n${END}`);
   });
 });

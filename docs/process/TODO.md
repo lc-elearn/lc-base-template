@@ -3428,7 +3428,10 @@ rather than the Language Centre's course factory; the maintainer took three smal
       [`RIGHT-TO-LEFT.md` "Supported engines"](RIGHT-TO-LEFT.md#supported-engines)
       section, whose marked region `bun run docs:rtl-engines` writes from the list
       (`src/docs/rtl-engines.ts`, `scripts/rtl-engines-doc.ts`); tests R0 and D1–D5. No
-      load-time check yet.
+      load-time check yet. Codex's review of `d349418` held it on one defect (B1: the
+      section boundary missed indented, tab and Setext headings and fenced examples);
+      a corrective commit reads boundaries through markdown-it's parse, with regression
+      tests and a file-safety check.
     - **CP2, the gate in `loadExercise`: not started**; needs Ped's go-ahead.
     - `RTL_SUPPORTED` ships empty; the showcase's handling of unsupported engines is PR 6's
       (spec §5.7). Pushing, the PR and merging need Ped's go-ahead. **Follow-up, a separate
