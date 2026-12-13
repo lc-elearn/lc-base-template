@@ -26,6 +26,16 @@
  *     `function renderMobileRow`).
  * So inserting lines above a string does not change its owner, and moving it to another
  * element does.
+ *
+ * CLASS COMPOSITION (Codex's review, R4). The object keys of a `cn()` or `clsx()` call
+ * are class names (`cn({ 'ml-4': active })`), read as strings with the owner the call
+ * has. Only those two callees, the ones this repository uses: any other object's keys,
+ * `cva()` variant names included, stay data.
+ *
+ * STYLE NAMES IN SCOPE (R5). `style={name}` makes a style of the object `name`
+ * resolves to: the nearest enclosing block, function body or file that declares it,
+ * a parameter of the same name shadowing it. Lexical scope is all this resolves; a
+ * `var` hoisted out of a nested block is not followed, and is not a style.
  */
 import ts from 'typescript';
 
@@ -111,6 +121,72 @@ const isStyleAccess = (node: ts.Node): boolean =>
 
 const mentionsCssProperties = (type: ts.TypeNode | undefined, source: ts.SourceFile): boolean =>
   type !== undefined && /\bCSSProperties\b/.test(type.getText(source));
+
+/** Calls whose object arguments' keys are class names. */
+const CLASS_COMPOSERS: ReadonlySet<string> = new Set(['cn', 'clsx']);
+
+/** The object is an argument of `cn()` / `clsx()`, through arrays, `( )`, `?:`, `&&`, `||`, `??`. */
+function isClassComposition(object: ts.ObjectLiteralExpression): boolean {
+  let n: ts.Node = object.parent;
+  while (
+    ts.isParenthesizedExpression(n) ||
+    ts.isArrayLiteralExpression(n) ||
+    ts.isConditionalExpression(n) ||
+    (ts.isBinaryExpression(n) &&
+      [
+        ts.SyntaxKind.AmpersandAmpersandToken,
+        ts.SyntaxKind.BarBarToken,
+        ts.SyntaxKind.QuestionQuestionToken,
+      ].includes(n.operatorToken.kind))
+  )
+    n = n.parent;
+  return (
+    ts.isCallExpression(n) &&
+    ts.isIdentifier(n.expression) &&
+    CLASS_COMPOSERS.has(n.expression.text)
+  );
+}
+
+/** The binding name declares `text` (`s`, `{ s }`, `[s]`). */
+function binds(name: ts.BindingName, text: string): boolean {
+  if (ts.isIdentifier(name)) return name.text === text;
+  return name.elements.some((e) => !ts.isOmittedExpression(e) && binds(e.name, text));
+}
+
+/** The declaration an identifier resolves to by lexical scope, if it is a variable. */
+function resolveVariable(id: ts.Identifier): ts.VariableDeclaration | undefined {
+  const text = id.text;
+  const inList = (list: ts.VariableDeclarationList): ts.VariableDeclaration | null | undefined => {
+    const d = list.declarations.find((x) => binds(x.name, text));
+    return d === undefined ? undefined : ts.isIdentifier(d.name) ? d : null;
+  };
+  for (let n: ts.Node | undefined = id.parent; n; n = n.parent) {
+    if (ts.isFunctionLike(n) && n.parameters.some((p) => binds(p.name, text))) return undefined;
+    if (ts.isCatchClause(n) && n.variableDeclaration && binds(n.variableDeclaration.name, text))
+      return undefined;
+    if (
+      (ts.isForStatement(n) || ts.isForOfStatement(n) || ts.isForInStatement(n)) &&
+      n.initializer &&
+      ts.isVariableDeclarationList(n.initializer)
+    ) {
+      const found = inList(n.initializer);
+      if (found !== undefined) return found ?? undefined;
+    }
+    if (ts.isBlock(n) || ts.isSourceFile(n) || ts.isModuleBlock(n) || ts.isCaseOrDefaultClause(n)) {
+      for (const st of n.statements) {
+        if (ts.isVariableStatement(st)) {
+          const found = inList(st.declarationList);
+          if (found !== undefined) return found ?? undefined;
+        } else if (
+          (ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st)) &&
+          st.name?.text === text
+        )
+          return undefined;
+      }
+    }
+  }
+  return undefined;
+}
 
 /** Read one file. Throws `TsParseError` if it has syntax errors. */
 export function parseTs(fileName: string, text: string): TsSource {
@@ -199,19 +275,20 @@ export function parseTs(fileName: string, text: string): TsSource {
     return { kind: 'code', within: within(node) };
   };
 
-  // Names a `style={name}` attribute refers to: their const objects are styles.
-  const styleNames = new Set<string>();
-  const findStyleNames = (node: ts.Node): void => {
+  // The declarations a `style={name}` attribute resolves to: their objects are styles.
+  const styleDeclarations = new Set<ts.VariableDeclaration>();
+  const findStyleDeclarations = (node: ts.Node): void => {
     if (ts.isJsxAttribute(node) && node.name.getText(source) === 'style') {
       const expr =
         node.initializer && ts.isJsxExpression(node.initializer)
           ? node.initializer.expression
           : undefined;
-      if (expr && ts.isIdentifier(expr)) styleNames.add(expr.text);
+      const declaration = expr && ts.isIdentifier(expr) ? resolveVariable(expr) : undefined;
+      if (declaration) styleDeclarations.add(declaration);
     }
-    ts.forEachChild(node, findStyleNames);
+    ts.forEachChild(node, findStyleDeclarations);
   };
-  findStyleNames(source);
+  findStyleDeclarations(source);
 
   const isStyleObject = (object: ts.ObjectLiteralExpression): boolean => {
     let n: ts.Node = object.parent;
@@ -224,10 +301,7 @@ export function parseTs(fileName: string, text: string): TsSource {
     )
       return true;
     if (ts.isVariableDeclaration(n)) {
-      return (
-        mentionsCssProperties(n.type, source) ||
-        (ts.isIdentifier(n.name) && styleNames.has(n.name.text))
-      );
+      return mentionsCssProperties(n.type, source) || styleDeclarations.has(n);
     }
     return false;
   };
@@ -256,12 +330,17 @@ export function parseTs(fileName: string, text: string): TsSource {
     else if (ts.isTemplateTail(node)) pushString(node, node.text, true, false);
     else if (ts.isObjectLiteralExpression(node)) {
       const style = isStyleObject(node);
+      const classes = isClassComposition(node);
       for (const prop of node.properties) {
         const name =
           ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop)
             ? prop.name
             : undefined;
         if (!name || ts.isComputedPropertyName(name) || ts.isPrivateIdentifier(name)) continue;
+        if (classes) {
+          pushString(name, name.text, false, false);
+          continue;
+        }
         const value = ts.isPropertyAssignment(prop) ? literalText(prop.initializer) : null;
         keys.push({ key: name.text, value, line: lineOf(prop), owner: ownerOf(prop), style });
       }

@@ -11,6 +11,9 @@
  * translations (centring and animation), shadows (separator geometry), gradients and
  * clip-paths, a single `var()` standing for several values, shared roots in a dynamic
  * class (`text-${x}` is also colours and sizes), custom properties (judged where read).
+ *
+ * OWN ENTRIES ONLY. Every table is a `Map` or a `Set`, so `constructor` or `__proto__`
+ * never finds `Object.prototype` and passes for a rule (Codex's review, R3).
  */
 
 /** One rule firing on one declaration, token or style. */
@@ -23,56 +26,58 @@ export interface RuleHit {
 const NO_LOGICAL = 'position it by direction in code';
 
 /** Physical properties and their logical replacement. Any value fails. */
-const SIDE_PROPS: Readonly<Record<string, string>> = (() => {
-  const map: Record<string, string> = {
-    left: 'inset-inline-start',
-    right: 'inset-inline-end',
-    'border-top-left-radius': 'border-start-start-radius',
-    'border-top-right-radius': 'border-start-end-radius',
-    'border-bottom-left-radius': 'border-end-start-radius',
-    'border-bottom-right-radius': 'border-end-end-radius',
-  };
+const SIDE_PROPS: ReadonlyMap<string, string> = (() => {
+  const map = new Map<string, string>([
+    ['left', 'inset-inline-start'],
+    ['right', 'inset-inline-end'],
+    ['border-top-left-radius', 'border-start-start-radius'],
+    ['border-top-right-radius', 'border-start-end-radius'],
+    ['border-bottom-left-radius', 'border-end-start-radius'],
+    ['border-bottom-right-radius', 'border-end-end-radius'],
+  ]);
   const sides = [
     ['left', 'start'],
     ['right', 'end'],
   ] as const;
   for (const [side, logical] of sides) {
     for (const base of ['margin', 'padding', 'scroll-margin', 'scroll-padding', 'border']) {
-      map[`${base}-${side}`] = `${base}-inline-${logical}`;
+      map.set(`${base}-${side}`, `${base}-inline-${logical}`);
     }
     for (const part of ['width', 'style', 'color'])
-      map[`border-${side}-${part}`] = `border-inline-${logical}-${part}`;
+      map.set(`border-${side}-${part}`, `border-inline-${logical}-${part}`);
   }
   return map;
 })();
 
+type Side = 'left' | 'right';
+
 /** Properties whose `left` / `right` keyword has a logical one. */
-const SIDE_VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'text-align': { left: 'start', right: 'end' },
-  float: { left: 'inline-start', right: 'inline-end' },
-  clear: { left: 'inline-start', right: 'inline-end' },
-};
+const SIDE_VALUES: ReadonlyMap<string, Readonly<Record<Side, string>>> = new Map([
+  ['text-align', { left: 'start', right: 'end' }],
+  ['float', { left: 'inline-start', right: 'inline-end' }],
+  ['clear', { left: 'inline-start', right: 'inline-end' }],
+]);
 
 /** Position properties: a side keyword fails, and there is no logical keyword. */
-const POSITION_PROPS = [
+const POSITION_PROPS: ReadonlySet<string> = new Set([
   'background-position',
   'background-position-x',
   'object-position',
   'mask-position',
   'transform-origin',
-];
+]);
 
 /** Four-value shorthands whose second and fourth values are the right and left sides. */
-const FOUR_SIDES: Readonly<Record<string, string>> = {
-  margin: 'margin-inline-start / -end',
-  padding: 'padding-inline-start / -end',
-  inset: 'inset-inline-start / -end',
-  'border-width': 'border-inline-start-width / -end-width',
-  'border-style': 'border-inline-start-style / -end-style',
-  'border-color': 'border-inline-start-color / -end-color',
-  'scroll-margin': 'scroll-margin-inline-start / -end',
-  'scroll-padding': 'scroll-padding-inline-start / -end',
-};
+const FOUR_SIDES: ReadonlyMap<string, string> = new Map([
+  ['margin', 'margin-inline-start / -end'],
+  ['padding', 'padding-inline-start / -end'],
+  ['inset', 'inset-inline-start / -end'],
+  ['border-width', 'border-inline-start-width / -end-width'],
+  ['border-style', 'border-inline-start-style / -end-style'],
+  ['border-color', 'border-inline-start-color / -end-color'],
+  ['scroll-margin', 'scroll-margin-inline-start / -end'],
+  ['scroll-padding', 'scroll-padding-inline-start / -end'],
+]);
 
 /** Split at top-level separators: never inside `()`, `[]` or quotes. Empty parts dropped. */
 export function splitTop(value: string, separators: string): string[] {
@@ -127,16 +132,16 @@ export function checkDeclaration(property: string, value: string): RuleHit | nul
   if (prop === '' || prop.startsWith('--') || prop.startsWith('@')) return null;
   const v = value.replace(/!\s*important\s*$/i, '').trim();
   const detail = `${property.trim()}: ${value.trim()}`;
-  const logicalProp = SIDE_PROPS[prop];
+  const logicalProp = SIDE_PROPS.get(prop);
   if (logicalProp) return { rule: 'physical-prop', detail, replacement: `use \`${logicalProp}\`` };
   const words = splitTop(v.toLowerCase(), ' \t\n,');
-  const side = words.find((w) => w === 'left' || w === 'right');
-  const keywords = SIDE_VALUES[prop];
+  const side = words.find((w): w is Side => w === 'left' || w === 'right');
+  const keywords = SIDE_VALUES.get(prop);
   if (keywords && side)
     return { rule: 'physical-value', detail, replacement: `use \`${prop}: ${keywords[side]}\`` };
-  if (POSITION_PROPS.includes(prop) && side)
+  if (POSITION_PROPS.has(prop) && side)
     return { rule: 'physical-value', detail, replacement: NO_LOGICAL };
-  const longhands = FOUR_SIDES[prop];
+  const longhands = FOUR_SIDES.get(prop);
   if (longhands) {
     const parts = splitTop(v, ' \t\n');
     if (parts.length === 4 && parts[1] !== parts[3]) {
@@ -175,49 +180,83 @@ const ROOTS: readonly (readonly [string, string, 'space' | 'radius' | 'border'])
   ['pr', 'pe', 'space'],
 ];
 
-/** What Tailwind accepts after a root: never prose such as `right-aligned`. */
+/**
+ * What Tailwind accepts after a root: never prose such as `right-aligned`. `border`: a
+ * width (`2`, `[3px]`), or a colour, any theme name (`muted-foreground`, `chart-1`), with
+ * an optional opacity (`/60`, `/[0.3]`, `/(--a)`), as Tailwind 4.3.1 compiles this theme
+ * (R1). A grammar, not a theme lookup, so this file stays pure.
+ */
+const OPACITY = String.raw`(\/(\d{1,3}|\[[^\]]+\]|\([^)]+\)))?`;
 const VALUE: Readonly<Record<'space' | 'radius' | 'border', RegExp>> = {
   space: /^(\d+(\.\d+)?|\d+\/\d+|px|auto|full)$/,
   radius: /^(none|xs|sm|md|lg|xl|[2-4]xl|full)$/,
-  border: /^(\d+|[a-z]+(-\d{2,3})?(\/(\d{1,3}|\[[^\]]+\]))?)$/,
+  border: new RegExp(
+    String.raw`^(\d+|[a-z]+(-[a-z0-9]+)*${OPACITY}|(\[[^\]]+\]|\([^)]+\))${OPACITY})$`,
+  ),
 };
 
 /** Whole utilities naming a side, with their logical form (`null`: none exists). */
-const EXACT: Readonly<Record<string, string | null>> = (() => {
-  const map: Record<string, string | null> = {
-    'text-left': 'text-start',
-    'text-right': 'text-end',
-    'float-left': 'float-start',
-    'float-right': 'float-end',
-    'clear-left': 'clear-start',
-    'clear-right': 'clear-end',
-  };
+const EXACT: ReadonlyMap<string, string | null> = (() => {
+  const map = new Map<string, string | null>([
+    ['text-left', 'text-start'],
+    ['text-right', 'text-end'],
+    ['float-left', 'float-start'],
+    ['float-right', 'float-end'],
+    ['clear-left', 'clear-start'],
+    ['clear-right', 'clear-end'],
+  ]);
   for (const [root, logical] of ROOTS)
-    if (root.startsWith('rounded-') || root.startsWith('border-')) map[root] = logical;
+    if (root.startsWith('rounded-') || root.startsWith('border-')) map.set(root, logical);
   for (const base of ['bg', 'object', 'origin']) {
     for (const side of ['left', 'right']) {
-      map[`${base}-${side}`] = null;
+      map.set(`${base}-${side}`, null);
       for (const edge of ['top', 'bottom']) {
-        if (base !== 'origin') map[`${base}-${side}-${edge}`] = null;
-        map[`${base}-${edge}-${side}`] = null;
+        if (base !== 'origin') map.set(`${base}-${side}-${edge}`, null);
+        map.set(`${base}-${edge}-${side}`, null);
       }
     }
   }
   return map;
 })();
 
-/** Roots whose arbitrary value is a shorthand to check for asymmetry. */
-const ARBITRARY_SHORTHANDS: Readonly<Record<string, string>> = {
-  p: 'padding',
-  m: 'margin',
-  inset: 'inset',
-  'scroll-m': 'scroll-margin',
-  'scroll-p': 'scroll-padding',
-  border: 'border-width',
-  rounded: 'border-radius',
-};
-
 const fromArbitrary = (value: string): string => splitTop(value, '_').join(' ');
+
+/**
+ * Roots whose arbitrary value is a position, and the property Tailwind 4.3.1 emits. In
+ * `bg-[…]` / `mask-[…]` a top-level side word can only be a position; a hint other than
+ * `position:` is another property.
+ */
+const ARBITRARY_POSITIONS: readonly (readonly [string, string])[] = [
+  ['bg-position', 'background-position'],
+  ['mask-position', 'mask-position'],
+  ['object', 'object-position'],
+  ['origin', 'transform-origin'],
+  ['bg', 'background-position'],
+  ['mask', 'mask-position'],
+];
+
+function arbitraryPosition(utility: string): RuleHit | null {
+  for (const [root, property] of ARBITRARY_POSITIONS) {
+    if (!utility.startsWith(`${root}-[`) || !utility.endsWith(']')) continue;
+    const inner = utility.slice(root.length + 2, -1);
+    const hint = /^([a-z-]+):/.exec(inner);
+    if (hint && hint[1] !== 'position') return null;
+    const value = hint ? inner.slice(hint[0].length) : inner;
+    return checkDeclaration(property, fromArbitrary(value));
+  }
+  return null;
+}
+
+/** Roots whose arbitrary value is a shorthand to check for asymmetry. */
+const ARBITRARY_SHORTHANDS: ReadonlyMap<string, string> = new Map([
+  ['p', 'padding'],
+  ['m', 'margin'],
+  ['inset', 'inset'],
+  ['scroll-m', 'scroll-margin'],
+  ['scroll-p', 'scroll-padding'],
+  ['border', 'border-width'],
+  ['rounded', 'border-radius'],
+]);
 
 /** One Tailwind class token: the side it names, if any. */
 export function checkToken(token: string): RuleHit | null {
@@ -248,8 +287,8 @@ export function checkToken(token: string): RuleHit | null {
       replacement: hit.replacement,
     };
   }
-  if (utility in EXACT) {
-    const logical = EXACT[utility];
+  if (EXACT.has(utility)) {
+    const logical = EXACT.get(utility);
     return {
       rule: 'physical-utility',
       detail: token,
@@ -267,7 +306,9 @@ export function checkToken(token: string): RuleHit | null {
       };
     }
   }
-  for (const [root, property] of Object.entries(ARBITRARY_SHORTHANDS)) {
+  const position = arbitraryPosition(utility);
+  if (position) return { rule: 'physical-arbitrary', detail: token, replacement: NO_LOGICAL };
+  for (const [root, property] of ARBITRARY_SHORTHANDS) {
     const value =
       utility.startsWith(`${root}-[`) && utility.endsWith(']')
         ? utility.slice(root.length + 2, -1)
@@ -313,27 +354,23 @@ const camel = (prop: string): string =>
 export function checkStyleKey(key: string, value: string | null, style: boolean): RuleHit | null {
   const isCamel = !key.includes('-');
   const prop = isCamel ? kebab(key) : key.toLowerCase();
-  const logical = SIDE_PROPS[prop];
+  const logical = SIDE_PROPS.get(prop);
   const detail = value === null ? key : `${key}: '${value}'`;
-  if (logical && prop !== 'left' && prop !== 'right' && (isCamel || style)) {
-    return {
-      rule: 'physical-style',
-      detail,
-      replacement: `use \`${isCamel ? camel(logical) : logical}\``,
-    };
+  // A side key in any object when camelCase (`marginLeft`); `left` / `right` only in a style.
+  if (logical && (style || (isCamel && prop !== 'left' && prop !== 'right'))) {
+    const replacement = `use \`${isCamel ? camel(logical) : logical}\``;
+    return { rule: 'physical-style', detail, replacement };
   }
   if (!style) return null;
-  if (logical)
-    return {
-      rule: 'physical-style',
-      detail,
-      replacement: `use \`${isCamel ? camel(logical) : logical}\``,
-    };
   const hit = value === null ? null : checkDeclaration(prop, value);
   return hit ? { rule: 'physical-style', detail, replacement: hit.replacement } : null;
 }
 
-/** A write to an inline style: `el.style.x =`, `setProperty`, `cssText`. */
+/**
+ * A write to an inline style: `el.style.x =`, `setProperty`, `cssText`. Every finding
+ * the shared declaration checker makes is kept, asymmetric shorthands included, so a
+ * write and a style key judge the same declaration alike (Codex's review, R2).
+ */
 export function checkStyleWrite(
   kind: 'assign' | 'setProperty' | 'cssText',
   property: string,
@@ -355,7 +392,5 @@ export function checkStyleWrite(
   const hit = checkDeclaration(prop, value ?? '');
   const detail =
     kind === 'setProperty' ? `style.setProperty('${property}', …)` : `style.${property} =`;
-  return hit && (hit.rule === 'physical-prop' || hit.rule === 'physical-value')
-    ? [{ ...hit, rule: 'physical-style', detail }]
-    : [];
+  return hit ? [{ ...hit, rule: 'physical-style', detail }] : [];
 }
