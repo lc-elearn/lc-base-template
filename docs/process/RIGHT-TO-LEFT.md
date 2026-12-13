@@ -21,13 +21,14 @@ after Codex's independent review; `main` `8113740`, tree `153fa1e` (the approved
 with CI and Pages green on `main` after the merge. Ped closed all four of its checkpoints
 (TODO E67). **PR 5 (the `RTL_SUPPORTED` gate) is in progress**: plan
 [`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md), revision 2, approved by Ped
-2026-12-13 after Codex's review; its first checkpoint (the plan) is under review, and each
-later checkpoint needs Ped's go-ahead. The spec's §2 is the single list of decisions, so this file
+2026-12-13 after Codex's review. Its first checkpoint (the plan) is closed; the second,
+the [supported-engine list](#supported-engines) below, is under review; the load-time
+check itself is the third, and each checkpoint needs Ped's go-ahead. The spec's §2 is the single list of decisions, so this file
 only summarises them.
 The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in
 PR 14 (spec §10), as [`../ROADMAP.md`](../ROADMAP.md) says items do.
 
-Last updated 13 December 2026, when PR 5's plan was approved.
+Last updated 13 December 2026, at PR 5's second checkpoint.
 
 ## Decided so far
 
@@ -60,6 +61,20 @@ Last updated 13 December 2026, when PR 5's plan was approved.
 2. The brief it answers: `~/Desktop/___/LC-Base-Template-RTL-Review-Brief.md` (outside
    the repo).
 3. The old Arabic lessons below: `~/Desktop/___/arabic/*.zip` (outside the repo).
+
+## Supported engines
+
+A course whose language runs right to left may use only the exercise engines listed here
+(spec §5.5). The list is `RTL_SUPPORTED` in `src/config/exercise-types.ts`; the lines
+between the markers below are written from it by `bun run docs:rtl-engines`, and a test
+fails if they disagree, so edit the list, never these lines. Engines join it in the
+approved engine waves across PRs 10–13 (spec §10).
+
+<!-- rtl-engines:start -->
+
+No exercise engines are currently supported in right-to-left courses.
+
+<!-- rtl-engines:end -->
 
 ## The old Arabic lessons (audited 8 December 2026)
 

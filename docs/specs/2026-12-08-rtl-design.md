@@ -4,7 +4,7 @@
 PR 1 approved, implemented and merged 2026-12-10 as
 [PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (`16d1356`); PR 2 merged
 2026-12-11 (PR 209), PR 3 2026-12-12 (PR 211) and PR 4 2026-12-13 (PR 213, `main`
-`8113740`; TODO E67). PR 5 is next and not started. Every later PR,
+`8113740`; TODO E67). PR 5 is in progress (TODO E67). Every later PR,
 publishing, M2 and M3 still need Ped's separate go-ahead (§14.6). · **Checked at:** `main` `2072b0f` · **TODO:** E67 (added 2026-12-09) · **Builds on:**
 [`../process/2026-12-08-rtl-review.md`](../process/2026-12-08-rtl-review.md) (the
 code-verified review: risks R1–R14, proposals P1–P10, decisions D1–D11) and

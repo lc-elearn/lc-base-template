@@ -17,6 +17,7 @@
     "test:e2e": "playwright test",
     "guards": "bun run lang:map && vitest run src/guards",
     "docs:tree": "bun scripts/docs-tree.ts",
+    "docs:rtl-engines": "bun scripts/rtl-engines-doc.ts",
     "test:watch": "bun run lang:map && vitest",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
