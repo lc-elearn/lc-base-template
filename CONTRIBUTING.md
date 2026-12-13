@@ -665,7 +665,7 @@ strongest (full rationale in [`docs/TOOLING.md`](docs/TOOLING.md#enforcement-lay
    Auto-fixable issues are fixed and re-staged silently; an unfixable problem
    (e.g. an unused variable) **blocks the commit**.
 3. **Pre-push hook** — husky runs `bun run guards` (fast fail) then `bun run test`
-   (~10s). A red test **blocks the push**, so broken code never leaves your machine —
+   (about 15 s). A red test **blocks the push**, so broken code never leaves your machine —
    even in a fork where GitHub Actions has not been switched on yet.
 4. **CI** — GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
    re-runs `lint` · `lint:css` · `format:check` · `test:coverage` · `build` · `test:e2e` on every
@@ -830,7 +830,8 @@ doc it links:
   `src/config/`, each engine's exercise schema in `src/exercises/<type>/`, and the map
   the loader checks exercises with in `src/exercises/exercise-schemas.ts`.
   All are Vitest tests, so `bun run test` already enforces them, and `bun run guards`
-  runs the nine sweeps on their own in about a second. Guard h has a second half that is not in `src/guards/` at all:
+  runs the nine sweeps on their own: about 10 s of wall time, about 1.6 s of it test time
+  (2026-12-13; the rest is start-up, the language map and loading the modules). Guard h has a second half that is not in `src/guards/` at all:
   `eslint-plugin-jsx-a11y` in `eslint.config.js`, which lints the JSX as you write it —
   so an a11y mistake can fail either `bun run lint` or `bun run test`, depending on
   whether it is visible in one file or only in the assembled page. See

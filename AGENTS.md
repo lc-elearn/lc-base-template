@@ -36,7 +36,8 @@ bun run format && bun run lint && bun run lint:css && bun run test:coverage && b
   `import.meta.glob` in `src/lo/load-lo-glob.ts` and reports a false failure. Calling
   `vitest` or `tsc -b` directly needs `bun run lang:map` once first: the language map they
   import is generated and git-ignored (`docs/TOOLING.md`, "Language map").
-- `bun run guards` is the fast invariant sweep (~1s). A subset of `test`, never a
+- `bun run guards` is the invariant sweep (about 10 s of wall time, about 1.6 s of it
+  test time). A subset of `test`, never a
   substitute for the gate above.
 - Run the gate before every commit. Do not report success without running it. The
   pre-push hook re-runs `guards` and `test`, but it is a backstop, not the gate.

@@ -396,7 +396,7 @@ If you only changed CSS and want a fast answer first:
 bun run lint:css && bun run guards
 ```
 
-`guards` is the repo-wide invariant sweep — about a second. It is a _subset_ of
+`guards` is the repo-wide invariant sweep — about 10 seconds, most of it start-up. It is a _subset_ of
 `test`, never a replacement for the full gate above.
 
 > Use `bun run test`, **not** `bun test`. They are different runners, and the

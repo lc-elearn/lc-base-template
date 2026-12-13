@@ -19,7 +19,7 @@
  * each for a stated reason rather than by omission — see the survey below.
  *
  * NOT IN src/guards/, for the same reason as docs-tree: that glob IS `bun run guards`,
- * and that command means "the ten guards (a–j)". A docs check is not one of them.
+ * and that command means "the nine repository sweeps (guards b–j)". A docs check is not one of them.
  * It runs in `bun run test`, which is the gate and what CI runs.
  *
  * ── THE SURVEY (42 relative · 17 http · 4 relative+anchor · 1 anchor-only; zero images,

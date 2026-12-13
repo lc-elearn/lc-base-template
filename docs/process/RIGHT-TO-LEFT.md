@@ -17,8 +17,10 @@ language, Arabic and Persian letter rules, bidi controls, reviewed teaching exam
 rebase-merged with Ped's go-ahead after Codex's review; `main` `8860339`, all five CI
 checks green. **PR 4 (logical properties in course-content code, and guard j) is
 implemented locally** on `claude/rtl-logical-properties` from plan revision 2, approved by
-Ped on 2026-12-13 after Codex's review; each checkpoint was reviewed by Codex and approved
-by Ped. It is not pushed and has no pull request; pushing it, and everything after it,
+Ped on 2026-12-13 after Codex's review. Its checkpoints stop for review one at a time:
+Ped closed Checkpoints 1 to 3 (the first's evidence before Codex reviewed its addendum,
+the third after Codex accepted a correction), and Checkpoint 4, the documentation, is under
+Codex's review and not yet approved (TODO E67). It is not pushed and has no pull request; pushing it, and everything after it,
 still needs Ped's go-ahead. The spec's §2 is the single list of decisions, so this file
 only summarises them.
 The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in

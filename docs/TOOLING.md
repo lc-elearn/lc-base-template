@@ -115,8 +115,10 @@ Layer 1 is the carrot; layers 2–4 are the stick.
 - **`bun run guards` — the fast subset** (`vitest run src/guards`). The guards are
   ordinary Vitest tests, so `bun run test` already enforces every one of them; this is
   the quick check you run before committing when you only want to know whether you broke a repo-wide
-  invariant. It runs in about a second against the full suite's ~10s; how many tests it
-  holds is in the header of [`docs/process/TODO.md`](process/TODO.md).
+  invariant. Measured 2026-12-13: about 10 s of wall time, about 1.6 s of it test time,
+  against the full suite's about 15 s (about 7.5 s of test time); most of a run is
+  start-up (the language map, then Vitest loading the modules), so what it buys is a
+  narrower failure more than a shorter wait. How many tests it holds is in the header of [`docs/process/TODO.md`](process/TODO.md).
   - **Why a path glob and not a list:** every guard's scanner module lives in
     `src/guards/`, so a new guard joins the script the moment its file exists. A
     hand-maintained list is the thing that silently goes stale — the same argument
@@ -330,8 +332,11 @@ check is a follow-up (TODO E67).
 - **RTL PR 4, logical properties and guard j (2026-12-13, TODO §E67): JS 140.35 →
   140.36 kB (+0.01), CSS 18.73 → 18.67 kB (−0.06), shared chunk 44.23 kB unchanged.**
   Measured against `0b39510`, at the branch's last code commit `ef40eb4`; the `/course/`
-  base moves the same way (JS 140.33 unchanged, CSS 18.74 → 18.68). The JS change is the
-  four engines' class strings written start and end; the CSS fell because
+  base moves the same way (JS 140.33 unchanged, CSS 18.74 → 18.68). Of the four converted engines, three change
+  their own chunks (`InlineTypedGapExercise`, `LineMatchExercise`, `SelectExercise`);
+  phrase-reorder's change is its CSS (`PhraseReorderExercise.css`). `main.js` changes only
+  through the hashed names it references, which is where its +0.01 kB comes from: five
+  intended assets (those four and `main.css`) and 23 propagated, at each base. The CSS fell because
   `src/guards/` left Tailwind's scan, taking four stray utilities its tests had shipped,
   an empty media wrapper and the unused `--color-border` declaration with it. Guard j
   itself ships nothing.
@@ -723,13 +728,13 @@ check is a follow-up (TODO E67).
 
 ### pre-push — tests before code leaves the machine
 
-- **What:** `.husky/pre-push` runs `bun run guards` (~1s) then `bun run test` (~10s). Either failing blocks the `git push`.
+- **What:** `.husky/pre-push` runs `bun run guards` (about 10 s) then `bun run test` (about 15 s). Either failing blocks the `git push`.
 - **Why:** colleagues work in **forks**, and GitHub ships every new fork with Actions
   switched **off** until the fork's owner enables it. Until they do, CI never runs on
   their pushes. The pre-push hook is the check they cannot forget to switch on: it
   self-installs on `bun install` like the pre-commit hook.
 - **Why guards first:** guards are a subset of `test`, so they run twice. That costs
-  ~1s and buys a fast, specific failure when a repo-wide invariant breaks, before the
+  about 10 s and buys a fast, specific failure when a repo-wide invariant breaks, before the
   full suite starts.
 - **Not on push:** `lint`, `format:check`, `lint:css` (pre-commit already covers staged
   files) and `build` (slowest step). CI still runs all of them.

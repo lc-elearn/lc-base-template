@@ -3315,8 +3315,8 @@ rather than the Language Centre's course factory; the maintainer took three smal
     conditions C1–C6; inventory
     [`2026-12-12-rtl-pr4-inventory.md`](2026-12-12-rtl-pr4-inventory.md). It adds no `dir`
     anywhere: nothing renders right to left yet, and RTL acceptance (M1, M2) and the
-    keyboard checks (spec §6.6) are not met by it. Four checkpoints, each gated, reviewed
-    by Codex and approved by Ped before the next:
+    keyboard checks (spec §6.6) are not met by it. Four checkpoints, each gated and stopped
+    for review before the next; where each stands:
     - **Checkpoint 1, `50e34de`: the seven conversions** (C9 and T1–T6 in phrase-reorder,
       inline-gap, line-match and select) to start and end. Each resolves to the same side
       in LTR. The browser comparison (widths, themes, portals, focus rings, keyboard
@@ -3335,23 +3335,30 @@ rather than the Language Centre's course factory; the maintainer took three smal
       the existing `typescript` parser, no program, no new dependency) finds strings,
       template parts, object keys and style writes with their owners, and a file that does
       not parse fails naming it. Codex's review of `5957cd7` found five gaps (R1–R5), all
-      closed in `ef40eb4` and accepted: theme colours and opacities on side borders, and
+      closed in `ef40eb4`, which Codex accepted: theme colours and opacities on side borders, and
       arbitrary positions (checked against Tailwind 4.3.1 with this theme); asymmetric
       style writes; inherited object names such as `constructor`; the keys of `cn()` and
-      `clsx()`; style variables resolved by scope.
-    - **Checkpoint 4: this documentation.**
+      `clsx()`; style variables resolved by scope. Ped closed Checkpoint 3 on 2026-12-13,
+      keeping the colour grammar and its theme-wide test, keeping `perspective-origin` out
+      of scope, and accepting `ts-source.ts`'s coverage with the follow-up below.
+    - **Checkpoint 4, `dcc23cf`: this documentation.** Codex's review found five
+      documentation corrections (guard counts, timings, build attribution, this
+      chronology, test claims), made in the commit after it. Under Codex's review; not
+      approved by Ped.
     - **Guard j's scope:** the `.css`, `.ts` and `.tsx` under `src/exercises/` and
       `src/lo/`, outside tests, test helpers and fixtures: 158 files (18 CSS, 140 TS/TSX).
       **It fails** a physical property or side value, an asymmetric four-value shorthand or
       radius, a side utility (with variants, arbitrary values, theme colours and
       opacities), a class root built at run time, an inline style (a style object, resolved
       by scope in the same file, or a style write), and a `cn()` or `clsx()` key. **It does
-      not read**, each limit pinned by a passing test: transforms, shadows, gradients and
+      not read**, each limit pinned by a passing test unless said otherwise: transforms, shadows, gradients and
       clip-paths; percentage positions; a single `var()`; a dynamic root shared with
       colours and sizes; style objects from another file, spread or computed; JavaScript
       geometry and arrow keys; classes passed in as props; `perspective-origin` (outside
-      the approved properties); a `var` hoisted out of a nested block. Its colour names
-      are a grammar, not a theme lookup, so an unknown colour-shaped name fails too.
+      the approved properties). **Documented, no test of its own:** a `var` hoisted out of
+      a nested block is not followed (`ts-source.ts`'s header); and because colour names
+      are a grammar, not a theme lookup, an unknown colour-shaped name fails too (checked
+      by hand on 2026-12-13).
     - **The eleven exceptions** (`src/guards/logical-properties-allowlist.ts`, each by
       structural identity, with a category and reason): C1 `centring` (flashcards);
       C2–C7 `chrome` (flashcards and the flip cue); C8 `deferred` until **PR 13**
@@ -3364,11 +3371,16 @@ rather than the Language Centre's course factory; the maintainer took three smal
       tests, test time 1.22 to 1.60 s). Line coverage: the rule table, the sweep and the
       allowlist 100%, `css-source.ts` 96.3%, `ts-source.ts` 95.9%.
     - **Build:** against `0b39510`, every production difference at both bases is one of
-      Checkpoint 1's or Checkpoint 2's accepted changes; Checkpoints 3 and 4 change no
+      Checkpoint 1's or Checkpoint 2's accepted changes: five intended assets (the
+      `InlineTypedGapExercise`, `LineMatchExercise` and `SelectExercise` chunks,
+      `PhraseReorderExercise.css` and `main.css`) and 23 that change only through the
+      hashed names they reference, `main.js` among them. Checkpoints 3 and 4 change no
       built file. Budget in `docs/TOOLING.md`, "Bundle budget".
     - **Follow-up, non-blocking (Ped, 2026-12-13):** tests for `ts-source.ts`'s scope
       lookup through `for` initialisers, catch bindings and same-named function or class
-      declarations.
+      declarations, and for the two documented behaviours above that have none. Also
+      non-blocking: `CONTRIBUTING.md`'s link to `docs/TOOLING.md`'s coverage heading is
+      broken, and was already at `0b39510`.
     - **Routed, not PR 4's:** G1 (the hover card's overflow on the left edge) to **PR 9**;
       G5 (arrow keys in a radio group) to **PR 13**; X1 (line-match's "on the left"
       instruction) to **PR 10**; L1 (chrome a `dir` could reach) to **PR 7**; S1 (the
