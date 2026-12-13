@@ -105,7 +105,7 @@ function SelectSizer({
   children: ReactNode;
 }) {
   return (
-    <span className="grid min-w-0 flex-1 text-left *:col-start-1 *:row-start-1">
+    <span className="grid min-w-0 flex-1 text-start *:col-start-1 *:row-start-1">
       {children}
       <span
         data-select-sizer=""

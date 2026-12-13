@@ -40,3 +40,11 @@ describe('phrase-reorder.css', () => {
     expect(rule(`${PROMPTED} .phrase-reorder-token`, wide)).toContain('grid-column: auto;');
   });
 });
+
+// RTL PR 4 (C9, spec §6.5): a phrase is course content, so its text starts at the
+// button's start edge, which is the left in LTR and the right under `dir="rtl"`.
+describe('phrase-reorder.css logical alignment', () => {
+  test('a phrase button aligns its text to the start edge', () => {
+    expect(rule('.phrase-reorder-token', css)).toContain('text-align: start;');
+  });
+});

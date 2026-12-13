@@ -60,3 +60,21 @@ describe('SelectExercise closed box', () => {
     for (const option of longOptions) expect(sizer?.[0]).toContain(`>${option}</span>`);
   });
 });
+
+// RTL PR 4 (T6, spec §6.5): the sizer that widens the closed box aligns from its start
+// edge. T7 stays physical on purpose: the trigger overrides shadcn SelectTrigger's
+// physical padding, and a logical override would lose to it (plan, "The Select trap").
+// T8, on SelectItem, renders only in the open popup and is pinned by guard j instead.
+describe('SelectExercise logical sides', () => {
+  const html = render('select-long');
+
+  test('the sizing wrapper aligns from its start edge', () => {
+    expect(html).toContain(
+      '<span class="grid min-w-0 flex-1 text-start *:col-start-1 *:row-start-1">',
+    );
+  });
+
+  test('the trigger keeps its physical padding override (T7, deliberate)', () => {
+    expect(html).toMatch(/data-slot="select-trigger"[^>]*class="[^"]*\bpr-2\.5 pl-3\b/);
+  });
+});
