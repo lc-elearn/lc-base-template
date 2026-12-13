@@ -176,6 +176,19 @@ describe('what passes', () => {
     "el.style.setProperty('--side', 'left');",
     "el.style.cssText = 'margin-inline-start: 2px';",
   ])('%s', (code) => expect(inCode(code)).toEqual([]));
+
+  // The plan's "What the rule does not cover", each pinned as passing: data the syntax
+  // tree cannot follow (another file, a spread, a computed key), shared dynamic roots,
+  // and JavaScript geometry and keys, which are not styling.
+  it.each([
+    "import { s } from './styles';\nconst A = () => <div style={s} />;",
+    'const A = () => <div style={{ ...base }} />;',
+    'const A = () => <div style={{ [side]: 0 }} />;',
+    'const c = `text-${align}`;',
+    'const x = e.clientX - el.getBoundingClientRect().left;',
+    "if (event.key === 'ArrowLeft') move(-1);",
+    'const A = () => <div className={props.className} />;',
+  ])('limit, passes: %s', (code) => expect(inCode(code)).toEqual([]));
 });
 
 describe('what a finding carries', () => {

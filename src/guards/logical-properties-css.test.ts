@@ -148,6 +148,17 @@ describe('what passes', () => {
     'content: "left"',
   ])('%s', passes);
 
+  // The plan's "What the rule does not cover": each limit is pinned as passing, so
+  // widening the guard to it is a deliberate act.
+  it.each([
+    'transform-origin: 100% 0',
+    'background-position: 100% 0',
+    'object-position: 0 50%',
+    'padding: var(--p)',
+    'box-shadow: 1px 0 0 var(--border), -1px 0 0 var(--border)',
+    'background-image: linear-gradient(to bottom right, transparent 50%, red 50%)',
+  ])('limit, passes: %s', passes);
+
   it('a physical side in a comment is not read', () => {
     expect(rules('.x { /* margin-left: 1rem */ margin-inline-start: 1rem; }')).toEqual([]);
   });
