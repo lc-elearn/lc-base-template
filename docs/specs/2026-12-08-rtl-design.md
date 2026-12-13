@@ -855,7 +855,10 @@ its own implementation plan. The "Needs" column lists the PRs each one builds on
 (revision 3, `a6046b9`, approved by Ped 2026-12-10); PR 4's is
 [`docs/process/2026-12-12-rtl-pr4-plan.md`](../process/2026-12-12-rtl-pr4-plan.md)
 (revision 2, approved by Ped 2026-12-13 after Codex's review; merged the same day as PR 213), which estimated 3–4.5
-working days against the table's 1–1.5. After M1: Ped's review, manual acceptance (M2), then M3
+working days against the table's 1–1.5; PR 5's is
+[`docs/process/2026-12-13-rtl-pr5-plan.md`](../process/2026-12-13-rtl-pr5-plan.md)
+(revision 2, approved by Ped 2026-12-13 after Codex's review), which estimated 1–1.5
+working days against the table's 0.5. After M1: Ped's review, manual acceptance (M2), then M3
 with its own approval (migration tool 1–2 days, plus the lessons).
 
 ## 11. Open items

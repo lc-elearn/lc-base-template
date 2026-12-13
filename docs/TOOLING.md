@@ -1447,6 +1447,13 @@ dependency the debug sandbox introduces, and it never reaches a bundle — verif
   `STRUCTURE.md`'s two `docs:tree` marker comments, and a paragraph that is only
   comments is dropped, as GitHub hides it (`drop_comment_paragraphs` in
   `docs-markdown.ts`).
+- **Also a parser for one generated list (RTL PR 5).** `src/docs/rtl-engines.ts`, behind
+  `bun run docs:rtl-engines`, rewrites the supported-engine list in
+  `docs/process/RIGHT-TO-LEFT.md` from `RTL_SUPPORTED`, and a test fails when the two
+  disagree. It runs markdown-it with `html: true` to find the real headings and marker
+  comments by their source lines, so an indented, tabbed or Setext heading, or one inside
+  a code block, is read as GitHub reads it. It only parses: nothing is rendered, and the
+  bytes outside the list are copied as they were.
 - **Why markdown-it over `marked`.** `marked` deprecated its own sanitise option and
   points at DOMPurify, which needs a DOM — awkward in a Node build step and a second
   dependency for a promise markdown-it keeps with a flag. markdown-it's default preset

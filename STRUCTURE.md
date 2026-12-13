@@ -317,6 +317,7 @@ as far as the tree is concerned.
     ├── lib/
     ├── lo/
     │   ├── blocks/
+    │   ├── fixtures/
     │   └── rich-text/
     │       ├── hover/
     │       └── modal/

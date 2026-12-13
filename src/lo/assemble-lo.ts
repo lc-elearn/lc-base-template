@@ -37,11 +37,13 @@ import {
   type LoExerciseConfig,
   type LoHero,
 } from '@/config/lo-schema';
-import type { ExerciseType } from '@/config/exercise-types';
+import { RTL_SUPPORTED, type ExerciseType } from '@/config/exercise-types';
 import type { Title } from '@/config/title-schema';
+import { TARGET_DIR } from '@/lib/lang';
 import { plainText } from '@/lib/title-text';
 import { resolveSetInstructions, savesProgress } from '@/exercises/lib/instructions';
 import type { Media } from './blocks/media-schema';
+import { rtlGateMessage, type RtlPolicy } from './rtl-gate';
 import { parseRichTextEntry } from './rich-text/parse-rich-text-entry';
 import {
   collectEntryModalTargets,
@@ -182,12 +184,15 @@ function requireFile(
  * @param slug the LO folder name, e.g. `lo-00-example`
  * @param tree the LO's already-read files
  * @param exerciseSchema the per-type content schemas; absent skips that check
+ * @param rtl the right-to-left gate's policy: the course's `TARGET_DIR` and the shipped
+ *   `RTL_SUPPORTED` unless a test passes its own; the readers never pass one
  * @throws Error naming the offending file when any part is missing or invalid
  */
 export function assembleLo(
   slug: string,
   tree: LoFileTree,
   exerciseSchema?: ExerciseSchemaLookup,
+  rtl: RtlPolicy = { dir: TARGET_DIR, supported: RTL_SUPPORTED },
 ): AssembledLo {
   const manifestPath = loPath(slug, 'lo.json');
   const manifest = parseFile(LoManifestSchema, tree.manifest, manifestPath);
@@ -258,6 +263,10 @@ export function assembleLo(
     const filePath = loPath(slug, `exercises/${ref}/exercise.json`);
     const raw = requireFile(tree.exercises, ref, filePath);
     const config = parseFile(LoExerciseConfigSchema, raw, filePath);
+    // A right-to-left course may load only the engines on RTL_SUPPORTED (RTL spec §5.5).
+    // Checked once the envelope has named the engine, and before that engine's schema.
+    const refusal = rtlGateMessage(config.type, filePath, rtl);
+    if (refusal !== null) throw new Error(refusal);
     // The envelope only says which engine; the engine's own schema checks the
     // content and the options, here at load, so a bad exercise fails the build and not
     // the learner.

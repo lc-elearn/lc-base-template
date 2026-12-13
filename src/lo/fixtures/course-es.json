@@ -1,0 +1,10 @@
+{
+  "courseTitle": "Synthetic test course",
+  "languageCode": "es",
+  "landingCopy": {
+    "heading": "Synthetic test course",
+    "subheading": "Used only by the right-to-left gate's tests"
+  },
+  "logo": "logo.svg",
+  "favicon": "favicon.svg"
+}
