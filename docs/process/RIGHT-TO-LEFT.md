@@ -19,12 +19,15 @@ checks green. **PR 4 merged 2026-12-13** as [PR 213](https://github.com/lc-elear
 course-content code, and guard j), from plan revision 2, rebase-merged with Ped's go-ahead
 after Codex's independent review; `main` `8113740`, tree `153fa1e` (the approved tree),
 with CI and Pages green on `main` after the merge. Ped closed all four of its checkpoints
-(TODO E67). **PR 5 is next**: not started, and it needs its own plan and Ped's go-ahead. The spec's §2 is the single list of decisions, so this file
+(TODO E67). **PR 5 (the `RTL_SUPPORTED` gate) is in progress**: plan
+[`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md), revision 2, approved by Ped
+2026-12-13 after Codex's review; its first checkpoint (the plan) is under review, and each
+later checkpoint needs Ped's go-ahead. The spec's §2 is the single list of decisions, so this file
 only summarises them.
 The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in
 PR 14 (spec §10), as [`../ROADMAP.md`](../ROADMAP.md) says items do.
 
-Last updated 13 December 2026, after PR 4 merged as PR 213.
+Last updated 13 December 2026, when PR 5's plan was approved.
 
 ## Decided so far
 
@@ -196,7 +199,9 @@ verify. **PR 4 (logical properties and guard j) merged 2026-12-13** as PR 213 (`
 course-content code under `src/exercises/` and `src/lo/` writes start and end, guard j
 fails a physical side there unless one of its eleven reviewed exceptions names it, and it
 adds no `dir`, so nothing renders right to left yet. Its routed findings stay with their
-PRs (G1 PR 9, G5 PR 13, X1 PR 10, L1 PR 7; E67 has the list). The first
+PRs (G1 PR 9, G5 PR 13, X1 PR 10, L1 PR 7; E67 has the list). **PR 5 (the
+`RTL_SUPPORTED` load-time gate) is in progress** from its approved plan; the list ships
+empty. The first
 milestone is M1, the RTL starter; these eight lessons move later (M3). No RTL page is
 published before PR 6, PR 7 and Ped's go-ahead, and nothing here makes RTL acceptance
 complete.
