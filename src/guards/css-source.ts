@@ -70,6 +70,33 @@ export interface CssDeclaration {
   readonly line: number;
   /** Enclosing at-rule names without the `@`, outermost first, e.g. `['layer','media']`. */
   readonly atRules: readonly string[];
+  /**
+   * Enclosing selector-rule preludes, outermost first (`['.card', '&::before']`). Steps
+   * inside a descriptor at-rule (`0%` in `@keyframes`) are not selectors. Added for guard j
+   * (RTL PR 4); guards f and g do not read it.
+   */
+  readonly selectors: readonly string[];
+  /**
+   * Every enclosing block prelude in order, at-rules WITH their conditions
+   * (`['@layer components', '@media (width >= 40rem)', '.x']`): where the declaration is,
+   * exactly enough that two `@media` conditions are two places. Added for guard j.
+   */
+  readonly context: readonly string[];
+}
+
+/**
+ * An at-rule statement inside a rule, with no block of its own (`@apply ml-4;`). Added
+ * for guard j, which reads `@apply` parameters as utilities. File-level statements
+ * (`@import`, `@layer a, b;`) are not recorded.
+ */
+export interface CssStatement {
+  /** At-rule name without `@`, lower-cased. */
+  readonly name: string;
+  /** Everything after the name, whitespace-collapsed. */
+  readonly params: string;
+  readonly line: number;
+  readonly context: readonly string[];
+  readonly selectors: readonly string[];
 }
 
 /** One `{ … }` block, keyed by what stood before the brace. */
@@ -87,6 +114,7 @@ export interface CssBlock {
 export interface CssTree {
   readonly declarations: readonly CssDeclaration[];
   readonly blocks: readonly CssBlock[];
+  readonly statements: readonly CssStatement[];
 }
 
 /** Blank out CSS comments, preserving offsets. See the header on `lineComments`. */
@@ -110,8 +138,14 @@ function atRuleNameOf(prelude: string): string {
 function walk(css: string): CssTree {
   const declarations: CssDeclaration[] = [];
   const blocks: CssBlock[] = [];
+  const statements: CssStatement[] = [];
   /** At-rule name per open block — `''` for a selector rule — outermost first. */
   const stack: string[] = [];
+  /** Per open block: its prelude, and whether it is a selector rule. Parallel to `stack`. */
+  const frames: { prelude: string; selector: boolean }[] = [];
+  const contextNow = (): string[] => frames.map((frame) => frame.prelude);
+  const selectorsNow = (): string[] =>
+    frames.filter((frame) => frame.selector).map((frame) => frame.prelude);
   let pending = '';
   let index = 0;
   let quote = '';
@@ -119,6 +153,18 @@ function walk(css: string): CssTree {
   const flushDeclaration = (endedAt: number): void => {
     const text = pending.trim();
     pending = '';
+    const statement = /^@([a-zA-Z-]+)\s*([\s\S]*)$/.exec(text);
+    if (statement && frames.length > 0) {
+      statements.push({
+        name: (statement[1] ?? '').toLowerCase(),
+        params: (statement[2] ?? '').trim().replace(/\s+/g, ' '),
+        line: lineAt(css, endedAt),
+        context: contextNow(),
+        selectors: selectorsNow(),
+      });
+    }
+    // Unchanged from before guard j: a statement with a colon in it is also read as a
+    // declaration, as guards f and g always saw it (css-source.test.ts pins this).
     const split = text.indexOf(':');
     if (split <= 0) return;
     const property = text.slice(0, split).trim();
@@ -129,6 +175,8 @@ function walk(css: string): CssTree {
       value,
       line: lineAt(css, endedAt),
       atRules: stack.filter((name) => name !== ''),
+      selectors: selectorsNow(),
+      context: contextNow(),
     });
   };
 
@@ -163,12 +211,17 @@ function walk(css: string): CssTree {
         atRules: stack.filter((name) => name !== ''),
       });
       stack.push(atRule);
+      const inDescriptor = stack
+        .slice(0, -1)
+        .some((name) => (DESCRIPTOR_AT_RULES as readonly string[]).includes(name));
+      frames.push({ prelude, selector: atRule === '' && !inDescriptor });
       index += 1;
       continue;
     }
     if (char === '}') {
       flushDeclaration(index);
       stack.pop();
+      frames.pop();
       index += 1;
       continue;
     }
@@ -184,7 +237,7 @@ function walk(css: string): CssTree {
     index += 1;
   }
 
-  return { declarations, blocks };
+  return { declarations, blocks, statements };
 }
 
 /** Read a stylesheet, stripping comments first. */
