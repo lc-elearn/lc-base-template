@@ -2,7 +2,10 @@
 
 **Date:** 2026-12-08 · **Status:** architecture approved in principle (Ped, 2026-12-09);
 PR 1 approved, implemented and merged 2026-12-10 as
-[PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (`16d1356`). Every later PR,
+[PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (`16d1356`); PR 2 merged
+2026-12-11 (PR 209) and PR 3 2026-12-12 (PR 211). PR 4 is implemented locally on
+`claude/rtl-logical-properties`, reviewed checkpoint by checkpoint, and not yet a pull
+request (TODO E67). Every later PR,
 publishing, M2 and M3 still need Ped's separate go-ahead (§14.6). · **Checked at:** `main` `2072b0f` · **TODO:** E67 (added 2026-12-09) · **Builds on:**
 [`../process/2026-12-08-rtl-review.md`](../process/2026-12-08-rtl-review.md) (the
 code-verified review: risks R1–R14, proposals P1–P10, decisions D1–D11) and
@@ -304,7 +307,7 @@ copy from it. `sync-from-template` says so.
   `public/`. It assembles the profile in a separate build directory and writes its output
   to its own folder. The loader keeps its literal `/lo-config` globs (hard constraints 1
   and 2 untouched); the mechanism is the implementation plan's, within those constraints.
-- Every guard (a–i) runs against each profile's content, not only the root's.
+- Every guard (a–j) runs against each profile's content, not only the root's.
 - CI runs both profiles through the existing gate, in the existing deploy-base variants
   (relative `./` served from a folder, and `BASE_URL=/course/`) and with `DEBUG=1`.
 - The RTL site's address under the template's Pages site (for example
@@ -397,15 +400,15 @@ keyboard rules in §6.6 (logical DOM order, native tabbing, direction scoped to 
 | radio-quiz     | 5    | question and options                     | the radio at the option's start; audio prompt; D2 slot                                                              |
 | memory-match   | 5    | card text                                | the badge's `right:` decided as chrome or content                                                                   |
 
-| Block or page                       | Wave | RTL-specific work                                                                                     |
-| ----------------------------------- | ---- | ----------------------------------------------------------------------------------------------------- |
-| Text block, rich text               | 2    | language span (§4.4); `pl-5` and `border-l-4` to logical; tables; lists                               |
-| Vocabulary block                    | 2    | sort parity between prerender and browsers (R4); the hide-language toggle; letter headings; row audio |
-| Media, listen-along, tabs           | 2    | transcript RTL; scrubber and player controls stay LTR chrome; tab labels as segments                  |
-| Modals, hover cards                 | 2    | `dir` from their own `lang` (P5); titles as segments                                                  |
-| Sources, outcomes                   | 2    | English chrome; titles isolated                                                                       |
-| Landing page, header, listings      | 1    | segments (D10); Feijoa falls back by `lang`                                                           |
-| Exercise sets, accordions, sections | 1–2  | titles as segments; nav labels                                                                        |
+| Block or page                       | Wave | RTL-specific work                                                                                      |
+| ----------------------------------- | ---- | ------------------------------------------------------------------------------------------------------ |
+| Text block, rich text               | 2    | language span (§4.4); `pl-5` and `border-l-4` to logical (already so, PR 4's inventory); tables; lists |
+| Vocabulary block                    | 2    | sort parity between prerender and browsers (R4); the hide-language toggle; letter headings; row audio  |
+| Media, listen-along, tabs           | 2    | transcript RTL; scrubber and player controls stay LTR chrome; tab labels as segments                   |
+| Modals, hover cards                 | 2    | `dir` from their own `lang` (P5); titles as segments                                                   |
+| Sources, outcomes                   | 2    | English chrome; titles isolated                                                                        |
+| Landing page, header, listings      | 1    | segments (D10); Feijoa falls back by `lang`                                                            |
+| Exercise sets, accordions, sections | 1–2  | titles as segments; nav labels                                                                         |
 
 ### 6.2 The result slot (D2)
 
@@ -453,7 +456,11 @@ Course-content code moves to start and end (`ms-`, `ps-`, `border-s-`, `text-sta
 `inset-inline-*`). A new guard rejects physical sides in `src/exercises/**` and
 `src/lo/**`, with an allowlist whose every entry gives its reason (centring with
 `left: 50%` is not a side). English chrome, such as the right-aligned exercise footer, is
-not course content and stays as it is.
+not course content and stays as it is. **Built in PR 4** as guard j: its rule, its limits
+and its eleven exceptions are in the
+[PR 4 plan](../process/2026-12-12-rtl-pr4-plan.md#guard-j-the-rule) and
+`src/guards/logical-properties-allowlist.ts`. It puts no `dir` anywhere, so nothing
+renders right to left yet.
 
 ### 6.6 Keyboard order and input direction
 
@@ -846,7 +853,10 @@ their own waves, each with §6.6's checks. About 16–25 working days to M1. Eac
 its own implementation plan. The "Needs" column lists the PRs each one builds on (§14.3); only PR 4 needs none. PR 1's plan is
 [`docs/process/2026-12-08-rtl-pr1-plan.md`](../process/2026-12-08-rtl-pr1-plan.md); PR 2's is
 [`docs/process/2026-12-10-rtl-pr2-plan.md`](../process/2026-12-10-rtl-pr2-plan.md)
-(revision 3, `a6046b9`, approved by Ped 2026-12-10). After M1: Ped's review, manual acceptance (M2), then M3
+(revision 3, `a6046b9`, approved by Ped 2026-12-10); PR 4's is
+[`docs/process/2026-12-12-rtl-pr4-plan.md`](../process/2026-12-12-rtl-pr4-plan.md)
+(revision 2, approved by Ped 2026-12-13 after Codex's review), which estimated 3–4.5
+working days against the table's 1–1.5. After M1: Ped's review, manual acceptance (M2), then M3
 with its own approval (migration tool 1–2 days, plus the lessons).
 
 ## 11. Open items

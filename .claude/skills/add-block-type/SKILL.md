@@ -52,7 +52,9 @@ message an author would see.
    adding the type to the example is the maintainer's call, asked separately.
 5. **The rules.** Keep to [`AGENTS.md`](../../../AGENTS.md) "Hard constraints" and "Code
    rules" throughout, and watch the bundle budget
-   ([`docs/TOOLING.md` → "Bundle budget"](../../../docs/TOOLING.md)).
+   ([`docs/TOOLING.md` → "Bundle budget"](../../../docs/TOOLING.md)). A block lives in
+   `src/lo/`, so guard j reads it: start and end, not left and right
+   ([`CONTRIBUTING.md` → "The 10 guards"](../../../CONTRIBUTING.md#locked-spec-decisions)).
 6. **The docs** authors read: a section beside "Sources block" in
    [`CONTRIBUTING.md`](../../../CONTRIBUTING.md), and
    [`public/llms.txt`](../../../public/llms.txt) (it lists the block types).

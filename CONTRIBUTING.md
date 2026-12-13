@@ -807,7 +807,7 @@ doc it links:
   folder↔config match. The rules: [`STRUCTURE.md`](STRUCTURE.md).
 - **Exercise authoring contract** — **landed**: the shared `options` are in
   [Exercise options](#exercise-options); each type's `content` shape is its own schema.
-- **The 9 guards** (a–i) — what each checks, what fails, and how to fix it. **All nine
+- **The 10 guards** (a–j) — what each checks, what fails, and how to fix it. **All ten
   are live:** **a** config-schema (Zod at load), plus **b** naming + render-mirror, **c**
   asset-path, **d** asset-existence, **e** registry completeness, **f** token integrity
   (no raw hex/px bypassing the token chain), **g** CSS layer discipline (every rule in
@@ -817,13 +817,20 @@ doc it links:
   bidi control, and each language's own rules read in the language the text renders in,
   such as the Russian stress mark and the Arabic and Persian yeh and kaf; the failure
   names the file and the field, and the fix is usually to type the word again —
-  [spec](docs/specs/2026-11-12-text-integrity-guard-design.md)). **b–i** are the eight
+  [spec](docs/specs/2026-11-12-text-integrity-guard-design.md)) and **j** logical
+  properties (course-content code, the `.css`, `.ts` and `.tsx` under `src/exercises/`
+  and `src/lo/` outside tests and fixtures, writes start and end, not left and right: a
+  physical property or side value, an asymmetric shorthand, a side utility in a class
+  string or a `cn()` key, or an inline style; the failure names the file, the line, where
+  the side is and its logical form, and an exception needs an entry in
+  `src/guards/logical-properties-allowlist.ts` with a category and a reason —
+  [plan](docs/process/2026-12-12-rtl-pr4-plan.md#guard-j-the-rule)). **b–j** are the nine
   sweeps in `src/guards/`; **a** is not a sweep — the Zod
   schemas run on every load, and their contract tests sit beside them: the LO schemas in
   `src/config/`, each engine's exercise schema in `src/exercises/<type>/`, and the map
   the loader checks exercises with in `src/exercises/exercise-schemas.ts`.
   All are Vitest tests, so `bun run test` already enforces them, and `bun run guards`
-  runs the eight sweeps on their own in about a second. Guard h has a second half that is not in `src/guards/` at all:
+  runs the nine sweeps on their own in about a second. Guard h has a second half that is not in `src/guards/` at all:
   `eslint-plugin-jsx-a11y` in `eslint.config.js`, which lints the JSX as you write it —
   so an a11y mistake can fail either `bun run lint` or `bun run test`, depending on
   whether it is visible in one file or only in the assembled page. See

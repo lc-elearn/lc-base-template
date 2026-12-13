@@ -10,7 +10,7 @@ session, on either machine.
 | `2026-08-06-post-phase-d-handover.md` | state snapshot at end of Phase D, plus the §5 decision log |
 | [`../ROADMAP.md`](../ROADMAP.md)      | larger work beyond this queue, each with its trigger       |
 
-**Last updated:** 2026-12-12 · **HEAD:** see `git log` · **Suite:** 262 files · 3,457 tests green and 1 skipped
+**Last updated:** 2026-12-13 · **HEAD:** see `git log` · **Suite:** 270 files · 3,852 tests green and 1 skipped
 (Vitest) · 219 Playwright tests (73 × 3 browsers, `bun run test:e2e`; the 9 for the `home` mode not built skip) plus 183 on a `DEBUG=1` build (61 × 3, `e2e/debug/`) · CI green · `main` protected since 2026-10-21 (job E1).
 
 Non-negotiable constraints for every job below live in
@@ -28,11 +28,11 @@ build served from a folder (`SERVE_PATH=/any/folder/ bun run test:e2e`) and unde
 bun run format && bun run lint && bun run lint:css && bun run test:coverage && bun run build && bun run test:e2e
 ```
 
-`bun run guards` (`vitest run src/guards`) is the fast subset — **254** tests in ~1s — for
+`bun run guards` (`vitest run src/guards`) is the fast subset — **872** tests, about 1.6s of test time — for
 when you only want to know whether you broke a repo-wide invariant. It is a subset of
 `bun run test`, never a replacement for the gate above. It stayed at 211 when §B landed
 **on purpose**: the docs-freshness test lives in `src/docs/`, not `src/guards/`, because
-that glob means "the spec guards' sweeps" (b–i; guard a runs in its colocated schema
+that glob means "the spec guards' sweeps" (b–j; guard a runs in its colocated schema
 tests) and a stale-tree check is not one of them.
 
 **211 → 214 on 2026-09-11**, and the rise is the rule working rather than being bent.
@@ -45,7 +45,9 @@ The outcomes block's OWN tests are not in this number: they live beside the code
 is exactly what the paragraph above is about. **216 on 2026-11-11:** E57 added two of
 guard **b**'s own (`7e85d63`): a set's exercises count as referenced, and a malformed set
 is read without throwing. **254 on 2026-11-12:** E60 added guard **i** (text integrity)
-and its 38 tests.
+and its 38 tests. **487 → 872 on 2026-12-13:** RTL PR 4 (E67) added guard **j** (logical
+properties), its TypeScript reader and its allowlist checks. The growth from 254 to 487
+between those dates was not logged here.
 
 `bun run test` (Vitest), **not** `bun test` — Bun's own runner throws on the
 `import.meta.glob` in `load-lo-glob.ts` and reports a false failure.
@@ -106,11 +108,13 @@ left, in order:
     **PR 3 (guard i: effective language, Arabic and Persian letter rules, bidi controls,
     reviewed teaching examples) merged 2026-12-12** as
     [PR 211](https://github.com/lc-elearn/lc-base-template/pull/211) (rebase-merged;
-    `main` `8860339`; all five CI checks green). **PR 4 is next, awaiting Ped's
-    approval**; it and every later PR, publishing, M2 and M3 each need Ped's go-ahead.
-    PR 4's plan, revision 1 for review (planning only, no implementation authorised):
+    `main` `8860339`; all five CI checks green). **PR 4 (logical properties and guard j)
+    is implemented locally** on `claude/rtl-logical-properties`, from plan revision 2
+    (approved by Ped 2026-12-13 after Codex's review)
     [`2026-12-12-rtl-pr4-plan.md`](2026-12-12-rtl-pr4-plan.md), with its inventory
-    [`2026-12-12-rtl-pr4-inventory.md`](2026-12-12-rtl-pr4-inventory.md).
+    [`2026-12-12-rtl-pr4-inventory.md`](2026-12-12-rtl-pr4-inventory.md); not pushed, no
+    pull request yet. Pushing, the PR, every later PR, publishing, M2 and M3 each need
+    Ped's go-ahead.
     Tracked as **E67** (section E).
 12. **E31 — DONE 2026-10-22**: the CULP syllabi as a read-only reference, and a
     `culp-syllabus` skill that checks a teacher's material against them (below).
@@ -509,17 +513,18 @@ MacBook Pro (`docs/TOOLING.md`, "Browser tests").
 
 ---
 
-## A. Guards — 0 of 9 open — all nine guards live
+## A. Guards — 0 of 10 open — all ten guards live
 
 Guards **a** (config-schema, 19), **b** (naming + render-mirror, 20), **c** (asset-path,
 21), **d** (asset-existence, 22), **e** (registry, 23), **f** (token integrity, 24),
-**g** (CSS layer discipline, 25), **h** (semantic DOM, 26) and **i** (text integrity, E60,
-added 2026-11-12) are all done. **Section A is
+**g** (CSS layer discipline, 25), **h** (semantic DOM, 26), **i** (text integrity, E60,
+added 2026-11-12) and **j** (logical properties, E67's PR 4, added 2026-12-13) are all
+done. **Section A is
 closed** — nothing here is open, and the per-guard notes below are kept only because each
 records a rule that is narrower than the spec sentence it came from, and that is worth
 reading before touching the guard or the code it protects.
 
-The ritual every one of them followed, the ninth (i) included: **write a
+The ritual every one of them followed, the ninth (i) and tenth (j) included: **write a
 deliberately-broken fixture first, prove the guard blocks it, then make the real repo
 green** — and plant a real violation in source once, to see how many other test files stay
 quiet. A guard that was never seen to fail is a guard that might be asleep.
@@ -3202,7 +3207,8 @@ rather than the Language Centre's course factory; the maintainer took three smal
 - **E64 — a pressed toggle button's hover contrast. OPEN, not started.** A pressed (filled) toggle button under the mouse measures 3.54:1 in light mode, below the 4.5:1 text bar: `buttonVariants`' default variant hovers to `hover:bg-primary/80` (`src/components/ui/button.tsx`). It affects every such button, including the vocabulary block's Semantic and Alphabetical toggles, so it is a theme change rather than a block fix (`change-theme` skill). Found while building E63 (2026-11-12); proposed to the maintainer as its own task. **Verify:** a contrast check of a pressed toggle on hover, light and dark.
 - **E65 — GitHub Pages previews and an organisation landing page. PARTLY DONE.** Every course publishes `main` to `https://lc-elearn.github.io/<repo>/` (`.github/workflows/pages.yml`, debug pages on the template only, `scripts/check-no-debug-pages.ts` stops a course build that has one); the public repo `lc-elearn/lc-elearn.github.io` lists every course hourly from its `course.json`. Spec `docs/specs/2026-11-13-github-pages-previews-design.md`, plan `docs/process/2026-11-13-github-pages-previews-plan.md`. **Done 2026-11-13:** the template's preview (PR 122, `3371438`) and the landing repo, both live. **Done 2026-11-16:** the organisation page https://github.com/lc-elearn now links the previews: a profile README (`profile/README.md` in the new public repo `lc-elearn/.github`) points to https://lc-elearn.github.io/, the published site and this template, and says a preview is not the published course. Edit it on GitHub; deleting that repo removes it. **Open:** each course gets `pages.yml` with its template update, then the organisation Owner switches Pages on (**Settings → Pages → Source: GitHub Actions**) without asking the author (decided 2026-11-16): French is deferred until Russian is complete (decided 2026-11-17): no checks on it until the maintainer restarts French work, then its author merges the update from issue 5 and Pages is switched on. **Done 2026-11-16:** Spanish and Russian previews live (switched on after their updates, PRs 6 and 25; `pages.yml` run once by hand, since the merge's own run had skipped). **Done 2026-11-17:** German's preview live (switched on after its update, PR 2; `pages.yml` run 44164671631 and `publish.yml` run 44164850737 by hand). **Verify:** each course's preview opens at `/<repo>/` with no debug pages, and its card is on https://lc-elearn.github.io/ with the right lesson count.
 - **E66 — the listen-along list block. DONE 2026-11-20** (PR 154; spec `cc2a2f5`, build `be0d526`). One recording above rows of cells, each row with a hidden `start`; the row being heard is lit, a row click or its speaker plays only that row's slice, 8 rows or more split into two tables; a block type `listen-along` and a tab's `listenAlong`. Spec `docs/specs/2026-11-20-listen-along-design.md` (deviations D1–D4 in its header), plan `docs/process/2026-11-20-listen-along-plan.md`, CONTRIBUTING "Listen-along list". **Changed 2026-11-30 (D5, PR 190):** a row press plays on to the end instead of only its slice. **Open:** the start-time helper (DEBUG-only page proposing starts from the pauses, a second PR); German lesson 1's Alphabet tab, converted by its author from the snippet in German issue 25 (posted 2026-11-30). **Verify:** `listen-along-timing.test.ts`, `listen-along-schema.test.ts`, `ListenAlong.test.tsx`, `listen-along-block.test.tsx`, `tabs-block.test.tsx`, and `DEBUG=1` `e2e/debug/listen-along.spec.ts`.
-- **E67 — right-to-left support, Arabic first. OPEN: PRs 1–3 merged; PR 4 next.** Spec
+- **E67 — right-to-left support, Arabic first. OPEN: PRs 1–3 merged; PR 4 implemented
+  locally, under review.** Spec
   [`docs/specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md), architecture
   approved in principle (Ped, 2026-12-09); entry point
   [`RIGHT-TO-LEFT.md`](RIGHT-TO-LEFT.md). Milestones (spec §1): **M1** the template
@@ -3301,6 +3307,74 @@ rather than the Language Centre's course factory; the maintainer took three smal
         `lang`; drag-fill-gaps' `labels.blank` is an English string used as an
         `aria-label` inside the sentence's course-language `<p lang>` (mapped as course
         language for that reason). Each goes with its engine or block PR (9–13).
+  - **PR 4 — logical properties in course-content code, and guard j. IMPLEMENTED
+    LOCALLY 2026-12-13, under review; not pushed, no pull request.** Branch
+    `claude/rtl-logical-properties` on `main` `0b39510`; plan revision 2
+    [`2026-12-12-rtl-pr4-plan.md`](2026-12-12-rtl-pr4-plan.md), approved by Ped on
+    2026-12-13 after Codex's review, with decisions P4-1 to P4-12 in principle and binding
+    conditions C1–C6; inventory
+    [`2026-12-12-rtl-pr4-inventory.md`](2026-12-12-rtl-pr4-inventory.md). It adds no `dir`
+    anywhere: nothing renders right to left yet, and RTL acceptance (M1, M2) and the
+    keyboard checks (spec §6.6) are not met by it. Four checkpoints, each gated, reviewed
+    by Codex and approved by Ped before the next:
+    - **Checkpoint 1, `50e34de`: the seven conversions** (C9 and T1–T6 in phrase-reorder,
+      inline-gap, line-match and select) to start and end. Each resolves to the same side
+      in LTR. The browser comparison (widths, themes, portals, focus rings, keyboard
+      order) found no difference caused by them; the two it showed were the baseline's
+      own rendering variation, shown in an evidence addendum. Ped closed that evidence;
+      Codex's later review of the addendum recommended the same closure.
+    - **Checkpoint 2, `32754af`: `src/guards/` leaves Tailwind's scan** in `index.css`
+      and `debug.css` (P4-12), so guard literals never reach the stylesheet. Main CSS lost
+      four stray utilities the guard tests had been shipping, an empty media wrapper, and
+      the unused generated `--color-border` declaration; its source definition in
+      `app.css` and its debug consumer (`sandbox.css`, through the debug sheet) are
+      unchanged. Accepted by Codex and Ped.
+    - **Checkpoint 3, `2fe31b8`, `5957cd7` and the correction `ef40eb4`: guard j.**
+      The CSS reader (`css-source.ts`) gains each declaration's selector and full at-rule
+      context, and `@apply` statements; a syntax-only TypeScript reader (`ts-source.ts`,
+      the existing `typescript` parser, no program, no new dependency) finds strings,
+      template parts, object keys and style writes with their owners, and a file that does
+      not parse fails naming it. Codex's review of `5957cd7` found five gaps (R1–R5), all
+      closed in `ef40eb4` and accepted: theme colours and opacities on side borders, and
+      arbitrary positions (checked against Tailwind 4.3.1 with this theme); asymmetric
+      style writes; inherited object names such as `constructor`; the keys of `cn()` and
+      `clsx()`; style variables resolved by scope.
+    - **Checkpoint 4: this documentation.**
+    - **Guard j's scope:** the `.css`, `.ts` and `.tsx` under `src/exercises/` and
+      `src/lo/`, outside tests, test helpers and fixtures: 158 files (18 CSS, 140 TS/TSX).
+      **It fails** a physical property or side value, an asymmetric four-value shorthand or
+      radius, a side utility (with variants, arbitrary values, theme colours and
+      opacities), a class root built at run time, an inline style (a style object, resolved
+      by scope in the same file, or a style write), and a `cn()` or `clsx()` key. **It does
+      not read**, each limit pinned by a passing test: transforms, shadows, gradients and
+      clip-paths; percentage positions; a single `var()`; a dynamic root shared with
+      colours and sizes; style objects from another file, spread or computed; JavaScript
+      geometry and arrow keys; classes passed in as props; `perspective-origin` (outside
+      the approved properties); a `var` hoisted out of a nested block. Its colour names
+      are a grammar, not a theme lookup, so an unknown colour-shaped name fails too.
+    - **The eleven exceptions** (`src/guards/logical-properties-allowlist.ts`, each by
+      structural identity, with a category and reason): C1 `centring` (flashcards);
+      C2–C7 `chrome` (flashcards and the flip cue); C8 `deferred` until **PR 13**
+      (memory-match's audio badge); T7 (two tokens) and T8 `primitive-override` on the
+      Select primitive, which **PR 10** reviews whole. An exception cannot move: a stale or
+      over-matching entry fails, and so does one moved to another element, sibling,
+      selector or condition.
+    - **Cost and coverage:** the sweep takes about 63 ms (the TypeScript reader 48 ms of
+      it); `bun run guards` went from about 9.1 s to about 10 s of wall time (487 to 872
+      tests, test time 1.22 to 1.60 s). Line coverage: the rule table, the sweep and the
+      allowlist 100%, `css-source.ts` 96.3%, `ts-source.ts` 95.9%.
+    - **Build:** against `0b39510`, every production difference at both bases is one of
+      Checkpoint 1's or Checkpoint 2's accepted changes; Checkpoints 3 and 4 change no
+      built file. Budget in `docs/TOOLING.md`, "Bundle budget".
+    - **Follow-up, non-blocking (Ped, 2026-12-13):** tests for `ts-source.ts`'s scope
+      lookup through `for` initialisers, catch bindings and same-named function or class
+      declarations.
+    - **Routed, not PR 4's:** G1 (the hover card's overflow on the left edge) to **PR 9**;
+      G5 (arrow keys in a radio group) to **PR 13**; X1 (line-match's "on the left"
+      instruction) to **PR 10**; L1 (chrome a `dir` could reach) to **PR 7**; S1 (the
+      pill row's separator hairline) to whoever brings inline-choice to RTL; G4
+      (inline-gap's hangs) to release 2. Also outside it: excluding test files elsewhere
+      in `src/` from Tailwind's scan.
   - **Keyboard order and input direction — SPECIFIED 2026-12-11, not implemented, not
     verified**: spec
     [§6.6](../specs/2026-12-08-rtl-design.md#66-keyboard-order-and-input-direction).
@@ -3308,7 +3382,7 @@ rather than the Language Centre's course factory; the maintainer took three smal
     its checks 1–6 are for the typed-answer engines and sit in spec §9.5's acceptance
     table. PR 2's language spans do not satisfy them.
   - **Not started, each needs Ped's go-ahead** (spec §10 table, dependencies in §14.3):
-    **PR 4 is next, awaiting Ped's approval:** logical properties and their guard; PR 5 `RTL_SUPPORTED` gate; PR 6 profiles and
+    PR 5 `RTL_SUPPORTED` gate; PR 6 profiles and
     isolated builds; PR 7 the Arabic starter content; PR 8 fonts and tokens; PR 9 content
     blocks; PRs 10–13 the engines wave by wave; PR 14 author guidance. Then publishing the
     RTL site (spec §5.6), M2 and M3.

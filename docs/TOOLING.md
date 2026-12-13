@@ -69,8 +69,8 @@ to strongest:
    "Coverage") + `build`, then `test:e2e` in four browser jobs ("Browser tests"), on
    every PR to `main` and every push to `main`.
    The unbypassable wall: a
-   `--no-verify` commit still fails here before merge. (All nine guards run inside
-   `test`: b–i as the `src/guards/` sweeps, a through its colocated schema tests.)
+   `--no-verify` commit still fails here before merge. (All ten guards run inside
+   `test`: b–j as the `src/guards/` sweeps, a through its colocated schema tests.)
 
 Layer 1 is the carrot; layers 2–4 are the stick.
 
@@ -126,7 +126,7 @@ Layer 1 is the carrot; layers 2–4 are the stick.
     enforced at runtime rather than by a sweep. Its contract tests are colocated unit
     tests of the schemas (`src/config/lo-schema.test.ts`), and every LO on disk is
     parsed end-to-end by `lo-rich-text.test.ts`, which loads them all through
-    `loadLo`. `bun run test` covers both; `bun run guards` covers the eight sweeps.
+    `loadLo`. `bun run test` covers both; `bun run guards` covers the nine sweeps.
   - **No separate CI step, on purpose.** CI runs `bun run test:coverage`, the whole
     suite and a strict superset — a `guards` step would run the same tests a second time
     for no extra signal.
@@ -315,11 +315,11 @@ is too low`, and the guard fails closed, so every Claude edit was blocked — an
 **This is the one place the budget is written down.** Every other doc and comment that
 needs the number points here rather than restating it.
 
-| Asset                                                  | Budget (gzipped) | Measured 2026-12-11 | Headroom |
+| Asset                                                  | Budget (gzipped) | Measured 2026-12-13 | Headroom |
 | ------------------------------------------------------ | ---------------- | ------------------- | -------- |
-| `main-*.js`                                            | **< 141 kB**     | 140.11 kB           | 0.89 kB  |
-| `main-*.css`                                           | **< 19 kB**      | 18.73 kB            | 0.27 kB  |
-| `lo-schema-*.js`, the shared chunk every page preloads | tracked, no cap  | 43.91 kB            | —        |
+| `main-*.js`                                            | **< 141 kB**     | 140.36 kB           | 0.64 kB  |
+| `main-*.css`                                           | **< 19 kB**      | 18.67 kB            | 0.33 kB  |
+| `lo-schema-*.js`, the shared chunk every page preloads | tracked, no cap  | 44.23 kB            | —        |
 
 **How it is measured:** the gzip size Vite prints for a plain `bun run build` (default
 base, no `DEBUG`). Compare two builds made the same way, with the same toolchain, on the
@@ -327,6 +327,18 @@ same day; record `main` and the shared preloaded chunk together, since every pag
 both. Nothing tests the budget yet, so green CI does not mean it is met; an automated
 check is a follow-up (TODO E67).
 
+- **RTL PR 4, logical properties and guard j (2026-12-13, TODO §E67): JS 140.35 →
+  140.36 kB (+0.01), CSS 18.73 → 18.67 kB (−0.06), shared chunk 44.23 kB unchanged.**
+  Measured against `0b39510`, at the branch's last code commit `ef40eb4`; the `/course/`
+  base moves the same way (JS 140.33 unchanged, CSS 18.74 → 18.68). The JS change is the
+  four engines' class strings written start and end; the CSS fell because
+  `src/guards/` left Tailwind's scan, taking four stray utilities its tests had shipped,
+  an empty media wrapper and the unused `--color-border` declaration with it. Guard j
+  itself ships nothing.
+- **Unrecorded growth, RTL PR 2's merge → `0b39510` (RTL PR 3, merged as `8860339`):
+  JS 140.11 → 140.35 kB (+0.24), shared chunk 43.91 → 44.23 kB (+0.32), CSS 18.73 kB
+  unchanged.** Found while measuring RTL PR 4; PR 3 logged no figure. Recorded so the next entry starts from a
+  measured base.
 - **RTL PR 2, language segments and spans; JS cap 140 → 141 kB (2026-12-11, maintainer,
   TODO §E67): JS 139.76 → 140.11 kB (+0.35), shared chunk 43.62 → 43.91 kB (+0.29; named
   `lang-*.js` on the base, `lo-schema-*.js` now), so entry plus preload 183.38 → 184.02

@@ -40,7 +40,10 @@ A request issue from a course has them under "How are answers marked?".
    fixture, and both registry entries, view and schema ([`CONTRIBUTING.md`, the note at the end of "Adding content vs. changing the system"](../../../CONTRIBUTING.md#adding-content-vs-changing-the-system-read-before-a-pr)).
    Copy the shape of [`src/exercises/reading/`](../../../src/exercises/reading/), file
    for file. Guard e ([`src/guards/registry-completeness.ts`](../../../src/guards/registry-completeness.ts))
-   names anything still missing. The new engine joins the exercise showcase's "every
+   names anything still missing. The engine lives in `src/exercises/`, so guard j reads
+   it: start and end, not left and right
+   ([`CONTRIBUTING.md` → "The 10 guards"](../../../CONTRIBUTING.md#locked-spec-decisions)).
+   The new engine joins the exercise showcase's "every
    engine in a tab" card by itself (`src/showcase/exercise-sets.ts`), which proves every
    engine works in an exercise set's tab. Its browser test,
    `e2e/debug/exercise-set-engines.spec.ts`, hard-codes `toHaveCount(15)`: raise it by

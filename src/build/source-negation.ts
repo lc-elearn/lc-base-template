@@ -21,7 +21,7 @@
  * There is no error to notice. That is precisely the failure a test has to convert into
  * a red one.
  *
- * WHY IT IS NOT IN `src/guards/`. That folder means "the nine guards" and
+ * WHY IT IS NOT IN `src/guards/`. That folder means "the ten guards" and
  * `bun run guards` is that glob. This is a staleness check over a config list, not a
  * clause of spec §17/§136/§138 — the same reasoning that put the docs-freshness test in
  * `src/docs/` rather than counting it as a tenth guard. It still runs in
