@@ -331,7 +331,7 @@ check is a follow-up (TODO E67).
 
 - **RTL PR 4, logical properties and guard j (2026-12-13, TODO §E67): JS 140.35 →
   140.36 kB (+0.01), CSS 18.73 → 18.67 kB (−0.06), shared chunk 44.23 kB unchanged.**
-  Measured against `0b39510`, at the branch's last code commit `ef40eb4`; the `/course/`
+  Measured against `0b39510`, at the branch's last code commit `ef40eb4` (`f3fb56b` on `main`); the `/course/`
   base moves the same way (JS 140.33 unchanged, CSS 18.74 → 18.68). Of the four converted engines, three change
   their own chunks (`InlineTypedGapExercise`, `LineMatchExercise`, `SelectExercise`);
   phrase-reorder's change is its CSS (`PhraseReorderExercise.css`). `main.js` changes only

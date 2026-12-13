@@ -3,9 +3,8 @@
 **Date:** 2026-12-08 · **Status:** architecture approved in principle (Ped, 2026-12-09);
 PR 1 approved, implemented and merged 2026-12-10 as
 [PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (`16d1356`); PR 2 merged
-2026-12-11 (PR 209) and PR 3 2026-12-12 (PR 211). PR 4 is implemented locally on
-`claude/rtl-logical-properties`, with Checkpoints 1 to 3 closed by Ped and Checkpoint 4
-under review, and not yet a pull request (TODO E67). Every later PR,
+2026-12-11 (PR 209), PR 3 2026-12-12 (PR 211) and PR 4 2026-12-13 (PR 213, `main`
+`8113740`; TODO E67). PR 5 is next and not started. Every later PR,
 publishing, M2 and M3 still need Ped's separate go-ahead (§14.6). · **Checked at:** `main` `2072b0f` · **TODO:** E67 (added 2026-12-09) · **Builds on:**
 [`../process/2026-12-08-rtl-review.md`](../process/2026-12-08-rtl-review.md) (the
 code-verified review: risks R1–R14, proposals P1–P10, decisions D1–D11) and
@@ -456,7 +455,7 @@ Course-content code moves to start and end (`ms-`, `ps-`, `border-s-`, `text-sta
 `inset-inline-*`). A new guard rejects physical sides in `src/exercises/**` and
 `src/lo/**`, with an allowlist whose every entry gives its reason (centring with
 `left: 50%` is not a side). English chrome, such as the right-aligned exercise footer, is
-not course content and stays as it is. **Built in PR 4** as guard j: its rule, its limits
+not course content and stays as it is. **Built in PR 4** (merged 2026-12-13 as PR 213) as guard j: its rule, its limits
 and its eleven exceptions are in the
 [PR 4 plan](../process/2026-12-12-rtl-pr4-plan.md#guard-j-the-rule) and
 `src/guards/logical-properties-allowlist.ts`. It puts no `dir` anywhere, so nothing
@@ -641,7 +640,7 @@ language**, never by the course's language alone:
      in its pull request.
 - Marks shown alone keep the existing rule: on the dotted circle ◌ or a no-break space.
 
-**Built in PR 3** (2026-12-12, local, under review): as proposed, with the details the
+**Built in PR 3** (merged 2026-12-12 as PR 211): as proposed, with the details the
 guard spec records in its §7
 ([`2026-11-12-text-integrity-guard-design.md`](2026-11-12-text-integrity-guard-design.md#7-rtl-additions-rtl-pr-3-2026-12-12)).
 An entry in `text-integrity-examples.json` names the field by JSON pointer and the
@@ -855,7 +854,7 @@ its own implementation plan. The "Needs" column lists the PRs each one builds on
 [`docs/process/2026-12-10-rtl-pr2-plan.md`](../process/2026-12-10-rtl-pr2-plan.md)
 (revision 3, `a6046b9`, approved by Ped 2026-12-10); PR 4's is
 [`docs/process/2026-12-12-rtl-pr4-plan.md`](../process/2026-12-12-rtl-pr4-plan.md)
-(revision 2, approved by Ped 2026-12-13 after Codex's review), which estimated 3–4.5
+(revision 2, approved by Ped 2026-12-13 after Codex's review; merged the same day as PR 213), which estimated 3–4.5
 working days against the table's 1–1.5. After M1: Ped's review, manual acceptance (M2), then M3
 with its own approval (migration tool 1–2 days, plus the lessons).
 

@@ -109,12 +109,13 @@ left, in order:
     reviewed teaching examples) merged 2026-12-12** as
     [PR 211](https://github.com/lc-elearn/lc-base-template/pull/211) (rebase-merged;
     `main` `8860339`; all five CI checks green). **PR 4 (logical properties and guard j)
-    is implemented locally** on `claude/rtl-logical-properties`, from plan revision 2
-    (approved by Ped 2026-12-13 after Codex's review)
+    merged 2026-12-13** as [PR 213](https://github.com/lc-elearn/lc-base-template/pull/213) (rebase-merged; `main` `8113740`, tree
+    `153fa1e`; CI and Pages green), from plan revision 2 (approved by Ped 2026-12-13
+    after Codex's review)
     [`2026-12-12-rtl-pr4-plan.md`](2026-12-12-rtl-pr4-plan.md), with its inventory
-    [`2026-12-12-rtl-pr4-inventory.md`](2026-12-12-rtl-pr4-inventory.md); not pushed, no
-    pull request yet. Pushing, the PR, every later PR, publishing, M2 and M3 each need
-    Ped's go-ahead.
+    [`2026-12-12-rtl-pr4-inventory.md`](2026-12-12-rtl-pr4-inventory.md). **PR 5 is
+    next**: not started. It, every later PR, publishing, M2 and M3 each need Ped's
+    go-ahead.
     Tracked as **E67** (section E).
 12. **E31 — DONE 2026-10-22**: the CULP syllabi as a read-only reference, and a
     `culp-syllabus` skill that checks a teacher's material against them (below).
@@ -3307,16 +3308,18 @@ rather than the Language Centre's course factory; the maintainer took three smal
         `lang`; drag-fill-gaps' `labels.blank` is an English string used as an
         `aria-label` inside the sentence's course-language `<p lang>` (mapped as course
         language for that reason). Each goes with its engine or block PR (9–13).
-  - **PR 4 — logical properties in course-content code, and guard j. IMPLEMENTED
-    LOCALLY 2026-12-13, under review; not pushed, no pull request.** Branch
-    `claude/rtl-logical-properties` on `main` `0b39510`; plan revision 2
+  - **PR 4 — logical properties in course-content code, and guard j. MERGED
+    2026-12-13** as [PR 213](https://github.com/lc-elearn/lc-base-template/pull/213), rebase-merged with Ped's go-ahead after Codex's
+    independent review. Built on branch `claude/rtl-logical-properties` from `main`
+    `0b39510`; plan revision 2
     [`2026-12-12-rtl-pr4-plan.md`](2026-12-12-rtl-pr4-plan.md), approved by Ped on
     2026-12-13 after Codex's review, with decisions P4-1 to P4-12 in principle and binding
     conditions C1–C6; inventory
     [`2026-12-12-rtl-pr4-inventory.md`](2026-12-12-rtl-pr4-inventory.md). It adds no `dir`
     anywhere: nothing renders right to left yet, and RTL acceptance (M1, M2) and the
     keyboard checks (spec §6.6) are not met by it. Four checkpoints, each gated and stopped
-    for review before the next; where each stands:
+    for review before the next, all four closed by Ped (the hashes below are the reviewed
+    branch's; their `main` equivalents are under "The merge"):
     - **Checkpoint 1, `50e34de`: the seven conversions** (C9 and T1–T6 in phrase-reorder,
       inline-gap, line-match and select) to start and end. Each resolves to the same side
       in LTR. The browser comparison (widths, themes, portals, focus rings, keyboard
@@ -3343,8 +3346,8 @@ rather than the Language Centre's course factory; the maintainer took three smal
       of scope, and accepting `ts-source.ts`'s coverage with the follow-up below.
     - **Checkpoint 4, `dcc23cf`: this documentation.** Codex's review found five
       documentation corrections (guard counts, timings, build attribution, this
-      chronology, test claims), made in the commit after it. Under Codex's review; not
-      approved by Ped.
+      chronology, test claims), made in `6c079bd`, which Codex accepted; Ped closed
+      Checkpoint 4.
     - **Guard j's scope:** the `.css`, `.ts` and `.tsx` under `src/exercises/` and
       `src/lo/`, outside tests, test helpers and fixtures: 158 files (18 CSS, 140 TS/TSX).
       **It fails** a physical property or side value, an asymmetric four-value shorthand or
@@ -3387,6 +3390,31 @@ rather than the Language Centre's course factory; the maintainer took three smal
       pill row's separator hairline) to whoever brings inline-choice to RTL; G4
       (inline-gap's hangs) to release 2. Also outside it: excluding test files elsewhere
       in `src/` from Tailwind's scan.
+    - **For investigation only, not PR 4's (found by the Lighthouse comparison below;
+      already in `0b39510`, on the debug exercise showcase only):** memory-match's
+      face-down cards, whose accessible name does not contain their visible text
+      (`label-content-name-mismatch`, 8 nodes); and word-spot's short tokens, under the
+      24 px target size (`target-size`, 4 nodes). No fix and no issue yet.
+    - **The pull request:** opened 2026-12-13 at head `6c079bd` (tree `153fa1e`); five CI
+      checks green. After Codex's review on GitHub its description was corrected without
+      a new commit: the change type, `main.css`'s attribution to both checkpoints, and the
+      accessibility and visual evidence. Lighthouse 13.6.0 accessibility, `0b39510`
+      against the head: `index.html` and `example.html`, desktop and mobile, and
+      `example.html` with every section open, 100 in both builds; the debug exercise
+      showcase 97 in both, the same nodes; no new finding. Before/after screenshots of the
+      four engines, from Checkpoint 1's evidence, were verified independently by Codex
+      but **not attached** to the pull request. **No manual screen-reader check was
+      performed**; what was checked instead is semantic inspection of the diff, axe in
+      the browser suite (three browsers) and the Lighthouse comparison.
+    - **The merge:** rebase-merged 2026-12-13 at 19:01 UTC, pinned to `6c079bd`, giving
+      `main` `8113740` with tree `153fa1e`, the approved tree. GitHub rebased the nine
+      commits; each keeps its tree, its patch (`git patch-id`) and its message:
+      `cbc7f50` → `25bee40`, `b7021a5` → `27b7409`, `50e34de` → `d05da64`, `32754af` →
+      `a11f781`, `2fe31b8` → `0b55909`, `5957cd7` → `fe832ee`, `ef40eb4` → `f3fb56b`,
+      `dcc23cf` → `f067699`, `6c079bd` → `8113740`. After it, `main`'s CI (five jobs) and
+      Pages (which deploys on every push to `main`) both succeeded. GitHub deleted the
+      remote branch itself (`delete_branch_on_merge`); the local branch and worktree are
+      kept.
   - **Keyboard order and input direction — SPECIFIED 2026-12-11, not implemented, not
     verified**: spec
     [§6.6](../specs/2026-12-08-rtl-design.md#66-keyboard-order-and-input-direction).

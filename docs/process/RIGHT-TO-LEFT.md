@@ -15,19 +15,16 @@ bundle budget raised to < 141 kB by Ped's decision. **PR 3 merged 2026-12-12** a
 [PR 211](https://github.com/lc-elearn/lc-base-template/pull/211) (guard i: effective
 language, Arabic and Persian letter rules, bidi controls, reviewed teaching examples),
 rebase-merged with Ped's go-ahead after Codex's review; `main` `8860339`, all five CI
-checks green. **PR 4 (logical properties in course-content code, and guard j) is
-implemented locally** on `claude/rtl-logical-properties` from plan revision 2, approved by
-Ped on 2026-12-13 after Codex's review. Its checkpoints stop for review one at a time:
-Ped closed Checkpoints 1 to 3 (the first's evidence before Codex reviewed its addendum,
-the third after Codex accepted a correction), and Checkpoint 4, the documentation, is under
-Codex's review and not yet approved (TODO E67). It is not pushed and has no pull request; pushing it, and everything after it,
-still needs Ped's go-ahead. The spec's §2 is the single list of decisions, so this file
+checks green. **PR 4 merged 2026-12-13** as [PR 213](https://github.com/lc-elearn/lc-base-template/pull/213) (logical properties in
+course-content code, and guard j), from plan revision 2, rebase-merged with Ped's go-ahead
+after Codex's independent review; `main` `8113740`, tree `153fa1e` (the approved tree),
+with CI and Pages green on `main` after the merge. Ped closed all four of its checkpoints
+(TODO E67). **PR 5 is next**: not started, and it needs its own plan and Ped's go-ahead. The spec's §2 is the single list of decisions, so this file
 only summarises them.
 The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in
 PR 14 (spec §10), as [`../ROADMAP.md`](../ROADMAP.md) says items do.
 
-Last updated 13 December 2026, after PR 4's fourth checkpoint (documents), before its
-review.
+Last updated 13 December 2026, after PR 4 merged as PR 213.
 
 ## Decided so far
 
@@ -195,7 +192,7 @@ spec's §7
 ([`2026-11-12-text-integrity-guard-design.md`](../specs/2026-11-12-text-integrity-guard-design.md)).
 Its follow-ups stay open in E67: the Russian course's 79 strings and the retirement of
 `RU_LEGACY_RULE_4`, four accessibility findings, and the render fields it could not
-verify. **PR 4 (logical properties and guard j) is implemented locally, under review**:
+verify. **PR 4 (logical properties and guard j) merged 2026-12-13** as PR 213 (`main` `8113740`):
 course-content code under `src/exercises/` and `src/lo/` writes start and end, guard j
 fails a physical side there unless one of its eleven reviewed exceptions names it, and it
 adds no `dir`, so nothing renders right to left yet. Its routed findings stay with their
