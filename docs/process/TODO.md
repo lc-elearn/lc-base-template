@@ -3421,7 +3421,8 @@ rather than the Language Centre's course factory; the maintainer took three smal
     [`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md), approved by Ped on
     2026-12-13 after Codex's independent review, with Codex's corrections incorporated
     and decisions P5-1 to P5-4. Branch `claude/rtl-pr5-gate` from `main` `0ec120b`.
-    Three checkpoints, each stopped for review:
+    Three checkpoints, each stopped for review. **Live handover, kept current while the
+    work moves between machines and accounts:** [`rtl-pr5-handover.md`](rtl-pr5-handover.md).
     - **CP0, the plan: closed** by Ped on 2026-12-13 after Codex's review (`6d42764`).
     - **CP1, the supported-engine list: closed** by Ped on 2026-12-13 after Codex's
       review of the corrective commit (`d349418`, then `7bba194`). `RTL_SUPPORTED` (empty) and
