@@ -3439,6 +3439,13 @@ rather than the Language Centre's course factory; the maintainer took three smal
       is the course's `TARGET_DIR` and `RTL_SUPPORTED`, and both readers pass none; the
       check runs after the envelope and before the engine schema. Synthetic `ar`, `fa`
       and `es` courses in `src/lo/fixtures/`; tests W, M, S, O, X, L and H.
+      **Follow-up, separate PR after PR 5 (Ped, 2026-12-14): CULP notes checked by
+      meaning, not bytes.** A tool outside the repo's commands ran Prettier over
+      `docs/culp-syllabi/` (excluded in `.prettierignore`): quotes, emphasis and table
+      padding changed, and `culp-syllabi.test.ts` failed on a single-quoted
+      `document_date`. Plan: read frontmatter with the `yaml` dev dependency, format the
+      folder once and drop it from `.prettierignore`, reword the README rule; details in
+      [`rtl-pr5-handover.md`](rtl-pr5-handover.md).
       **Follow-up, separate docs PR:** spec §1 says an Arabic course "cannot use the
       other ten" and §3 lists "text-entry", while the registry has fifteen engine keys,
       so nine would stay unsupported after the six M1 engines.
