@@ -167,10 +167,12 @@ identical to `c951a41`'s (same stable patch-id). Every reviewed commit is kept a
   - The live site, `index.html` and `example.html` load, in LTR as expected.
   - Codex's post-merge review passed.
 
-## Follow-ups, all recorded in E67
+## Follow-ups and retained observations
 
 - PR 6: profiles and isolated builds; the showcase stops rendering unsupported engines,
-  exercise sets included; how an RTL course repo gets its own `lo-00-example`.
+  exercise sets included.
+- Open, for PR 6 or PR 7 (not decided): how an RTL course repository gets its own
+  `lo-00-example`.
 - Separate docs PRs:
   - the 13-item drift fixes;
   - the spec §1/§3 engine-count wording;
