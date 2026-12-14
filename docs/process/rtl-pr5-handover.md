@@ -32,8 +32,8 @@ verification was run, awaiting Codex's review of that evidence.
 Authorised now: committing and pushing handover and progress docs to
 `claude/rtl-pr5-gate` only. **Not authorised:** force pushes or history rewriting,
 opening a PR, merging, pushing to `main`, publishing, PR 6, any new checkpoint or code
-change, course-repo work, and branch or worktree cleanup. Keep the CP2 commit intact; it
-is the one under review.
+change, course-repo work, and branch or worktree cleanup. Keep the reviewed commits intact:
+CP2 is closed, and the pre-PR verification of the branch is under review.
 
 ## What PR 5 does
 
@@ -157,5 +157,5 @@ Ped's `RTL-PR5-PrePR-Verification.zip` (SHA-256 `4fcbe608…8e26aba`, with
 ### Continuation prompt (copy into a new Claude session)
 
 ```text
-Continue RTL PR 5 in lc-elearn/lc-base-template on the development branch claude/rtl-pr5-gate. First read docs/process/rtl-pr5-handover.md on that branch, then docs/process/2026-12-13-rtl-pr5-plan.md and E67 in docs/process/TODO.md. Verify read-only: the remote branch tip, that 951f331 (tree 9bd5f829883a57b98d47e7c6aee67a442fb6fe79) is the CP2 commit under review, and where main is. Do not change code, open a PR, merge, push to main or start a new checkpoint. Keep docs/process/rtl-pr5-handover.md current after every meaningful step, and commit and push docs-only updates to claude/rtl-pr5-gate (no force pushes). Report the verified state, then wait for me to paste Codex's review of the pre-PR verification.
+Continue RTL PR 5 in lc-elearn/lc-base-template on the development branch claude/rtl-pr5-gate. First read docs/process/rtl-pr5-handover.md on that branch, then docs/process/2026-12-13-rtl-pr5-plan.md and E67 in docs/process/TODO.md. Verify read-only: the remote branch tip, that 951f331 (tree 9bd5f829883a57b98d47e7c6aee67a442fb6fe79) is the CP2 commit, which is closed (Codex PASS), that the pre-PR verification of the branch is under review, and where main is. Do not change code, open a PR, merge, push to main or start a new checkpoint. Keep docs/process/rtl-pr5-handover.md current after every meaningful step, and commit and push docs-only updates to claude/rtl-pr5-gate (no force pushes). Report the verified state, then wait for me to paste Codex's review of the pre-PR verification.
 ```
