@@ -1,0 +1,196 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  MARKER_FILE,
+  buildOutputProblems,
+  distManifest,
+  diffManifests,
+  formatManifest,
+  hashTree,
+  parseManifest,
+  readMarker,
+  treeManifest,
+  verifyServable,
+  writeMarker,
+} from './profile-manifest';
+
+const made: string[] = [];
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function tree(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), 'profile-manifest-'));
+  made.push(root);
+  for (const [path, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), body);
+  }
+  return root;
+}
+
+const HELLO = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824';
+
+describe('hashTree', () => {
+  it('maps every file by relative POSIX path to its SHA-256, sorted', () => {
+    const root = tree({ 'b.txt': 'hello', 'a/x.txt': 'hello' });
+    expect([...hashTree(root)]).toEqual([
+      ['a/x.txt', HELLO],
+      ['b.txt', HELLO],
+    ]);
+  });
+
+  it('records a symbolic link by its target, never following it', () => {
+    const root = tree({ 'a.txt': 'hello' });
+    symlinkSync('/somewhere/else', join(root, 'link'));
+    expect(hashTree(root).get('link')).toBe('symlink:/somewhere/else');
+  });
+
+  it('records directories when asked, so an empty one that appears is seen', () => {
+    const root = tree({ 'a/x.txt': 'hello' });
+    mkdirSync(join(root, 'empty'));
+    expect(hashTree(root, { withDirs: true }).get('empty/')).toBe('dir');
+    expect(hashTree(root).has('empty/')).toBe(false);
+  });
+
+  it('is empty for a path that does not exist', () => {
+    expect(hashTree('/no/such/folder/anywhere').size).toBe(0);
+  });
+});
+
+describe('treeManifest', () => {
+  it('combines several roots under their own prefixes, files and folders', () => {
+    const root = tree({ 'course.json': 'hello', 'dist/index.html': 'hello' });
+    expect([...treeManifest(root, ['course.json', 'dist', 'missing'])]).toEqual([
+      ['course.json', HELLO],
+      ['dist/', 'dir'],
+      ['dist/index.html', HELLO],
+    ]);
+  });
+});
+
+describe('formatManifest and parseManifest', () => {
+  it('round-trip in shasum format', () => {
+    const manifest = new Map([
+      ['a b.txt', HELLO],
+      ['c.txt', HELLO],
+    ]);
+    const text = formatManifest(manifest);
+    expect(text).toBe(`${HELLO}  a b.txt\n${HELLO}  c.txt\n`);
+    expect(parseManifest(text)).toEqual(manifest);
+  });
+
+  it('refuses a malformed line', () => {
+    expect(() => parseManifest('nonsense\n')).toThrow('Malformed manifest line 1: "nonsense"');
+  });
+});
+
+describe('diffManifests', () => {
+  it('lists missing, added and changed paths', () => {
+    const before = new Map([
+      ['a', '1'],
+      ['b', '2'],
+      ['c', '3'],
+    ]);
+    const after = new Map([
+      ['b', '2'],
+      ['c', '4'],
+      ['d', '5'],
+    ]);
+    expect(diffManifests(before, after)).toEqual({
+      missing: ['a'],
+      added: ['d'],
+      changed: ['c'],
+      identical: false,
+    });
+    expect(diffManifests(before, new Map(before)).identical).toBe(true);
+  });
+});
+
+describe('the success marker', () => {
+  it('holds BUILD-OK, the run id and the dist manifest', () => {
+    const variant = tree({});
+    const manifest = new Map([['index.html', HELLO]]);
+    writeMarker(variant, 'run-1-2', manifest);
+    expect(readMarker(variant)).toEqual({ runId: 'run-1-2', manifest });
+    expect(MARKER_FILE).toBe('BUILD-OK');
+  });
+
+  it('reads as absent when there is none, and refuses a corrupt one', () => {
+    expect(readMarker(tree({}))).toBeNull();
+    expect(() => readMarker(tree({ 'BUILD-OK': 'something else\n' }))).toThrow(
+      'Not a BUILD-OK marker',
+    );
+  });
+});
+
+describe('distManifest (review finding 11)', () => {
+  it('records folders too, so an empty folder in one build and not the other is a difference', () => {
+    const dist = tree({ 'index.html': 'hello' });
+    mkdirSync(join(dist, 'assets'));
+    expect([...distManifest(dist)]).toEqual([
+      ['assets/', 'dir'],
+      ['index.html', HELLO],
+    ]);
+  });
+});
+
+describe('buildOutputProblems (review finding 6)', () => {
+  it('passes a manifest with index.html', () => {
+    expect(buildOutputProblems(new Map([['index.html', HELLO]]))).toEqual([]);
+  });
+
+  it('fails an empty manifest, and one without index.html', () => {
+    expect(buildOutputProblems(new Map())).toEqual(['dist/ is empty or missing']);
+    expect(buildOutputProblems(new Map([['assets/main.js', HELLO]]))).toEqual([
+      'dist/ has no index.html',
+    ]);
+  });
+});
+
+describe('verifyServable', () => {
+  const setUp = () => {
+    const variant = tree({ 'run-1/root/dist/index.html': 'hello' });
+    const dist = join(variant, 'run-1/root/dist');
+    writeMarker(variant, 'run-1', distManifest(dist));
+    return { variant, dist };
+  };
+
+  it('refuses a marker whose manifest is no build: empty, or without index.html (review finding 6)', () => {
+    const variant = tree({ 'run-1/root/dist/.keep': '' });
+    writeMarker(variant, 'run-1', new Map());
+    expect(verifyServable(variant, 'run-1', join(variant, 'run-1/root/dist-missing'))).toEqual([
+      'BUILD-OK manifest is not a build: dist/ is empty or missing',
+    ]);
+  });
+
+  it('sees a folder added to dist/ since the marker (review finding 11)', () => {
+    const { variant, dist } = setUp();
+    mkdirSync(join(dist, 'empty'));
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([
+      'dist/ no longer matches its BUILD-OK manifest: added empty/',
+    ]);
+  });
+
+  it('accepts a marker for this run whose manifest matches dist/', () => {
+    const { variant, dist } = setUp();
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([]);
+  });
+
+  it("refuses a stage with no marker, another run's marker, or a changed dist/", () => {
+    const { variant, dist } = setUp();
+    expect(verifyServable(tree({}), 'run-1', dist)).toEqual([
+      'no BUILD-OK marker: the build did not finish',
+    ]);
+    expect(verifyServable(variant, 'run-2', dist)).toEqual([
+      'BUILD-OK marker is for run-1, not run-2',
+    ]);
+    writeFileSync(join(dist, 'index.html'), 'changed');
+    writeFileSync(join(dist, 'new.js'), 'x');
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([
+      'dist/ no longer matches its BUILD-OK manifest: changed index.html; added new.js',
+    ]);
+  });
+});

@@ -1,0 +1,187 @@
+/**
+ * profile-manifest.ts — relative-path SHA-256 manifests and the stage's success marker
+ * (RTL PR 6 plan, §3.2 item 9 and §3.7).
+ *
+ * One manifest format for every comparison the plan names: a stage's `dist/` against an
+ * ordinary build (equivalence), the root before and after staged runs, and the marker a
+ * browser run checks before serving. It is `shasum -a 256`'s own line format, so a
+ * manifest written here can be diffed or re-checked with standard tools.
+ *
+ * WHY A MARKER AND NOT "dist/ EXISTS". A build interrupted after Vite wrote `dist/` but
+ * before the prerender finished leaves a plausible folder behind. `BUILD-OK` is written
+ * only after every build step succeeded, names the run it belongs to, and lists every
+ * output file's hash, so a browser step refuses another run's output or one edited
+ * since (`verifyServable`).
+ *
+ * Symbolic links are recorded by their target and never followed, so a manifest of a
+ * folder can never read through a link into somewhere else.
+ */
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import path from 'node:path';
+
+/** Relative POSIX path (folders end in `/`) → SHA-256 hex, `symlink:<target>` or `dir`. */
+export type Manifest = Map<string, string>;
+
+export const MARKER_FILE = 'BUILD-OK';
+const MARKER_HEADER = 'BUILD-OK';
+
+export interface HashTreeOptions {
+  /** Also record each folder as `<path>/` → `dir`. */
+  withDirs?: boolean;
+}
+
+function sortedEntries(manifest: Manifest): [string, string][] {
+  return [...manifest].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+function walk(absolute: string, relative: string, out: Manifest, withDirs: boolean): void {
+  const stat = lstatSync(absolute);
+  if (stat.isSymbolicLink()) {
+    out.set(relative, `symlink:${readlinkSync(absolute)}`);
+  } else if (stat.isDirectory()) {
+    if (withDirs && relative !== '') out.set(`${relative}/`, 'dir');
+    for (const name of readdirSync(absolute)) {
+      walk(path.join(absolute, name), relative ? `${relative}/${name}` : name, out, withDirs);
+    }
+  } else {
+    out.set(relative, createHash('sha256').update(readFileSync(absolute)).digest('hex'));
+  }
+}
+
+/** Every file below `root`, by relative path. Empty when `root` does not exist. */
+export function hashTree(root: string, { withDirs = false }: HashTreeOptions = {}): Manifest {
+  const out: Manifest = new Map();
+  if (existsSync(root)) walk(root, '', out, withDirs);
+  return new Map(sortedEntries(out));
+}
+
+/**
+ * The manifest of a build's `dist/`: files AND folders, so an empty folder present in one
+ * build and not the other counts as a difference (CP1 review, finding 11).
+ */
+export function distManifest(distDir: string): Manifest {
+  return hashTree(distDir, { withDirs: true });
+}
+
+/**
+ * Why a dist manifest is not a build: empty (a step that exits 0 and writes nothing) or
+ * without `index.html`. A marker is never written for one, nor is it served (finding 6).
+ */
+export function buildOutputProblems(manifest: Manifest): string[] {
+  if (manifest.size === 0) return ['dist/ is empty or missing'];
+  if (!manifest.has('index.html')) return ['dist/ has no index.html'];
+  return [];
+}
+
+/** One manifest of several files or folders below `root`, each under its own path. */
+export function treeManifest(root: string, entries: readonly string[]): Manifest {
+  const out: Manifest = new Map();
+  for (const entry of entries) {
+    const absolute = path.join(root, entry);
+    if (!existsSync(absolute) && !isLink(absolute)) continue;
+    const stat = lstatSync(absolute);
+    if (stat.isDirectory()) out.set(`${entry}/`, 'dir');
+    for (const [relative, digest] of hashTree(absolute, { withDirs: true })) {
+      out.set(relative === '' ? entry : `${entry}/${relative}`, digest);
+    }
+  }
+  return new Map(sortedEntries(out));
+}
+
+function isLink(absolute: string): boolean {
+  try {
+    return lstatSync(absolute).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+export function formatManifest(manifest: Manifest): string {
+  return sortedEntries(manifest)
+    .map(([file, digest]) => `${digest}  ${file}\n`)
+    .join('');
+}
+
+export function parseManifest(text: string): Manifest {
+  const out: Manifest = new Map();
+  text.split('\n').forEach((line, index) => {
+    if (line === '') return;
+    const match = /^(\S+) {2}(.+)$/.exec(line);
+    if (!match) throw new Error(`Malformed manifest line ${index + 1}: "${line}"`);
+    out.set(match[2], match[1]);
+  });
+  return out;
+}
+
+export interface ManifestDiff {
+  missing: string[];
+  added: string[];
+  changed: string[];
+  identical: boolean;
+}
+
+export function diffManifests(before: Manifest, after: Manifest): ManifestDiff {
+  const missing = [...before.keys()].filter((file) => !after.has(file));
+  const added = [...after.keys()].filter((file) => !before.has(file));
+  const changed = [...before.keys()].filter(
+    (file) => after.has(file) && after.get(file) !== before.get(file),
+  );
+  return {
+    missing,
+    added,
+    changed,
+    identical: missing.length + added.length + changed.length === 0,
+  };
+}
+
+/** Writes `<variantDir>/BUILD-OK`: the header, the run id, then the dist manifest. */
+export function writeMarker(variantDir: string, runId: string, manifest: Manifest): void {
+  writeFileSync(
+    path.join(variantDir, MARKER_FILE),
+    `${MARKER_HEADER}\nrun ${runId}\n${formatManifest(manifest)}`,
+  );
+}
+
+export interface Marker {
+  runId: string;
+  manifest: Manifest;
+}
+
+/** The variant's marker, or null when there is none. Throws on a corrupt one. */
+export function readMarker(variantDir: string): Marker | null {
+  const file = path.join(variantDir, MARKER_FILE);
+  if (!existsSync(file)) return null;
+  const [header, runLine = '', ...rest] = readFileSync(file, 'utf8').split('\n');
+  const run = /^run (\S+)$/.exec(runLine);
+  if (header !== MARKER_HEADER || !run) throw new Error(`Not a BUILD-OK marker: ${file}`);
+  return { runId: run[1], manifest: parseManifest(rest.join('\n')) };
+}
+
+/**
+ * Why the output of `runId` may not be served, or [] when it may: the marker exists,
+ * names this run, and `distDir` still matches its manifest byte for byte.
+ */
+export function verifyServable(variantDir: string, runId: string, distDir: string): string[] {
+  const marker = readMarker(variantDir);
+  if (!marker) return [`no ${MARKER_FILE} marker: the build did not finish`];
+  if (marker.runId !== runId) return [`${MARKER_FILE} marker is for ${marker.runId}, not ${runId}`];
+  const notBuild = buildOutputProblems(marker.manifest);
+  if (notBuild.length > 0)
+    return notBuild.map((problem) => `${MARKER_FILE} manifest is not a build: ${problem}`);
+  const diff = diffManifests(marker.manifest, distManifest(distDir));
+  if (diff.identical) return [];
+  const parts = [
+    ...diff.changed.map((file) => `changed ${file}`),
+    ...diff.missing.map((file) => `missing ${file}`),
+    ...diff.added.map((file) => `added ${file}`),
+  ];
+  return [`dist/ no longer matches its ${MARKER_FILE} manifest: ${parts.join('; ')}`];
+}
