@@ -1,0 +1,421 @@
+import {
+  existsSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  REQUIRED_PACKAGES,
+  checkDependencyLayout,
+  cloneCommand,
+  copyDependencies,
+  dependencyEntries,
+  findRepositoryAbove,
+  removePartialTarget,
+  type Exec,
+} from './profile-deps';
+
+const made: string[] = [];
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function temp(prefix: string): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  made.push(dir);
+  return dir;
+}
+
+function write(root: string, files: Record<string, string>): void {
+  for (const [path, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), body);
+  }
+}
+
+/** A checkout with a small node_modules: the five required packages, a .bin link, caches. */
+function fakeCheckout(): string {
+  const root = temp('profile-deps-checkout-');
+  const packages = Object.fromEntries(
+    REQUIRED_PACKAGES.map((name) => [`node_modules/${name}/package.json`, `{"name":"${name}"}`]),
+  );
+  write(root, {
+    ...packages,
+    'node_modules/vite/bin/vite.js': 'console.log(1)',
+    'node_modules/@scope/pkg/package.json': '{"name":"@scope/pkg"}',
+    'node_modules/.vite/deps/cache.json': '{}',
+    'node_modules/.vite-temp/vite.config.mjs': 'x',
+    'node_modules/.tmp/app.tsbuildinfo': 'x',
+    'node_modules/.cache/x': 'x',
+    'node_modules/.package-lock.json': '{}',
+  });
+  mkdirSync(join(root, 'node_modules/.bin'));
+  symlinkSync('../vite/bin/vite.js', join(root, 'node_modules/.bin/vite'));
+  return root;
+}
+
+/** A run folder with an empty stage root, as the stage tool makes it. */
+function fakeRun(): { runDir: string; stageRoot: string } {
+  const runDir = temp('profile-deps-run-');
+  const stageRoot = join(runDir, 'root');
+  mkdirSync(stageRoot);
+  return { runDir, stageRoot };
+}
+
+describe('dependencyEntries', () => {
+  it('is .bin and every entry not starting with a dot', () => {
+    expect(
+      dependencyEntries(['.bin', '.vite', '.vite-temp', '.tmp', '.cache', '@scope', 'vite']),
+    ).toEqual(['.bin', '@scope', 'vite']);
+  });
+});
+
+describe('cloneCommand', () => {
+  it('is cp -Rc on macOS and cp -R --reflink=always on Linux, nothing elsewhere', () => {
+    expect(cloneCommand('darwin')).toEqual(['cp', '-Rc']);
+    expect(cloneCommand('linux')).toEqual(['cp', '-R', '--reflink=always']);
+    expect(cloneCommand('win32')).toBeNull();
+  });
+});
+
+describe('copyDependencies', () => {
+  it('copies .bin and the packages, no cache or other dot entry, and passes every check', () => {
+    const checkout = fakeCheckout();
+    const { runDir, stageRoot } = fakeRun();
+    const result = copyDependencies({
+      from: join(checkout, 'node_modules'),
+      to: join(stageRoot, 'node_modules'),
+      runDir,
+    });
+    expect(['clone', 'clone-unverified', 'full-copy']).toContain(result.method);
+    expect(existsSync(join(stageRoot, 'node_modules/@scope/pkg/package.json'))).toBe(true);
+    expect(readdirSync(join(stageRoot, 'node_modules')).sort()).toEqual([
+      '.bin',
+      '@scope',
+      '@tailwindcss',
+      'react',
+      'react-dom',
+      'tailwindcss',
+      'vite',
+    ]);
+    expect(
+      checkDependencyLayout({ stageRoot, checkoutNodeModules: join(checkout, 'node_modules') }),
+    ).toEqual([]);
+  });
+
+  it('makes an independent full copy when asked', () => {
+    const checkout = fakeCheckout();
+    const { runDir, stageRoot } = fakeRun();
+    const result = copyDependencies({
+      from: join(checkout, 'node_modules'),
+      to: join(stageRoot, 'node_modules'),
+      runDir,
+      method: 'full-copy',
+    });
+    expect(result).toMatchObject({ method: 'full-copy', command: 'cp -R' });
+    expect(existsSync(join(stageRoot, 'node_modules/vite/bin/vite.js'))).toBe(true);
+  });
+
+  it('removes a partial clone, then falls back to a full copy, never to links', () => {
+    const checkout = fakeCheckout();
+    const { runDir, stageRoot } = fakeRun();
+    const to = join(stageRoot, 'node_modules');
+    const calls: string[] = [];
+    const exec: Exec = (command, args) => {
+      calls.push([command, ...args.slice(0, 2)].join(' '));
+      if (args.includes('-Rc') || args.includes('--reflink=always')) {
+        writeFileSync(join(to, 'partial'), 'half a clone');
+        return { status: 1, stderr: 'clonefile failed' };
+      }
+      return { status: 0, stderr: '' };
+    };
+    const result = copyDependencies({
+      from: join(checkout, 'node_modules'),
+      to,
+      runDir,
+      platform: 'darwin',
+      exec,
+    });
+    expect(result).toMatchObject({ method: 'full-copy', cloneError: 'clonefile failed' });
+    expect(calls).toEqual([
+      'cp -Rc ' + join(checkout, 'node_modules/.bin'),
+      'cp -R ' + join(checkout, 'node_modules/.bin'),
+    ]);
+    expect(existsSync(join(to, 'partial'))).toBe(false);
+  });
+
+  it('stops, naming the path, when the partial clone cannot be removed', () => {
+    const checkout = fakeCheckout();
+    const { runDir, stageRoot } = fakeRun();
+    const to = join(stageRoot, 'node_modules');
+    let fullCopies = 0;
+    const exec: Exec = (_command, args) => {
+      if (args.includes('-Rc')) return { status: 1, stderr: 'clonefile failed' };
+      fullCopies += 1;
+      return { status: 0, stderr: '' };
+    };
+    expect(() =>
+      copyDependencies({
+        from: join(checkout, 'node_modules'),
+        to,
+        runDir,
+        platform: 'darwin',
+        exec,
+        remove: () => {
+          throw new Error('EBUSY');
+        },
+      }),
+    ).toThrow(`Could not remove the partial dependency clone ${to}: EBUSY`);
+    expect(fullCopies).toBe(0);
+  });
+
+  it('fails, naming the error, when the full copy fails too', () => {
+    const checkout = fakeCheckout();
+    const { runDir, stageRoot } = fakeRun();
+    const exec: Exec = () => ({ status: 1, stderr: 'No space left on device' });
+    expect(() =>
+      copyDependencies({
+        from: join(checkout, 'node_modules'),
+        to: join(stageRoot, 'node_modules'),
+        runDir,
+        platform: 'win32',
+        exec,
+      }),
+    ).toThrow('Copying dependencies failed (cp -R): No space left on device');
+  });
+});
+
+describe('copyDependencies: interruption and what a clone may claim (review findings 9, 10)', () => {
+  it('never falls back to a full copy when the clone was killed by a signal', () => {
+    const checkout = fakeCheckout();
+    const { runDir, stageRoot } = fakeRun();
+    let fullCopies = 0;
+    const exec: Exec = (_command, args) => {
+      if (args.includes('-Rc')) return { status: null, stderr: '', signal: 'SIGINT' };
+      fullCopies += 1;
+      return { status: 0, stderr: '' };
+    };
+    expect(() =>
+      copyDependencies({
+        from: join(checkout, 'node_modules'),
+        to: join(stageRoot, 'node_modules'),
+        runDir,
+        platform: 'darwin',
+        exec,
+      }),
+    ).toThrow('Copying dependencies was interrupted by SIGINT');
+    expect(fullCopies).toBe(0);
+  });
+
+  it('never falls back to a full copy once the run is aborted', () => {
+    const checkout = fakeCheckout();
+    const { runDir, stageRoot } = fakeRun();
+    const controller = new AbortController();
+    let fullCopies = 0;
+    const exec: Exec = (_command, args) => {
+      if (args.includes('-Rc')) {
+        controller.abort('SIGTERM');
+        return { status: 1, stderr: 'clonefile failed' };
+      }
+      fullCopies += 1;
+      return { status: 0, stderr: '' };
+    };
+    expect(() =>
+      copyDependencies({
+        from: join(checkout, 'node_modules'),
+        to: join(stageRoot, 'node_modules'),
+        runDir,
+        platform: 'darwin',
+        exec,
+        signal: controller.signal,
+      }),
+    ).toThrow('Copying dependencies was stopped by SIGTERM');
+    expect(fullCopies).toBe(0);
+  });
+
+  it('records a macOS clone as unverified (cp -c may copy instead), a Linux reflink as a clone', () => {
+    const checkout = fakeCheckout();
+    const ok: Exec = () => ({ status: 0, stderr: '' });
+    const mac = fakeRun();
+    const darwin = copyDependencies({
+      from: join(checkout, 'node_modules'),
+      to: join(mac.stageRoot, 'node_modules'),
+      runDir: mac.runDir,
+      platform: 'darwin',
+      exec: ok,
+    });
+    expect(darwin).toMatchObject({ method: 'clone-unverified', command: 'cp -Rc' });
+    expect(darwin.note).toContain('cp -c copies instead of cloning where it cannot clone');
+    const linux = fakeRun();
+    expect(
+      copyDependencies({
+        from: join(checkout, 'node_modules'),
+        to: join(linux.stageRoot, 'node_modules'),
+        runDir: linux.runDir,
+        platform: 'linux',
+        exec: ok,
+      }),
+    ).toMatchObject({ method: 'clone', command: 'cp -R --reflink=always' });
+  });
+});
+
+describe('removePartialTarget', () => {
+  it('removes a folder inside the run, and does nothing when there is none', () => {
+    const { runDir } = fakeRun();
+    const target = join(runDir, 'root/node_modules');
+    write(target, { 'a/b.txt': 'x' });
+    removePartialTarget(target, runDir);
+    expect(existsSync(target)).toBe(false);
+    expect(() => removePartialTarget(target, runDir)).not.toThrow();
+  });
+
+  it('refuses a target whose real path is outside the run, and leaves it alone', () => {
+    const { runDir } = fakeRun();
+    const outside = temp('profile-deps-outside-');
+    write(outside, { 'keep.txt': 'x' });
+    symlinkSync(outside, join(runDir, 'root/node_modules'));
+    expect(() => removePartialTarget(join(runDir, 'root/node_modules'), runDir)).toThrow(
+      'is outside the run folder',
+    );
+    expect(existsSync(join(outside, 'keep.txt'))).toBe(true);
+  });
+
+  it('removes links inside the target without following them out', () => {
+    const { runDir } = fakeRun();
+    const outside = temp('profile-deps-outside-');
+    write(outside, { 'keep.txt': 'x' });
+    const target = join(runDir, 'root/node_modules');
+    mkdirSync(target);
+    symlinkSync(outside, join(target, 'escape'));
+    removePartialTarget(target, runDir);
+    expect(existsSync(target)).toBe(false);
+    expect(existsSync(join(outside, 'keep.txt'))).toBe(true);
+  });
+});
+
+describe('checkDependencyLayout', () => {
+  const staged = () => {
+    const checkout = fakeCheckout();
+    const { runDir, stageRoot } = fakeRun();
+    copyDependencies({
+      from: join(checkout, 'node_modules'),
+      to: join(stageRoot, 'node_modules'),
+      runDir,
+      method: 'full-copy',
+    });
+    return { checkout, stageRoot, checkoutNodeModules: join(checkout, 'node_modules') };
+  };
+
+  it('flags a link that resolves outside the stage, and a dangling one', () => {
+    const { checkout, stageRoot, checkoutNodeModules } = staged();
+    symlinkSync(join(checkout, 'node_modules/vite'), join(stageRoot, 'node_modules/.bin/out'));
+    symlinkSync('../nowhere', join(stageRoot, 'node_modules/.bin/dangling'));
+    const problems = checkDependencyLayout({ stageRoot, checkoutNodeModules });
+    expect(problems).toContain(
+      `link resolves outside the stage: node_modules/.bin/out -> ${join(checkout, 'node_modules/vite')}`,
+    );
+    expect(problems).toContain('link does not resolve: node_modules/.bin/dangling -> ../nowhere');
+  });
+
+  it("flags a file hard-linked to the checkout's node_modules", () => {
+    const { checkout, stageRoot, checkoutNodeModules } = staged();
+    linkSync(
+      join(checkout, 'node_modules/vite/package.json'),
+      join(stageRoot, 'node_modules/react/shared.json'),
+    );
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([
+      'file shares its inode with the checkout: node_modules/react/shared.json = ' +
+        join(checkout, 'node_modules/vite/package.json'),
+    ]);
+  });
+
+  it('flags a required package that is missing or resolves outside the stage', () => {
+    const { checkout, stageRoot, checkoutNodeModules } = staged();
+    write(stageRoot, {});
+    const reactDir = join(stageRoot, 'node_modules/react');
+    removePartialTarget(reactDir, stageRoot);
+    removePartialTarget(join(stageRoot, 'node_modules/tailwindcss'), stageRoot);
+    symlinkSync(
+      join(checkout, 'node_modules/tailwindcss'),
+      join(stageRoot, 'node_modules/tailwindcss'),
+    );
+    const problems = checkDependencyLayout({ stageRoot, checkoutNodeModules });
+    expect(problems).toContain('package does not resolve from the stage: react');
+    expect(problems).toContain(
+      `package resolves outside the stage: tailwindcss -> ${join(checkout, 'node_modules/tailwindcss')}`,
+    );
+  });
+
+  it('flags a dot entry other than .bin, which must start empty in the stage', () => {
+    const { stageRoot, checkoutNodeModules } = staged();
+    write(stageRoot, { 'node_modules/.vite/old.json': '{}' });
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([
+      'dot entry copied into the stage: node_modules/.vite',
+    ]);
+  });
+});
+
+describe('checkDependencyLayout: nested, scoped and absolute links (review finding 14)', () => {
+  const staged = () => {
+    const checkout = fakeCheckout();
+    const { runDir, stageRoot } = fakeRun();
+    copyDependencies({
+      from: join(checkout, 'node_modules'),
+      to: join(stageRoot, 'node_modules'),
+      runDir,
+      method: 'full-copy',
+    });
+    return { checkout, stageRoot, checkoutNodeModules: join(checkout, 'node_modules') };
+  };
+
+  it('flags a nested node_modules entry linked outside the stage', () => {
+    const { checkout, stageRoot, checkoutNodeModules } = staged();
+    mkdirSync(join(stageRoot, 'node_modules/vite/node_modules'));
+    symlinkSync(
+      join(checkout, 'node_modules/react'),
+      join(stageRoot, 'node_modules/vite/node_modules/react'),
+    );
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([
+      `link resolves outside the stage: node_modules/vite/node_modules/react -> ${join(checkout, 'node_modules/react')}`,
+    ]);
+  });
+
+  it('flags a scoped package replaced by a link into the checkout', () => {
+    const { checkout, stageRoot, checkoutNodeModules } = staged();
+    rmSync(join(stageRoot, 'node_modules/@scope/pkg'), { recursive: true });
+    symlinkSync(
+      join(checkout, 'node_modules/@scope/pkg'),
+      join(stageRoot, 'node_modules/@scope/pkg'),
+    );
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([
+      `link resolves outside the stage: node_modules/@scope/pkg -> ${join(checkout, 'node_modules/@scope/pkg')}`,
+    ]);
+  });
+
+  it('flags a required top-level package that is an absolute link into the checkout', () => {
+    const { checkout, stageRoot, checkoutNodeModules } = staged();
+    rmSync(join(stageRoot, 'node_modules/react'), { recursive: true });
+    symlinkSync(join(checkout, 'node_modules/react'), join(stageRoot, 'node_modules/react'));
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([
+      `link resolves outside the stage: node_modules/react -> ${join(checkout, 'node_modules/react')}`,
+      `package resolves outside the stage: react -> ${join(checkout, 'node_modules/react')}`,
+    ]);
+  });
+});
+
+describe('findRepositoryAbove', () => {
+  it('finds a .git in the folder or any folder above it, else null', () => {
+    const { runDir, stageRoot } = fakeRun();
+    expect(findRepositoryAbove(stageRoot, runDir)).toBeNull();
+    mkdirSync(join(runDir, '.git'));
+    expect(findRepositoryAbove(stageRoot)).toBe(join(runDir, '.git'));
+  });
+});

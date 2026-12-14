@@ -1,0 +1,339 @@
+/**
+ * profile-deps.ts — a stage's own `node_modules/`, and the checks that prove it is its
+ * own (RTL PR 6 plan, §3.2 item 7).
+ *
+ * WHY A COPY AND NEVER A LINK. CP0 staged with symbolic links to the checkout's packages.
+ * Node resolves a linked package to its real path, outside the stage, which reordered
+ * `<link>` tags in three debug HTML files; and a linked `.vite-temp` let `vite build`
+ * write its bundled config into the checkout. A hard link is no better: an in-place
+ * write in the stage would change the checkout's file. So the stage gets a copy:
+ *
+ *   1. a copy-on-write clone where the file system has one (macOS `cp -Rc`, Linux
+ *      `cp -R --reflink=always`): cheap, and still a separate file per path;
+ *   2. otherwise an independent full copy, `cp -R`.
+ *
+ * A failed clone falls back to the full copy, never to links. Before the fallback the
+ * partial clone is removed, and only after checking that its real path is inside this
+ * run's folder; the removal never follows a link out (`rmSync` unlinks links, it does
+ * not descend through them). If it cannot be removed, the run stops, naming the path.
+ *
+ * Only `.bin` and entries not starting with a dot are copied, so every cache (`.vite`,
+ * `.vite-temp`, `.tmp`, `.cache`, any future one) starts empty inside the stage.
+ *
+ * `cp -c` ON macOS FALLS BACK SILENTLY (its manual): across file systems, or where the
+ * target cannot clone, it copies instead of failing. So a run whose source and target
+ * are on different devices records `full-copy` with the reason, and one on a single
+ * device records `clone-unverified`, never `clone`, with the free space the copy used
+ * as the evidence (CP1 review, finding 10). Linux's `--reflink=always` fails rather than
+ * copy, so its success is recorded as `clone`. A copy killed by a signal, or a run
+ * aborted meanwhile, stops there: no fallback copy is started (finding 9).
+ *
+ * The checks before the build (`checkDependencyLayout`) run on every stage, whichever
+ * method was used: nothing is relaxed for a fallback.
+ */
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  statfsSync,
+} from 'node:fs';
+import path from 'node:path';
+import { isInside } from './profile-stage-paths';
+
+/** Packages that must resolve from the stage root to a path inside the stage. */
+export const REQUIRED_PACKAGES = [
+  'vite',
+  'react',
+  'react-dom',
+  'tailwindcss',
+  '@tailwindcss/vite',
+] as const;
+
+/**
+ * `clone-unverified`: macOS `cp -c` reported success on one device, but it copies
+ * instead of cloning wherever it cannot clone and says nothing (CP1 review, finding 10),
+ * so a clone is not claimed. `diskUsedMb` (free space before minus after) is the
+ * evidence a person can read: a clone uses next to none.
+ */
+export type CopyMethod = 'clone' | 'clone-unverified' | 'full-copy';
+
+export interface ExecResult {
+  status: number | null;
+  stderr: string;
+  /** The signal that killed the command, if one did. */
+  signal?: string | null;
+}
+/** Runs a command; injectable so a failing clone can be tested. */
+export type Exec = (command: string, args: string[]) => ExecResult;
+
+const FULL_COPY = ['cp', '-R'];
+
+function defaultExec(command: string, args: string[]): ExecResult {
+  const result = spawnSync(command, args, { encoding: 'utf8' });
+  return {
+    status: result.status,
+    stderr: result.stderr || String(result.error ?? ''),
+    signal: result.signal,
+  };
+}
+
+/** The entries of a `node_modules/` that a stage copies. */
+export function dependencyEntries(names: readonly string[]): string[] {
+  return names.filter((name) => name === '.bin' || !name.startsWith('.')).sort();
+}
+
+/** The copy-on-write clone command for a platform, or null where there is none. */
+export function cloneCommand(platform: NodeJS.Platform): string[] | null {
+  if (platform === 'darwin') return ['cp', '-Rc'];
+  if (platform === 'linux') return ['cp', '-R', '--reflink=always'];
+  return null;
+}
+
+/**
+ * Removes the run's own copy target before a fallback. Throws if its real path is not
+ * inside `runDir`, or if it still exists afterwards.
+ */
+export function removePartialTarget(
+  target: string,
+  runDir: string,
+  remove: (target: string) => void = (t) => rmSync(t, { recursive: true, force: true }),
+): void {
+  try {
+    lstatSync(target);
+  } catch {
+    return;
+  }
+  const real = realpathSync(target);
+  if (!isInside(real, realpathSync(runDir))) {
+    throw new Error(
+      `Refusing to remove ${target}: its real path ${real} is outside the run folder`,
+    );
+  }
+  try {
+    remove(target);
+  } catch (error) {
+    throw new Error(
+      `Could not remove the partial dependency clone ${target}: ${(error as Error).message}`,
+      { cause: error },
+    );
+  }
+  if (existsSync(target)) {
+    throw new Error(`Could not remove the partial dependency clone ${target}: it still exists`);
+  }
+}
+
+export interface CopyDependenciesOptions {
+  /** The checkout's `node_modules/`. */
+  from: string;
+  /** The stage's `node_modules/`, which must not exist yet. */
+  to: string;
+  /** The run folder; the only place a partial clone may be removed from. */
+  runDir: string;
+  /** `full-copy` skips the clone (to measure it, or where clones are unwanted). */
+  method?: 'auto' | 'full-copy';
+  platform?: NodeJS.Platform;
+  exec?: Exec;
+  remove?: (target: string) => void;
+  /** The run's abort signal: once aborted, no fallback copy is started. */
+  signal?: AbortSignal;
+}
+
+export interface CopyDependenciesResult {
+  method: CopyMethod;
+  command: string;
+  /** Why the clone was not used, when it was tried and failed or fell back. */
+  cloneError?: string;
+  /** Why the method is recorded as it is, where that needs saying. */
+  note?: string;
+  /** Free space on the stage's file system before the copy minus after, in MB. */
+  diskUsedMb: number;
+  seconds: number;
+}
+
+function runCopy(exec: Exec, command: string[], sources: string[], to: string): ExecResult {
+  mkdirSync(to);
+  return exec(command[0], [...command.slice(1), ...sources, `${to}/`]);
+}
+
+function freeBytes(dir: string): number {
+  const stat = statfsSync(dir);
+  return stat.bavail * stat.bsize;
+}
+
+/** Throws if the copy was killed by a signal or the run was aborted: never fall back then. */
+function assertNotInterrupted(result: ExecResult, signal: AbortSignal | undefined): void {
+  if (result.signal) throw new Error(`Copying dependencies was interrupted by ${result.signal}`);
+  if (signal?.aborted)
+    throw new Error(`Copying dependencies was stopped by ${String(signal.reason)}`);
+}
+
+/** The method a successful clone command may claim (finding 10). */
+function cloneOutcome(platform: NodeJS.Platform, from: string, runDir: string) {
+  if (platform !== 'darwin') return { method: 'clone' as const };
+  if (statSync(from).dev !== statSync(runDir).dev) {
+    return {
+      method: 'full-copy' as const,
+      cloneError: 'source and stage are on different devices: cp -c copied instead of cloning',
+    };
+  }
+  return {
+    method: 'clone-unverified' as const,
+    note: 'cp -c copies instead of cloning where it cannot clone, without failing; see diskUsedMb',
+  };
+}
+
+/** Copies the dependencies into the stage: a clone where possible, else a full copy. */
+export function copyDependencies({
+  from,
+  to,
+  runDir,
+  method = 'auto',
+  platform = process.platform,
+  exec = defaultExec,
+  remove,
+  signal,
+}: CopyDependenciesOptions): CopyDependenciesResult {
+  const started = performance.now();
+  const freeBefore = freeBytes(runDir);
+  const sources = dependencyEntries(readdirSync(from)).map((name) => path.join(from, name));
+  const measured = () => ({
+    diskUsedMb: Math.round((freeBefore - freeBytes(runDir)) / 1024 / 1024),
+    seconds: Math.round((performance.now() - started) / 100) / 10,
+  });
+  const clone = method === 'auto' ? cloneCommand(platform) : null;
+  let cloneError: string | undefined;
+  if (clone) {
+    const result = runCopy(exec, clone, sources, to);
+    assertNotInterrupted(result, signal);
+    if (result.status === 0) {
+      return { ...cloneOutcome(platform, from, runDir), command: clone.join(' '), ...measured() };
+    }
+    cloneError = result.stderr.trim() || `exit ${result.status}`;
+    removePartialTarget(to, runDir, remove);
+  }
+  const result = runCopy(exec, FULL_COPY, sources, to);
+  assertNotInterrupted(result, signal);
+  if (result.status !== 0) {
+    throw new Error(
+      `Copying dependencies failed (${FULL_COPY.join(' ')}): ${result.stderr.trim() || `exit ${result.status}`}`,
+    );
+  }
+  return {
+    method: 'full-copy',
+    command: FULL_COPY.join(' '),
+    ...(cloneError ? { cloneError } : {}),
+    ...measured(),
+  };
+}
+
+interface WalkedFile {
+  relative: string;
+  absolute: string;
+}
+
+function walk(
+  root: string,
+  base: string,
+  onLink: (f: WalkedFile) => void,
+  onFile: (f: WalkedFile) => void,
+): void {
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const absolute = path.join(root, entry.name);
+    const relative = path.relative(base, absolute).split(path.sep).join('/');
+    if (entry.isSymbolicLink()) onLink({ relative, absolute });
+    else if (entry.isDirectory()) walk(absolute, base, onLink, onFile);
+    else if (entry.isFile()) onFile({ relative, absolute });
+  }
+}
+
+/** The folder of package `name` as Node would find it from `fromDir`, real path; or null. */
+function resolvePackageDir(name: string, fromDir: string): string | null {
+  let dir = fromDir;
+  for (;;) {
+    const candidate = path.join(dir, 'node_modules', name);
+    if (existsSync(path.join(candidate, 'package.json'))) return realpathSync(candidate);
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+export interface LayoutCheckInput {
+  /** The stage's project root (holding its `node_modules/`). */
+  stageRoot: string;
+  /** The checkout's `node_modules/`, for the inode comparison. */
+  checkoutNodeModules: string;
+}
+
+/** Every reason the stage's dependencies are not its own; [] when they are. */
+export function checkDependencyLayout({
+  stageRoot,
+  checkoutNodeModules,
+}: LayoutCheckInput): string[] {
+  const problems: string[] = [];
+  const stageReal = realpathSync(stageRoot);
+  const nodeModules = path.join(stageRoot, 'node_modules');
+  for (const name of readdirSync(nodeModules)) {
+    if (name.startsWith('.') && name !== '.bin') {
+      problems.push(`dot entry copied into the stage: node_modules/${name}`);
+    }
+  }
+  const shared = new Map<string, string>();
+  walk(
+    nodeModules,
+    stageRoot,
+    ({ relative, absolute }) => {
+      let real: string;
+      try {
+        real = realpathSync(absolute);
+      } catch {
+        problems.push(`link does not resolve: ${relative} -> ${readlinkSync(absolute)}`);
+        return;
+      }
+      if (!isInside(real, stageReal))
+        problems.push(`link resolves outside the stage: ${relative} -> ${real}`);
+    },
+    ({ relative, absolute }) => {
+      const stat = lstatSync(absolute, { bigint: true });
+      if (stat.nlink > 1n) shared.set(`${stat.dev}:${stat.ino}`, relative);
+    },
+  );
+  if (shared.size > 0) {
+    walk(
+      checkoutNodeModules,
+      checkoutNodeModules,
+      () => {},
+      ({ absolute }) => {
+        const stat = lstatSync(absolute, { bigint: true });
+        const match = shared.get(`${stat.dev}:${stat.ino}`);
+        if (match) problems.push(`file shares its inode with the checkout: ${match} = ${absolute}`);
+      },
+    );
+  }
+  for (const name of REQUIRED_PACKAGES) {
+    const resolved = resolvePackageDir(name, stageRoot);
+    if (!resolved) problems.push(`package does not resolve from the stage: ${name}`);
+    else if (!isInside(resolved, stageReal)) {
+      problems.push(`package resolves outside the stage: ${name} -> ${resolved}`);
+    }
+  }
+  return problems;
+}
+
+/** The first `.git` in `dir` or a folder above it (stopping after `stopAt`), or null. */
+export function findRepositoryAbove(dir: string, stopAt?: string): string | null {
+  let current = path.resolve(dir);
+  for (;;) {
+    const candidate = path.join(current, '.git');
+    if (existsSync(candidate)) return candidate;
+    const parent = path.dirname(current);
+    if (parent === current || (stopAt && current === path.resolve(stopAt))) return null;
+    current = parent;
+  }
+}
