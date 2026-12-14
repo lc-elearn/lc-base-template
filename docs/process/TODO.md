@@ -116,7 +116,7 @@ left, in order:
     [`2026-12-12-rtl-pr4-inventory.md`](2026-12-12-rtl-pr4-inventory.md). **PR 5 (the
     `RTL_SUPPORTED` gate) is in progress**: plan revision 2
     [`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md), approved by Ped
-    2026-12-13 after Codex's review; CP0 (the plan) and CP1 (the list) closed, CP2 (the gate) under review.
+    2026-12-13 after Codex's review; CP0, CP1 and CP2 closed; pre-PR verification run, awaiting Codex's review.
     Each checkpoint, every later PR, publishing, M2 and M3 each need Ped's go-ahead.
     Tracked as **E67** (section E).
 12. **E31 — DONE 2026-10-22**: the CULP syllabi as a read-only reference, and a
@@ -3211,7 +3211,7 @@ rather than the Language Centre's course factory; the maintainer took three smal
 - **E65 — GitHub Pages previews and an organisation landing page. PARTLY DONE.** Every course publishes `main` to `https://lc-elearn.github.io/<repo>/` (`.github/workflows/pages.yml`, debug pages on the template only, `scripts/check-no-debug-pages.ts` stops a course build that has one); the public repo `lc-elearn/lc-elearn.github.io` lists every course hourly from its `course.json`. Spec `docs/specs/2026-11-13-github-pages-previews-design.md`, plan `docs/process/2026-11-13-github-pages-previews-plan.md`. **Done 2026-11-13:** the template's preview (PR 122, `3371438`) and the landing repo, both live. **Done 2026-11-16:** the organisation page https://github.com/lc-elearn now links the previews: a profile README (`profile/README.md` in the new public repo `lc-elearn/.github`) points to https://lc-elearn.github.io/, the published site and this template, and says a preview is not the published course. Edit it on GitHub; deleting that repo removes it. **Open:** each course gets `pages.yml` with its template update, then the organisation Owner switches Pages on (**Settings → Pages → Source: GitHub Actions**) without asking the author (decided 2026-11-16): French is deferred until Russian is complete (decided 2026-11-17): no checks on it until the maintainer restarts French work, then its author merges the update from issue 5 and Pages is switched on. **Done 2026-11-16:** Spanish and Russian previews live (switched on after their updates, PRs 6 and 25; `pages.yml` run once by hand, since the merge's own run had skipped). **Done 2026-11-17:** German's preview live (switched on after its update, PR 2; `pages.yml` run 44164671631 and `publish.yml` run 44164850737 by hand). **Verify:** each course's preview opens at `/<repo>/` with no debug pages, and its card is on https://lc-elearn.github.io/ with the right lesson count.
 - **E66 — the listen-along list block. DONE 2026-11-20** (PR 154; spec `cc2a2f5`, build `be0d526`). One recording above rows of cells, each row with a hidden `start`; the row being heard is lit, a row click or its speaker plays only that row's slice, 8 rows or more split into two tables; a block type `listen-along` and a tab's `listenAlong`. Spec `docs/specs/2026-11-20-listen-along-design.md` (deviations D1–D4 in its header), plan `docs/process/2026-11-20-listen-along-plan.md`, CONTRIBUTING "Listen-along list". **Changed 2026-11-30 (D5, PR 190):** a row press plays on to the end instead of only its slice. **Open:** the start-time helper (DEBUG-only page proposing starts from the pauses, a second PR); German lesson 1's Alphabet tab, converted by its author from the snippet in German issue 25 (posted 2026-11-30). **Verify:** `listen-along-timing.test.ts`, `listen-along-schema.test.ts`, `ListenAlong.test.tsx`, `listen-along-block.test.tsx`, `tabs-block.test.tsx`, and `DEBUG=1` `e2e/debug/listen-along.spec.ts`.
 - **E67 — right-to-left support, Arabic first. OPEN: PRs 1–4 merged; PR 5 in progress,
-  CP0 and CP1 closed, CP2 under review.** Spec
+  CP0, CP1 and CP2 closed; pre-PR verification under review.** Spec
   [`docs/specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md), architecture
   approved in principle (Ped, 2026-12-09); entry point
   [`RIGHT-TO-LEFT.md`](RIGHT-TO-LEFT.md). Milestones (spec §1): **M1** the template
@@ -3434,7 +3434,10 @@ rather than the Language Centre's course factory; the maintainer took three smal
       section boundary missed indented, tab and Setext headings and fenced examples);
       the corrective commit reads boundaries through markdown-it's parse, with regression
       tests and a file-safety check, and Codex accepted it.
-    - **CP2, the gate in `loadExercise`: under review.** `src/lo/rtl-gate.ts`
+    - **CP2, the gate in `loadExercise`: closed** by Ped on 2026-12-14 after Codex's PASS
+      (`951f331`). Pre-PR verification (V1 build classification, V2 WebKit
+      palette-board, full gate) run on 2026-12-14 and awaiting Codex; details in the
+      handover. `src/lo/rtl-gate.ts`
       (`rtlGateMessage`, `RtlPolicy`); `assembleLo` takes a trailing policy whose default
       is the course's `TARGET_DIR` and `RTL_SUPPORTED`, and both readers pass none; the
       check runs after the envelope and before the engine schema. Synthetic `ar`, `fa`
