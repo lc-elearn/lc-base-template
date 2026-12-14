@@ -1,0 +1,335 @@
+import { execFileSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { REQUIRED_PACKAGES } from './profile-deps';
+import { readLock } from './profile-lock';
+import { readMarker } from './profile-manifest';
+import { CLEANING_GUARD } from './profile-namespace';
+import {
+  listCheckoutFiles,
+  listTreeFiles,
+  namespaceFor,
+  registryProfileSource,
+  runProfile,
+  type RunProfileOptions,
+} from './profile-run';
+import { profileById } from './profiles';
+
+const NODE = process.execPath;
+
+const made: string[] = [];
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function temp(prefix: string): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  made.push(dir);
+  return dir;
+}
+
+function write(root: string, files: Record<string, string>): void {
+  for (const [path, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), body);
+  }
+}
+
+/** A "build" that writes index.html, copies course.json and records the environment it saw. */
+const BUILD = [
+  NODE,
+  '-e',
+  "const fs=require('fs');fs.mkdirSync('dist',{recursive:true});" +
+    "fs.writeFileSync('dist/index.html','<html>');" +
+    "fs.copyFileSync('course.json','dist/course.json');" +
+    "fs.writeFileSync('dist/env.json',JSON.stringify(process.env));",
+];
+const FAIL = [NODE, '-e', "console.error('course.json is invalid');process.exit(3)"];
+
+function fakeCheckout(): string {
+  const root = temp('profile-run-checkout-');
+  write(root, {
+    'course.json': '{"languageCode":"es"}',
+    'lo-config/lo-00-example/lo.json': '{}',
+    'public/images/lo-00-example/hero.svg': '<svg/>',
+    'public/logo.svg': '<svg/>',
+    'src/main.tsx': 'export {};',
+    'profiles/rtl-ar/course.json': '{"languageCode":"ar"}',
+    'profiles/rtl-ar/lo-config/lo-00-example/lo.json': '{}',
+    ...Object.fromEntries(
+      REQUIRED_PACKAGES.map((name) => [`node_modules/${name}/package.json`, '{}']),
+    ),
+    'node_modules/vite/bin/vite.js': '',
+    'node_modules/.vite/deps.json': '{}',
+  });
+  mkdirSync(join(root, 'node_modules/.bin'));
+  symlinkSync('../vite/bin/vite.js', join(root, 'node_modules/.bin/vite'));
+  return root;
+}
+
+const CHECKOUT_FILES = [
+  'course.json',
+  'lo-config/lo-00-example/lo.json',
+  'profiles/rtl-ar/course.json',
+  'profiles/rtl-ar/lo-config/lo-00-example/lo.json',
+  'public/images/lo-00-example/hero.svg',
+  'public/logo.svg',
+  'src/main.tsx',
+];
+
+function setUp(overrides: Partial<RunProfileOptions> = {}): RunProfileOptions {
+  const checkoutRoot = fakeCheckout();
+  const base = temp('profile-run-base-');
+  return {
+    checkoutRoot,
+    profile: registryProfileSource(checkoutRoot, CHECKOUT_FILES, profileById('ltr-es')),
+    env: { PROFILE_BUILD_DIR: base, PATH: process.env.PATH, SHOWCASE: '1' },
+    checkoutFiles: CHECKOUT_FILES,
+    steps: [BUILD],
+    log: () => {},
+    ...overrides,
+  };
+}
+
+describe('runProfile', () => {
+  it('stages shared files and the overlay, copies dependencies, builds and marks success', async () => {
+    const options = setUp();
+    const report = await runProfile(options);
+    expect(report.ok).toBe(true);
+    const stage = report.stageRoot!;
+    expect(readFileSync(join(stage, 'course.json'), 'utf8')).toBe('{"languageCode":"es"}');
+    expect(existsSync(join(stage, 'public/images/lo-00-example/hero.svg'))).toBe(true);
+    expect(existsSync(join(stage, 'profiles'))).toBe(false);
+    expect(readdirSync(join(stage, 'node_modules'))).not.toContain('.vite');
+    expect(report.dependencies?.method).toMatch(/^(clone|clone-unverified|full-copy)$/);
+    expect(report.layoutProblems).toEqual([]);
+    expect(report.files).toEqual({ shared: 2, overlay: 3 });
+    const marker = readMarker(report.variantDir);
+    expect(marker?.runId).toBe(report.runId);
+    expect([...marker!.manifest.keys()]).toEqual(['course.json', 'env.json', 'index.html']);
+    expect(readLock(report.lockPath)).toBeNull();
+    expect(JSON.parse(readFileSync(join(report.runDir!, 'report.json'), 'utf8')).ok).toBe(true);
+  });
+
+  it('gives the build the allow-listed environment: own TMPDIR, explicit DEBUG, no SHOWCASE', async () => {
+    const report = await runProfile(setUp());
+    const env = JSON.parse(readFileSync(join(report.stageRoot!, 'dist/env.json'), 'utf8'));
+    expect(env.TMPDIR).toBe(join(report.runDir!, 'tmp'));
+    expect(env.DEBUG).toBe('1');
+    expect(env.LC_PROFILE).toBe('ltr-es');
+    expect(env.E2E_DIST_DIR).toBe(join(report.stageRoot!, 'dist'));
+    expect(env).not.toHaveProperty('SHOWCASE');
+    expect(env).not.toHaveProperty('PROFILE_BUILD_DIR');
+    expect(report.variant).toMatch(/^ltr-es__base-dot__serve-root__debug__/);
+  });
+
+  it('builds another profile from its own folder, with none of the root lessons', async () => {
+    const options = setUp();
+    const report = await runProfile({
+      ...options,
+      profile: registryProfileSource(options.checkoutRoot, CHECKOUT_FILES, profileById('rtl-ar')),
+    });
+    expect(report.ok).toBe(true);
+    expect(readFileSync(join(report.stageRoot!, 'course.json'), 'utf8')).toContain('"ar"');
+    expect(existsSync(join(report.stageRoot!, 'public/images/lo-00-example'))).toBe(false);
+  });
+
+  it('runs the steps after the build only once the marker is verified', async () => {
+    const record = [NODE, '-e', "require('fs').writeFileSync('after.txt','ran')"];
+    const report = await runProfile(setUp({ afterBuild: [record] }));
+    expect(report.ok).toBe(true);
+    expect(readFileSync(join(report.stageRoot!, 'after.txt'), 'utf8')).toBe('ran');
+  });
+
+  it('starts each run fresh: the previous run folder and marker are deleted first', async () => {
+    const options = setUp();
+    const first = await runProfile(options);
+    const second = await runProfile({ ...options, now: () => new Date(Date.now() + 1000) });
+    expect(second.ok).toBe(true);
+    expect(existsSync(first.runDir!)).toBe(false);
+    expect(readdirSync(second.variantDir).sort()).toEqual(['BUILD-OK', second.runId!]);
+  });
+
+  it('leaves no marker and no servable older output when the build fails', async () => {
+    const options = setUp();
+    const first = await runProfile(options);
+    const failed = await runProfile({
+      ...options,
+      steps: [FAIL],
+      now: () => new Date(Date.now() + 1000),
+    });
+    expect(failed.ok).toBe(false);
+    expect(failed.error).toContain('exited with code 3');
+    expect(failed.error).toContain('course.json is invalid');
+    expect(readMarker(failed.variantDir)).toBeNull();
+    expect(existsSync(first.runDir!)).toBe(false);
+    expect(readLock(failed.lockPath)).toBeNull();
+  });
+
+  it('fails at once when the variant is locked by a live run, and leaves the lock', async () => {
+    const options = setUp();
+    const { lockPath } = namespaceFor(options);
+    mkdirSync(dirname(lockPath), { recursive: true });
+    const holder = { pid: process.pid, runId: 'run-holder', startedAt: 'then' };
+    writeFileSync(lockPath, JSON.stringify(holder));
+    const report = await runProfile(options);
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain(`is held by pid ${process.pid} (run run-holder`);
+    expect(report.runDir).toBeUndefined();
+    expect(readLock(lockPath)).toEqual(holder);
+  });
+
+  it('reports a stale lock, and reclaims it only with reclaimStale', async () => {
+    const options = setUp();
+    const { lockPath } = namespaceFor(options);
+    mkdirSync(dirname(lockPath), { recursive: true });
+    writeFileSync(
+      lockPath,
+      JSON.stringify({ pid: 2 ** 22 + 7, runId: 'run-dead', startedAt: 'then' }),
+    );
+    const refused = await runProfile(options);
+    expect(refused.error).toContain('is stale');
+    const reclaimed = await runProfile({ ...options, reclaimStale: true });
+    expect(reclaimed.ok).toBe(true);
+    expect(readLock(lockPath)).toBeNull();
+  });
+
+  it('stops a running build when aborted: child killed, lock released, no marker', async () => {
+    const options = setUp();
+    const pidFile = join(options.checkoutRoot, 'step.pid');
+    const hang = [
+      NODE,
+      '-e',
+      `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000)`,
+    ];
+    const controller = new AbortController();
+    const running = runProfile({ ...options, steps: [hang], signal: controller.signal });
+    while (!existsSync(pidFile)) await new Promise((resolve) => setTimeout(resolve, 20));
+    controller.abort('SIGTERM');
+    const report = await running;
+    expect(report.ok).toBe(false);
+    expect(report.aborted).toBe('SIGTERM');
+    const childPid = Number(readFileSync(pidFile, 'utf8'));
+    expect(() => process.kill(childPid, 0)).toThrow();
+    expect(readMarker(report.variantDir)).toBeNull();
+    expect(readLock(report.lockPath)).toBeNull();
+  });
+
+  it('refuses an overlay that would replace a shared file', async () => {
+    const options = setUp();
+    const report = await runProfile({
+      ...options,
+      profile: { id: 'clash', dir: options.checkoutRoot, files: ['course.json', 'src/main.tsx'] },
+    });
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('would replace src/main.tsx');
+  });
+
+  it('refuses a stage that would sit inside a repository, or a base inside the checkout', async () => {
+    const options = setUp();
+    const repoBase = temp('profile-run-repo-');
+    mkdirSync(join(repoBase, '.git'));
+    const inRepo = await runProfile({
+      ...options,
+      env: { ...options.env, PROFILE_BUILD_DIR: repoBase },
+    });
+    expect(inRepo.error).toContain(`a repository above the stage: ${join(repoBase, '.git')}`);
+    const inCheckout = await runProfile({
+      ...options,
+      env: { ...options.env, PROFILE_BUILD_DIR: join(options.checkoutRoot, 'stages') },
+    });
+    expect(inCheckout.error).toContain('must be outside the checkout');
+  });
+
+  it("records the running step's process group in the lock, and clears it after (review finding 2)", async () => {
+    const options = setUp();
+    const seen = join(options.checkoutRoot, 'seen.json');
+    const { lockPath } = namespaceFor(options);
+    const record = [
+      NODE,
+      '-e',
+      `require('fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ pid: process.pid, lock: require('fs').readFileSync(${JSON.stringify(lockPath)}, 'utf8') }))`,
+    ];
+    const report = await runProfile({ ...options, steps: [BUILD, record] });
+    expect(report.ok).toBe(true);
+    const { pid, lock } = JSON.parse(readFileSync(seen, 'utf8'));
+    expect(JSON.parse(lock).pgid).toBe(pid);
+  });
+
+  it('refuses a namespace planted as a link into the checkout, writing nothing there (review finding 3)', async () => {
+    const options = setUp();
+    const { namespace } = namespaceFor(options);
+    mkdirSync(join(options.checkoutRoot, 'src', 'target'));
+    symlinkSync(join(options.checkoutRoot, 'src', 'target'), namespace);
+    const report = await runProfile(options);
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain(`${namespace} is a symbolic link`);
+    expect(readdirSync(join(options.checkoutRoot, 'src', 'target'))).toEqual([]);
+  });
+
+  it('gives its lock back and stops while a live profile:clean holds the namespace (review finding 4)', async () => {
+    const options = setUp();
+    const { namespace, lockPath } = namespaceFor(options);
+    mkdirSync(namespace, { recursive: true });
+    writeFileSync(join(namespace, CLEANING_GUARD), JSON.stringify({ pid: process.pid }));
+    const report = await runProfile(options);
+    expect(report.ok).toBe(false);
+    expect(report.error).toBe(`${namespace} is being cleaned by pid ${process.pid}`);
+    expect(existsSync(lockPath)).toBe(false);
+    expect(report.runDir).toBeUndefined();
+  });
+
+  it('writes no marker when the steps pass but build nothing (review finding 6)', async () => {
+    const options = setUp();
+    const nothing = [NODE, '-e', ''];
+    const report = await runProfile({ ...options, steps: [nothing] });
+    expect(report.ok).toBe(false);
+    expect(report.error).toBe('The build steps passed but dist/ is empty or missing');
+    expect(readMarker(report.variantDir)).toBeNull();
+  });
+
+  it('refuses a profile id that would leave the namespace (review finding 7)', async () => {
+    const options = setUp();
+    const report = await runProfile({
+      ...options,
+      profile: { ...options.profile, id: '../escape' },
+    });
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('Invalid profile id "../escape"');
+    expect(existsSync(join(options.env.PROFILE_BUILD_DIR!, 'escape'))).toBe(false);
+  });
+
+  it('refuses a registry profile whose folder holds no files', () => {
+    expect(() => registryProfileSource('/repo', ['course.json'], profileById('rtl-ar'))).toThrow(
+      'Profile rtl-ar: profiles/rtl-ar holds no files',
+    );
+  });
+});
+
+describe('file lists', () => {
+  it('listCheckoutFiles is git ls-files: tracked and untracked, ignored left out', () => {
+    const root = temp('profile-run-git-');
+    execFileSync('git', ['init', '-q', root]);
+    write(root, { '.gitignore': 'dist\n', 'a.txt': 'a', 'dist/x.js': 'x', 'b/c.txt': 'c' });
+    execFileSync('git', ['-C', root, 'add', 'a.txt']);
+    expect(listCheckoutFiles(root)).toEqual(['.gitignore', 'a.txt', 'b/c.txt']);
+  });
+
+  it('listTreeFiles lists a folder outside any repository, relative, sorted', () => {
+    const root = temp('profile-run-tree-');
+    write(root, { 'course.json': '{}', 'lo-config/lo-00-example/lo.json': '{}' });
+    expect(listTreeFiles(root)).toEqual(['course.json', 'lo-config/lo-00-example/lo.json']);
+  });
+});

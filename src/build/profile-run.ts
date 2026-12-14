@@ -1,0 +1,439 @@
+/**
+ * profile-run.ts — stage a profile outside the repository, build it there, and mark the
+ * result (RTL PR 6 plan, §3.2). `bun run profile:run <id>` is its command line
+ * (`scripts/profile-run.ts`); the isolation checks (`scripts/profile-isolation.ts`)
+ * drive it directly.
+ *
+ * One run, in order:
+ *
+ *   1. the namespace `<base>/<checkout-id>/`, created and checked by
+ *      `profile-namespace.ts` (a real folder of this user's, outside the checkout);
+ *   2. the variant's lock, held to the end of the run (a live holder fails it at once;
+ *      a stale one only with `reclaimStale`); then, if a live `profile:clean` is under
+ *      way, the run gives its lock back and stops;
+ *   3. invalidation: the variant's previous run folder and its `BUILD-OK` go first, so
+ *      no older output stays servable whatever happens next;
+ *   4. a fresh `run-<ts>-<pid>/` holding `root/` (the stage), `tmp/` (its TMPDIR),
+ *      `logs/` and `report.json`; no repository may be found above `root/`;
+ *   5. the copy plan (shared files + the profile's overlay), then the dependencies
+ *      (`profile-deps.ts`) and their checks;
+ *   6. the build steps, cwd = stage, with the allow-listed environment, each in its own
+ *      process group, whose id is recorded in the lock while it runs;
+ *   7. `BUILD-OK` with the run id and the dist manifest, only after every step passed
+ *      and only for a real build (a `dist/` with `index.html`);
+ *   8. optional steps after the build (the browser run), only once the marker is
+ *      verified for this run and `dist/` still matches it.
+ *
+ * The lock is released in a `finally`. An abort (the command line turns SIGINT, SIGTERM
+ * and SIGHUP into one) kills the running step's whole process group. If the runner is
+ * killed outright instead, the recorded process group keeps the lock live until the
+ * step ends (`profile-lock.ts`). Failures come back as a report with `ok: false` rather
+ * than an exception, so the caller always learns which run and which folder it was.
+ */
+import { execFileSync, spawn } from 'node:child_process';
+import {
+  closeSync,
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { courseContentFiles, filesUnder, planStageCopy } from './profile-copy-plan';
+import {
+  checkDependencyLayout,
+  copyDependencies,
+  findRepositoryAbove,
+  type CopyDependenciesResult,
+} from './profile-deps';
+import { stageEnv } from './profile-env';
+import { acquireLock, releaseLock, updateLock, type LockInfo } from './profile-lock';
+import { buildOutputProblems, distManifest, verifyServable, writeMarker } from './profile-manifest';
+import {
+  assertRemovable,
+  cleaningInProgress,
+  ensureNamespace,
+  realOrResolved,
+} from './profile-namespace';
+import { checkoutId, profileBuildBase, runDirName, variantId } from './profile-stage-paths';
+import type { ProfileDefinition } from './profiles';
+
+type Env = Record<string, string | undefined>;
+
+/** A profile's course content: where it is and which files it has. */
+export interface ProfileSource {
+  /** The profile id: names the variant and is written to `LC_PROFILE`. */
+  id: string;
+  /** Absolute folder the overlay files are read from. */
+  dir: string;
+  /** Overlay files, relative to `dir`. */
+  files: string[];
+}
+
+export interface RunProfileOptions {
+  checkoutRoot: string;
+  profile: ProfileSource;
+  /** The parent environment: read for the variant, filtered for the children. */
+  env: Env;
+  systemTmp?: string;
+  reclaimStale?: boolean;
+  dependencyCopy?: 'auto' | 'full-copy';
+  /** Build commands, run in order in the stage. Default: `bun run build`. */
+  steps?: string[][];
+  /** Commands run after the marker is verified (the browser run). Default: none. */
+  afterBuild?: string[][];
+  /** The checkout's file list; default `git ls-files` in the checkout. */
+  checkoutFiles?: string[];
+  signal?: AbortSignal;
+  log?: (line: string) => void;
+  now?: () => Date;
+}
+
+export interface RunReport {
+  ok: boolean;
+  profile: string;
+  variant: string;
+  namespace: string;
+  variantDir: string;
+  lockPath: string;
+  runId?: string;
+  runDir?: string;
+  stageRoot?: string;
+  files?: { shared: number; overlay: number };
+  dependencies?: CopyDependenciesResult;
+  layoutProblems?: string[];
+  /** Seconds per phase. */
+  timings: Record<string, number>;
+  error?: string;
+  /** The signal that stopped the run, if one did. */
+  aborted?: string;
+}
+
+const DEFAULT_STEPS = [['bun', 'run', 'build']];
+const KILL_GRACE_MS = 5000;
+const LOG_TAIL_LINES = 25;
+
+/** `git ls-files --cached --others --exclude-standard`, files that exist, sorted. */
+export function listCheckoutFiles(checkoutRoot: string): string[] {
+  const out = execFileSync(
+    'git',
+    ['-C', checkoutRoot, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+  );
+  const files = new Set(out.split('\0').filter((file) => file !== ''));
+  return [...files]
+    .filter((file) => {
+      try {
+        lstatSync(path.join(checkoutRoot, file));
+        return true;
+      } catch {
+        return false; // tracked but deleted in the working tree: the build cannot see it either
+      }
+    })
+    .sort();
+}
+
+/** Every file below `dir`, relative POSIX paths, sorted: a profile outside any repository. */
+export function listTreeFiles(dir: string): string[] {
+  const out: string[] = [];
+  const walk = (absolute: string, relative: string) => {
+    for (const entry of readdirSync(absolute, { withFileTypes: true })) {
+      const next = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(path.join(absolute, entry.name), next);
+      else out.push(next);
+    }
+  };
+  walk(dir, '');
+  return out.sort();
+}
+
+/** The source of a registry profile: the root's course content, or its own folder. */
+export function registryProfileSource(
+  checkoutRoot: string,
+  checkoutFiles: readonly string[],
+  profile: ProfileDefinition,
+): ProfileSource {
+  if (profile.dir === '') {
+    return { id: profile.id, dir: checkoutRoot, files: courseContentFiles(checkoutFiles) };
+  }
+  const files = filesUnder(checkoutFiles, profile.dir);
+  if (files.length === 0) throw new Error(`Profile ${profile.id}: ${profile.dir} holds no files`);
+  return { id: profile.id, dir: path.join(checkoutRoot, profile.dir), files };
+}
+
+export interface NamespaceInfo {
+  checkoutReal: string;
+  base: string;
+  namespace: string;
+  variant: string;
+  variantDir: string;
+  lockPath: string;
+}
+
+/** Where a run of these options lives. Throws on an invalid profile id. Creates nothing. */
+export function namespaceFor({
+  checkoutRoot,
+  profile,
+  env,
+  systemTmp = tmpdir(),
+}: Pick<RunProfileOptions, 'checkoutRoot' | 'profile' | 'env' | 'systemTmp'>): NamespaceInfo {
+  const checkoutReal = realpathSync(checkoutRoot);
+  const base = realOrResolved(profileBuildBase(env, systemTmp));
+  const namespace = path.join(base, checkoutId(checkoutReal));
+  const variant = variantId(profile.id, env);
+  return {
+    checkoutReal,
+    base,
+    namespace,
+    variant,
+    variantDir: path.join(namespace, variant),
+    lockPath: path.join(namespace, `${variant}.lock`),
+  };
+}
+
+function copyInto(fromRoot: string, toRoot: string, files: readonly string[]): void {
+  for (const file of files) {
+    const target = path.join(toRoot, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    copyFileSync(path.join(fromRoot, file), target);
+  }
+}
+
+function tail(file: string): string {
+  if (!existsSync(file)) return '';
+  return readFileSync(file, 'utf8').trimEnd().split('\n').slice(-LOG_TAIL_LINES).join('\n');
+}
+
+interface StepHooks {
+  /** Called with the step's process group id once it is running. */
+  onStart: (pgid: number) => void;
+  /** Called once the step and its group are gone. */
+  onEnd: () => void;
+}
+
+/** Runs one command in its own process group, logging to `logFile`; kills it on abort. */
+function runStep(
+  command: string[],
+  cwd: string,
+  env: Record<string, string>,
+  logFile: string,
+  signal: AbortSignal | undefined,
+  hooks: StepHooks,
+): Promise<void> {
+  signal?.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const fd = openSync(logFile, 'a');
+    const child = spawn(command[0], command.slice(1), {
+      cwd,
+      env,
+      detached: true,
+      stdio: ['ignore', fd, fd],
+    });
+    closeSync(fd);
+    if (child.pid) hooks.onStart(child.pid);
+    let killTimer: NodeJS.Timeout | undefined;
+    const kill = (sig: NodeJS.Signals) => {
+      try {
+        if (child.pid) process.kill(-child.pid, sig);
+      } catch {
+        // already gone
+      }
+    };
+    const onAbort = () => {
+      kill('SIGTERM');
+      killTimer = setTimeout(() => kill('SIGKILL'), KILL_GRACE_MS);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    child.on('error', (error) => reject(new Error(`${command.join(' ')}: ${error.message}`)));
+    child.on('close', (code, sig) => {
+      signal?.removeEventListener('abort', onAbort);
+      if (killTimer) clearTimeout(killTimer);
+      kill('SIGKILL'); // anything the step left running in its group goes with it
+      hooks.onEnd();
+      if (signal?.aborted) return reject(signal.reason);
+      if (code === 0) return resolve();
+      const why = sig ? `was killed by ${sig}` : `exited with code ${code}`;
+      reject(new Error(`${command.join(' ')} ${why}. Log ${logFile}:\n${tail(logFile)}`));
+    });
+  });
+}
+
+function seconds(since: number): number {
+  return Math.round((performance.now() - since) / 100) / 10;
+}
+
+function failedReport(profile: string, error: unknown): RunReport {
+  return {
+    ok: false,
+    profile,
+    variant: '',
+    namespace: '',
+    variantDir: '',
+    lockPath: '',
+    timings: {},
+    error: (error as Error).message,
+  };
+}
+
+/** Stages, builds and marks one profile variant. Never throws for a failed run. */
+export async function runProfile(options: RunProfileOptions): Promise<RunReport> {
+  const { profile, signal, log = () => {}, now = () => new Date() } = options;
+  let where: NamespaceInfo;
+  try {
+    where = namespaceFor(options);
+  } catch (error) {
+    return failedReport(profile.id, error);
+  }
+  const report: RunReport = {
+    ok: false,
+    profile: profile.id,
+    variant: where.variant,
+    namespace: where.namespace,
+    variantDir: where.variantDir,
+    lockPath: where.lockPath,
+    timings: {},
+  };
+  const started = now();
+  const lock: LockInfo = {
+    pid: process.pid,
+    runId: runDirName(started, process.pid),
+    startedAt: started.toISOString(),
+  };
+  try {
+    ensureNamespace(where.base, path.basename(where.namespace), where.checkoutReal);
+    acquireLock(where.lockPath, lock, { reclaimStale: options.reclaimStale });
+  } catch (error) {
+    report.error = (error as Error).message;
+    return report;
+  }
+  try {
+    const cleaner = cleaningInProgress(where.namespace);
+    if (cleaner !== null) throw new Error(`${where.namespace} is being cleaned by pid ${cleaner}`);
+    await stageAndBuild(options, where, lock, report, log);
+    report.ok = true;
+  } catch (error) {
+    if (signal?.aborted) report.aborted = String(signal.reason);
+    report.error = signal?.aborted
+      ? `Stopped by ${String(signal.reason)}`
+      : (error as Error).message;
+  } finally {
+    releaseLock(where.lockPath, lock.runId);
+    if (report.runDir && existsSync(report.runDir)) {
+      writeFileSync(
+        path.join(report.runDir, 'report.json'),
+        `${JSON.stringify(report, null, 2)}\n`,
+      );
+    }
+  }
+  return report;
+}
+
+/** Records the running step's process group in the lock, and clears it afterwards. */
+function lockHooks(lockPath: string, lock: LockInfo, log: (line: string) => void): StepHooks {
+  const update = (info: LockInfo) => {
+    try {
+      updateLock(lockPath, info);
+    } catch (error) {
+      log(`could not update ${lockPath}: ${(error as Error).message}`);
+    }
+  };
+  return { onStart: (pgid) => update({ ...lock, pgid }), onEnd: () => update(lock) };
+}
+
+async function stageAndBuild(
+  options: RunProfileOptions,
+  where: NamespaceInfo,
+  lock: LockInfo,
+  report: RunReport,
+  log: (line: string) => void,
+): Promise<void> {
+  const { profile, env, signal } = options;
+  const runId = lock.runId;
+  let phase = performance.now();
+  // Invalidate first: once this returns, no older output of this variant is servable.
+  if (existsSync(where.variantDir)) {
+    assertRemovable(where.variantDir, where.namespace);
+    rmSync(where.variantDir, { recursive: true, force: true });
+  }
+  const runDir = path.join(where.variantDir, runId);
+  const stageRoot = path.join(runDir, 'root');
+  for (const dir of [stageRoot, path.join(runDir, 'tmp'), path.join(runDir, 'logs')]) {
+    mkdirSync(dir, { recursive: true });
+  }
+  Object.assign(report, { runId, runDir, stageRoot });
+  const repository = findRepositoryAbove(stageRoot);
+  if (repository) throw new Error(`There is a repository above the stage: ${repository}`);
+
+  const checkoutFiles = options.checkoutFiles ?? listCheckoutFiles(where.checkoutReal);
+  const plan = planStageCopy({
+    checkoutFiles,
+    overlayFiles: profile.files,
+    overlayLabel: path.relative(where.checkoutReal, profile.dir) || profile.dir,
+  });
+  copyInto(where.checkoutReal, stageRoot, plan.shared);
+  copyInto(profile.dir, stageRoot, plan.overlay);
+  report.files = { shared: plan.shared.length, overlay: plan.overlay.length };
+  report.timings.files = seconds(phase);
+  log(`staged ${plan.shared.length} shared + ${plan.overlay.length} profile files in ${stageRoot}`);
+
+  signal?.throwIfAborted();
+  phase = performance.now();
+  report.dependencies = copyDependencies({
+    from: path.join(where.checkoutReal, 'node_modules'),
+    to: path.join(stageRoot, 'node_modules'),
+    runDir,
+    method: options.dependencyCopy,
+    signal,
+  });
+  report.layoutProblems = checkDependencyLayout({
+    stageRoot,
+    checkoutNodeModules: path.join(where.checkoutReal, 'node_modules'),
+  });
+  report.timings.dependencies = seconds(phase);
+  log(`dependencies: ${report.dependencies.method} (${report.dependencies.command})`);
+  if (report.layoutProblems.length > 0) {
+    throw new Error(
+      `Stage dependencies are not the stage's own:\n  ${report.layoutProblems.join('\n  ')}`,
+    );
+  }
+
+  const distDir = path.join(stageRoot, 'dist');
+  const childEnv = stageEnv(env, {
+    profile: profile.id,
+    tmpDir: path.join(runDir, 'tmp'),
+    distDir,
+    checkoutRoot: where.checkoutReal,
+  });
+  const hooks = lockHooks(where.lockPath, lock, log);
+  phase = performance.now();
+  for (const [index, step] of (options.steps ?? DEFAULT_STEPS).entries()) {
+    log(`step: ${step.join(' ')}`);
+    const logFile = path.join(runDir, 'logs', `build-${index}.log`);
+    await runStep(step, stageRoot, childEnv, logFile, signal, hooks);
+  }
+  report.timings.build = seconds(phase);
+  signal?.throwIfAborted();
+  const manifest = distManifest(distDir);
+  const notBuild = buildOutputProblems(manifest);
+  if (notBuild.length > 0) throw new Error(`The build steps passed but ${notBuild.join('; ')}`);
+  writeMarker(where.variantDir, runId, manifest);
+  log(`BUILD-OK ${runId}`);
+
+  phase = performance.now();
+  for (const [index, step] of (options.afterBuild ?? []).entries()) {
+    const problems = verifyServable(where.variantDir, runId, distDir);
+    if (problems.length > 0)
+      throw new Error(`Refusing to serve ${stageRoot}: ${problems.join('; ')}`);
+    log(`after build: ${step.join(' ')}`);
+    const logFile = path.join(runDir, 'logs', `after-${index}.log`);
+    await runStep(step, stageRoot, childEnv, logFile, signal, hooks);
+  }
+  if (options.afterBuild?.length) report.timings.afterBuild = seconds(phase);
+}
