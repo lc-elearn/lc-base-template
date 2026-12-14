@@ -7,8 +7,8 @@ instructions: Ped approves every step, and Codex reviews every checkpoint indepe
 The plan is [`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md); the tracking
 entry is E67 in [`TODO.md`](TODO.md).
 
-Last updated: 14 December 2026, after Codex passed CP2 (Ped closed it) and the pre-PR
-verification was run, awaiting Codex's review of that evidence.
+Last updated: 14 December 2026, after Codex's final pre-PR PASS and the merge of `main`
+into the branch (synchronisation awaiting Codex's review).
 
 ## Position
 
@@ -16,9 +16,9 @@ verification was run, awaiting Codex's review of that evidence.
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Repository / branch                         | `lc-elearn/lc-base-template`, `claude/rtl-pr5-gate` (development branch; no PR)                                                                                                                                                        |
 | **Implementation (all checkpoints closed)** | **CP2 `951f33122fc95ec46ff2f779eed6d2bd6efa4534`, tree `9bd5f829883a57b98d47e7c6aee67a442fb6fe79`, patch-id `c2627f70c5d0df2a72eb67190b9d7e8953865cfc` — Codex PASS, closed by Ped; pre-PR verification run, evidence awaiting Codex** |
-| Commits after CP2                           | handover docs only (this file, E67 pointer); none touches code                                                                                                                                                                         |
+| Commits after CP2                           | handover docs only (this file, E67 pointer), then a merge of `main` (`c951a41`) and this status update; none touches code                                                                                                              |
 | Branched from                               | `main` `0ec120b`                                                                                                                                                                                                                       |
-| `main` now                                  | `c951a41` (one docs commit, "record German PR 46 as merged", `TODO.md` only); the branch is 1 behind. Nothing rebased or merged.                                                                                                       |
+| `main` now                                  | `c951a41`, merged into the branch with a normal merge commit (Ped approved, 14 Dec); the branch is 0 behind                                                                                                                            |
 
 | Checkpoint                     | Commit    | Tree      | patch-id    | Status                          |
 | ------------------------------ | --------- | --------- | ----------- | ------------------------------- |
@@ -33,7 +33,7 @@ Authorised now: committing and pushing handover and progress docs to
 `claude/rtl-pr5-gate` only. **Not authorised:** force pushes or history rewriting,
 opening a PR, merging, pushing to `main`, publishing, PR 6, any new checkpoint or code
 change, course-repo work, and branch or worktree cleanup. Keep the reviewed commits intact:
-CP2 is closed, and the pre-PR verification of the branch is under review.
+CP2 is closed, the pre-PR verification passed, and the merge of `main` is under review.
 
 ## What PR 5 does
 
@@ -135,9 +135,18 @@ Ped's `RTL-PR5-PrePR-Verification.zip` (SHA-256 `4fcbe608…8e26aba`, with
 - Aside, not PR 5: `src/lib/lang.ts`'s comment on `TARGET_DIR` ("Nothing renders it yet")
   is stale from before PR 5.
 
+**Codex's final pre-PR review: PASS** at `0b3455e` (14 Dec). V1 and V2 closed; the
+correction `0b3455e` accepted; no blocking findings. V2's original failure stays
+unexplained (concurrency is a hypothesis only), and the test is not to be changed.
+Non-blocking: JS budget headroom about 0.57 kB, CSS about 0.33 kB; keep the limits.
+
+**Synchronisation (Ped approved, 14 Dec):** `origin/main` (`c951a41`, docs only) merged
+into `claude/rtl-pr5-gate` with a normal merge commit, no conflicts; its incoming patch is
+identical to `c951a41`'s (same stable patch-id). Every reviewed commit is kept as it was.
+
 ## Outstanding
 
-1. Codex's review of the pre-PR verification evidence.
+1. Codex's review of the synchronisation (the merge commit and this status update).
 2. Then Ped decides whether and when to open a pull request (not authorised yet).
 3. After any merge (separately authorised): PR 5 close-out wording in E67,
    `RIGHT-TO-LEFT.md` and the spec header.
@@ -152,10 +161,10 @@ Ped's `RTL-PR5-PrePR-Verification.zip` (SHA-256 `4fcbe608…8e26aba`, with
 2. `bun install --frozen-lockfile`, `bun run lang:map`,
    `bunx playwright install chromium firefox webkit`. Use `bun run test`, never `bun test`.
 3. Read this file, the plan, and E67. Report to Ped, then wait for Codex's review of the
-   pre-PR verification and Ped's decision on the pull request.
+   synchronisation and Ped's decision on the pull request.
 
 ### Continuation prompt (copy into a new Claude session)
 
 ```text
-Continue RTL PR 5 in lc-elearn/lc-base-template on the development branch claude/rtl-pr5-gate. First read docs/process/rtl-pr5-handover.md on that branch, then docs/process/2026-12-13-rtl-pr5-plan.md and E67 in docs/process/TODO.md. Verify read-only: the remote branch tip, that 951f331 (tree 9bd5f829883a57b98d47e7c6aee67a442fb6fe79) is the CP2 commit, which is closed (Codex PASS), that the pre-PR verification of the branch is under review, and where main is. Do not change code, open a PR, merge, push to main or start a new checkpoint. Keep docs/process/rtl-pr5-handover.md current after every meaningful step, and commit and push docs-only updates to claude/rtl-pr5-gate (no force pushes). Report the verified state, then wait for me to paste Codex's review of the pre-PR verification.
+Continue RTL PR 5 in lc-elearn/lc-base-template on the development branch claude/rtl-pr5-gate. First read docs/process/rtl-pr5-handover.md on that branch, then docs/process/2026-12-13-rtl-pr5-plan.md and E67 in docs/process/TODO.md. Verify read-only: the remote branch tip, that 951f331 (tree 9bd5f829883a57b98d47e7c6aee67a442fb6fe79) is the CP2 commit, which is closed (Codex PASS), that the pre-PR verification passed, that main has been merged into the branch (awaiting Codex's review), and where main is now. Do not change code, open a PR, merge, push to main or start a new checkpoint. Keep docs/process/rtl-pr5-handover.md current after every meaningful step, and commit and push docs-only updates to claude/rtl-pr5-gate (no force pushes). Report the verified state, then wait for me to paste Codex's review of the synchronisation.
 ```

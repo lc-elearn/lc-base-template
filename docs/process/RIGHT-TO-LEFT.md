@@ -23,7 +23,7 @@ with CI and Pages green on `main` after the merge. Ped closed all four of its ch
 [`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md), revision 2, approved by Ped
 2026-12-13 after Codex's review. Its first two checkpoints, the plan and the
 [supported-engine list](#supported-engines) below, are closed, and so is the third, the load-time
-check itself; its pre-PR verification awaits Codex's review. Each needs Ped's go-ahead, and so do pushing and merging. The spec's §2 is the single list of decisions, so this file
+check itself; its pre-PR verification passed Codex's review, and the branch is up to date with `main`. Each needs Ped's go-ahead, and so do pushing and merging. The spec's §2 is the single list of decisions, so this file
 only summarises them.
 The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in
 PR 14 (spec §10), as [`../ROADMAP.md`](../ROADMAP.md) says items do.
