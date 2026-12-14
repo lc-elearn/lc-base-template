@@ -120,12 +120,21 @@ const DEFAULT_STEPS = [['bun', 'run', 'build']];
 const KILL_GRACE_MS = 5000;
 const LOG_TAIL_LINES = 25;
 
+/**
+ * The environment without any `GIT_` variable. A git hook (pre-push runs the tests) exports
+ * `GIT_DIR` and `GIT_INDEX_FILE`, which override `git -C <dir>`: inherited, they would make
+ * git read the hook's repository instead of the checkout named.
+ */
+export function gitEnvFree(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('GIT_')));
+}
+
 /** `git ls-files --cached --others --exclude-standard`, files that exist, sorted. */
 export function listCheckoutFiles(checkoutRoot: string): string[] {
   const out = execFileSync(
     'git',
     ['-C', checkoutRoot, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: gitEnvFree(process.env) },
   );
   const files = new Set(out.split('\0').filter((file) => file !== ''));
   return [...files]

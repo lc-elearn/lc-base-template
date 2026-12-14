@@ -87,6 +87,7 @@ import {
 import {
   listCheckoutFiles,
   listTreeFiles,
+  gitEnvFree,
   namespaceFor,
   registryProfileSource,
   runProfile,
@@ -577,7 +578,10 @@ async function main(): Promise<void> {
   const rootBefore = rootStateManifest(checkoutRoot);
   save('root-before', rootBefore);
   const gitStatus = () =>
-    execFileSync('git', ['-C', checkoutRoot, 'status', '--porcelain=v1'], { encoding: 'utf8' });
+    execFileSync('git', ['-C', checkoutRoot, 'status', '--porcelain=v1'], {
+      encoding: 'utf8',
+      env: gitEnvFree(process.env),
+    });
   const gitBefore = gitStatus();
   const sentinel = path.join(work, 'sentinel');
   await new Promise((resolve) => setTimeout(resolve, 1100));

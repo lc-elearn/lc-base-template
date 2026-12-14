@@ -18,6 +18,7 @@ import { readLock } from './profile-lock';
 import { readMarker } from './profile-manifest';
 import { CLEANING_GUARD } from './profile-namespace';
 import {
+  gitEnvFree,
   listCheckoutFiles,
   listTreeFiles,
   namespaceFor,
@@ -321,10 +322,42 @@ describe('runProfile', () => {
 describe('file lists', () => {
   it('listCheckoutFiles is git ls-files: tracked and untracked, ignored left out', () => {
     const root = temp('profile-run-git-');
-    execFileSync('git', ['init', '-q', root]);
+    const env = gitEnvFree(process.env);
+    execFileSync('git', ['init', '-q', root], { env });
     write(root, { '.gitignore': 'dist\n', 'a.txt': 'a', 'dist/x.js': 'x', 'b/c.txt': 'c' });
-    execFileSync('git', ['-C', root, 'add', 'a.txt']);
+    execFileSync('git', ['-C', root, 'add', 'a.txt'], { env });
     expect(listCheckoutFiles(root)).toEqual(['.gitignore', 'a.txt', 'b/c.txt']);
+  });
+
+  it('listCheckoutFiles lists the checkout it is given even inside a git hook (GIT_DIR, GIT_INDEX_FILE set)', () => {
+    const env = gitEnvFree(process.env);
+    const root = temp('profile-run-git-');
+    execFileSync('git', ['init', '-q', root], { env });
+    // z.txt exists in root but root ignores it; only the other repository tracks it. Read
+    // through the other repository's index, z.txt would wrongly be listed.
+    write(root, { '.gitignore': 'z.txt\n', 'a.txt': 'a', 'z.txt': 'z' });
+    const other = temp('profile-run-other-');
+    execFileSync('git', ['init', '-q', other], { env });
+    write(other, { 'z.txt': 'z' });
+    execFileSync('git', ['-C', other, 'add', 'z.txt'], { env });
+    const saved = { dir: process.env.GIT_DIR, index: process.env.GIT_INDEX_FILE };
+    process.env.GIT_DIR = join(other, '.git');
+    process.env.GIT_INDEX_FILE = join(other, '.git', 'index');
+    try {
+      expect(listCheckoutFiles(root)).toEqual(['.gitignore', 'a.txt']);
+    } finally {
+      if (saved.dir === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = saved.dir;
+      if (saved.index === undefined) delete process.env.GIT_INDEX_FILE;
+      else process.env.GIT_INDEX_FILE = saved.index;
+    }
+  });
+
+  it('gitEnvFree drops every GIT_ variable and keeps the rest', () => {
+    expect(gitEnvFree({ GIT_DIR: '/x', GIT_WORK_TREE: '/y', PATH: '/bin', HOME: '/h' })).toEqual({
+      PATH: '/bin',
+      HOME: '/h',
+    });
   });
 
   it('listTreeFiles lists a folder outside any repository, relative, sorted', () => {
