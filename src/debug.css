@@ -18,6 +18,10 @@
    debug page uses them. Pinned by src/build/debug-css.test.ts. */
 @source not "./guards";
 
+/* Same reason as in index.css: a content profile's lesson text is no class source for
+   this sheet. Pinned by src/build/profile-css.test.ts. */
+@source not "../profiles";
+
 /* The debug pages' header is pinned (src/sandbox/DebugPageHeader.tsx), so a jump-link
    target or a focused control scrolled into view must land BELOW it, not under it
    (WCAG 2.4.11). The header publishes its measured height; 0 until it has. It pins

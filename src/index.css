@@ -46,6 +46,12 @@
    Pinned by src/build/source-negation.test.ts. */
 @source not "./guards";
 
+/* Content profiles (RTL PR 6, plan §3.5) are other courses built from this src/ in a
+   stage outside the repository. Their lesson text is no class source for this course,
+   and must not change this sheet by being present in the checkout. debug.css excludes
+   the folder as well. Pinned by src/build/profile-css.test.ts. */
+@source not "../profiles";
+
 /* The debug pages (sandbox, exercise showcase, UI showcase, code style, CULP syllabi,
    Claude skills) are never deployed, so their
    classes must not ride in the sheet every LO page loads. `debug.css`, which only the
