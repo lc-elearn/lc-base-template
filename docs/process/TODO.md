@@ -10,7 +10,7 @@ session, on either machine.
 | `2026-08-06-post-phase-d-handover.md` | state snapshot at end of Phase D, plus the §5 decision log |
 | [`../ROADMAP.md`](../ROADMAP.md)      | larger work beyond this queue, each with its trigger       |
 
-**Last updated:** 2026-12-14 · **HEAD:** see `git log` · **Suite:** 270 files · 3,852 tests green and 1 skipped
+**Last updated:** 2026-12-14 · **HEAD:** see `git log` · **Suite:** 273 files · 3,938 tests green and 1 skipped
 (Vitest) · 219 Playwright tests (73 × 3 browsers, `bun run test:e2e`; the 9 for the `home` mode not built skip) plus 183 on a `DEBUG=1` build (61 × 3, `e2e/debug/`) · CI green · `main` protected since 2026-10-21 (job E1).
 
 Non-negotiable constraints for every job below live in
@@ -114,10 +114,11 @@ left, in order:
     after Codex's review)
     [`2026-12-12-rtl-pr4-plan.md`](2026-12-12-rtl-pr4-plan.md), with its inventory
     [`2026-12-12-rtl-pr4-inventory.md`](2026-12-12-rtl-pr4-inventory.md). **PR 5 (the
-    `RTL_SUPPORTED` gate) is in progress**: plan revision 2
-    [`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md), approved by Ped
-    2026-12-13 after Codex's review; CP0, CP1 and CP2 closed; pre-PR verification passed (Codex); `main` merged in, awaiting Codex's review.
-    Each checkpoint, every later PR, publishing, M2 and M3 each need Ped's go-ahead.
+    `RTL_SUPPORTED` load-time gate) merged 2026-12-14** as [PR 217](https://github.com/lc-elearn/lc-base-template/pull/217) (rebase-merged;
+    `main` `00b62c4`, tree `d5f43c9`, the approved tree; CI and Pages green; Codex's
+    post-merge review passed), from plan revision 2
+    [`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md). **PR 6 is next**: not
+    started. It, every later PR, publishing, M2 and M3 each need Ped's go-ahead.
     Tracked as **E67** (section E).
 12. **E31 — DONE 2026-10-22**: the CULP syllabi as a read-only reference, and a
     `culp-syllabus` skill that checks a teacher's material against them (below).
@@ -3212,8 +3213,8 @@ rather than the Language Centre's course factory; the maintainer took three smal
 - **E64 — a pressed toggle button's hover contrast. OPEN, not started.** A pressed (filled) toggle button under the mouse measures 3.54:1 in light mode, below the 4.5:1 text bar: `buttonVariants`' default variant hovers to `hover:bg-primary/80` (`src/components/ui/button.tsx`). It affects every such button, including the vocabulary block's Semantic and Alphabetical toggles, so it is a theme change rather than a block fix (`change-theme` skill). Found while building E63 (2026-11-12); proposed to the maintainer as its own task. **Verify:** a contrast check of a pressed toggle on hover, light and dark.
 - **E65 — GitHub Pages previews and an organisation landing page. PARTLY DONE.** Every course publishes `main` to `https://lc-elearn.github.io/<repo>/` (`.github/workflows/pages.yml`, debug pages on the template only, `scripts/check-no-debug-pages.ts` stops a course build that has one); the public repo `lc-elearn/lc-elearn.github.io` lists every course hourly from its `course.json`. Spec `docs/specs/2026-11-13-github-pages-previews-design.md`, plan `docs/process/2026-11-13-github-pages-previews-plan.md`. **Done 2026-11-13:** the template's preview (PR 122, `3371438`) and the landing repo, both live. **Done 2026-11-16:** the organisation page https://github.com/lc-elearn now links the previews: a profile README (`profile/README.md` in the new public repo `lc-elearn/.github`) points to https://lc-elearn.github.io/, the published site and this template, and says a preview is not the published course. Edit it on GitHub; deleting that repo removes it. **Open:** each course gets `pages.yml` with its template update, then the organisation Owner switches Pages on (**Settings → Pages → Source: GitHub Actions**) without asking the author (decided 2026-11-16): French is deferred until Russian is complete (decided 2026-11-17): no checks on it until the maintainer restarts French work, then its author merges the update from issue 5 and Pages is switched on. **Done 2026-11-16:** Spanish and Russian previews live (switched on after their updates, PRs 6 and 25; `pages.yml` run once by hand, since the merge's own run had skipped). **Done 2026-11-17:** German's preview live (switched on after its update, PR 2; `pages.yml` run 44164671631 and `publish.yml` run 44164850737 by hand). **Verify:** each course's preview opens at `/<repo>/` with no debug pages, and its card is on https://lc-elearn.github.io/ with the right lesson count.
 - **E66 — the listen-along list block. DONE 2026-11-20** (PR 154; spec `cc2a2f5`, build `be0d526`). One recording above rows of cells, each row with a hidden `start`; the row being heard is lit, a row click or its speaker plays only that row's slice, 8 rows or more split into two tables; a block type `listen-along` and a tab's `listenAlong`. Spec `docs/specs/2026-11-20-listen-along-design.md` (deviations D1–D4 in its header), plan `docs/process/2026-11-20-listen-along-plan.md`, CONTRIBUTING "Listen-along list". **Changed 2026-11-30 (D5, PR 190):** a row press plays on to the end instead of only its slice. **Open:** the start-time helper (DEBUG-only page proposing starts from the pauses, a second PR); German lesson 1's Alphabet tab, converted by its author from the snippet in German issue 25 (posted 2026-11-30). **Verify:** `listen-along-timing.test.ts`, `listen-along-schema.test.ts`, `ListenAlong.test.tsx`, `listen-along-block.test.tsx`, `tabs-block.test.tsx`, and `DEBUG=1` `e2e/debug/listen-along.spec.ts`.
-- **E67 — right-to-left support, Arabic first. OPEN: PRs 1–4 merged; PR 5 in progress,
-  CP0, CP1 and CP2 closed; pre-PR verification passed; synchronised with `main`.** Spec
+- **E67 — right-to-left support, Arabic first. OPEN: PRs 1–5 merged; PR 6 next, not
+  started.** Spec
   [`docs/specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md), architecture
   approved in principle (Ped, 2026-12-09); entry point
   [`RIGHT-TO-LEFT.md`](RIGHT-TO-LEFT.md). Milestones (spec §1): **M1** the template
@@ -3419,12 +3420,18 @@ rather than the Language Centre's course factory; the maintainer took three smal
       Pages (which deploys on every push to `main`) both succeeded. GitHub deleted the
       remote branch itself (`delete_branch_on_merge`); the local branch and worktree are
       kept.
-  - **PR 5 — `RTL_SUPPORTED` and the load-time gate. IN PROGRESS.** Plan revision 2
+  - **PR 5 — `RTL_SUPPORTED` and the load-time gate. MERGED 2026-12-14** as [PR 217](https://github.com/lc-elearn/lc-base-template/pull/217),
+    rebase-merged with Ped's go-ahead after Codex's final review: `main` `c951a41` →
+    `00b62c4`, tree `d5f43c9` (the approved head `be9ce61`'s tree); every reviewed commit
+    landed with the same patch, and the branch's synchronising merge commit was left out,
+    as linear history requires. All five CI jobs and the Pages build and publish passed on
+    `main`, the live site loads, and Codex's post-merge review passed. GitHub deleted the
+    remote branch on merge. Plan revision 2
     [`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md), approved by Ped on
     2026-12-13 after Codex's independent review, with Codex's corrections incorporated
-    and decisions P5-1 to P5-4. Branch `claude/rtl-pr5-gate` from `main` `0ec120b`.
-    Three checkpoints, each stopped for review. **Live handover, kept current while the
-    work moves between machines and accounts:** [`rtl-pr5-handover.md`](rtl-pr5-handover.md).
+    and decisions P5-1 to P5-4. Branch `claude/rtl-pr5-gate` from `main` `0ec120b`
+    (deleted on merge). Three checkpoints, each stopped for review. **Handover, now a
+    historical record:** [`rtl-pr5-handover.md`](rtl-pr5-handover.md).
     - **CP0, the plan: closed** by Ped on 2026-12-13 after Codex's review (`6d42764`).
     - **CP1, the supported-engine list: closed** by Ped on 2026-12-13 after Codex's
       review of the corrective commit (`d349418`, then `7bba194`). `RTL_SUPPORTED` (empty) and
@@ -3440,12 +3447,12 @@ rather than the Language Centre's course factory; the maintainer took three smal
       (`951f331`). Pre-PR verification (V1 build classification, V2 WebKit
       palette-board, full gate) run on 2026-12-14 and passed Codex's final pre-PR review;
       `main` (`c951a41`) then merged into the branch with Ped's approval; details in the
-      handover. **Follow-up, separate:** the stale comment on `TARGET_DIR` in
-      `src/lib/lang.ts` ("Nothing renders it yet"), which predates PR 5. `src/lo/rtl-gate.ts`
-      (`rtlGateMessage`, `RtlPolicy`); `assembleLo` takes a trailing policy whose default
-      is the course's `TARGET_DIR` and `RTL_SUPPORTED`, and both readers pass none; the
-      check runs after the envelope and before the engine schema. Synthetic `ar`, `fa`
-      and `es` courses in `src/lo/fixtures/`; tests W, M, S, O, X, L and H.
+      handover. `src/lo/rtl-gate.ts` (`rtlGateMessage`, `RtlPolicy`); `assembleLo` takes a
+      trailing policy whose default is the course's `TARGET_DIR` and `RTL_SUPPORTED`, and
+      both readers pass none; the check runs after the envelope and before the engine
+      schema. Synthetic `ar`, `fa` and `es` courses in `src/lo/fixtures/`; tests W, M, S,
+      O, X, L and H. **Follow-up, separate:** the stale comment on `TARGET_DIR` in
+      `src/lib/lang.ts` ("Nothing renders it yet"), which predates PR 5.
       **Follow-up, separate docs PR after PR 5 (Ped, 2026-12-14): document the
       Claude–Codex workflow in the repo** — roles, the checkpoint loop (gate, docs drift
       check, commit, push to the feature branch, SHA check, handover, stop), corrective
@@ -3463,7 +3470,7 @@ rather than the Language Centre's course factory; the maintainer took three smal
       other ten" and §3 lists "text-entry", while the registry has fifteen engine keys,
       so nine would stay unsupported after the six M1 engines.
     - `RTL_SUPPORTED` ships empty; the showcase's handling of unsupported engines is PR 6's
-      (spec §5.7). Pushing, the PR and merging need Ped's go-ahead. **Follow-up, a separate
+      (spec §5.7). Pushing, the PR and the merge each had Ped's go-ahead. **Follow-up, a separate
       docs PR after PR 5** (Ped, 2026-12-13): thirteen drifts found by a read-only audit of
       the Markdown docs on 2026-12-13, none caused by PR 5 — the listen-along spec's status
       (merged as PR 154); ROADMAP item 1's status, its "no `dir`" claim, its importer count

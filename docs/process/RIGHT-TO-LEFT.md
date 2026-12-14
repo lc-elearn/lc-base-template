@@ -19,16 +19,20 @@ checks green. **PR 4 merged 2026-12-13** as [PR 213](https://github.com/lc-elear
 course-content code, and guard j), from plan revision 2, rebase-merged with Ped's go-ahead
 after Codex's independent review; `main` `8113740`, tree `153fa1e` (the approved tree),
 with CI and Pages green on `main` after the merge. Ped closed all four of its checkpoints
-(TODO E67). **PR 5 (the `RTL_SUPPORTED` gate) is in progress**: plan
-[`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md), revision 2, approved by Ped
-2026-12-13 after Codex's review. Its first two checkpoints, the plan and the
-[supported-engine list](#supported-engines) below, are closed, and so is the third, the load-time
-check itself; its pre-PR verification passed Codex's review, and the branch is up to date with `main`. Each needs Ped's go-ahead, and so do pushing and merging. The spec's §2 is the single list of decisions, so this file
+(TODO E67). **PR 5 merged 2026-12-14** as [PR 217](https://github.com/lc-elearn/lc-base-template/pull/217) (the
+`RTL_SUPPORTED` load-time gate), from plan revision 2
+[`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md), rebase-merged with Ped's
+go-ahead after Codex's reviews of all three checkpoints and of the pull request; `main`
+`00b62c4`, tree `d5f43c9` (the approved tree), with CI and Pages green on `main` after the
+merge. A right-to-left course now fails to load any exercise whose engine is not in the
+[supported-engine list](#supported-engines) below, which is empty, so every engine is
+refused for now. **PR 6 is next**: not started, and it needs its own plan and Ped's
+go-ahead. The spec's §2 is the single list of decisions, so this file
 only summarises them.
 The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in
 PR 14 (spec §10), as [`../ROADMAP.md`](../ROADMAP.md) says items do.
 
-Last updated 13 December 2026, at PR 5's third checkpoint.
+Last updated 14 December 2026, after PR 5 merged as PR 217.
 
 ## Decided so far
 
@@ -219,8 +223,8 @@ course-content code under `src/exercises/` and `src/lo/` writes start and end, g
 fails a physical side there unless one of its eleven reviewed exceptions names it, and it
 adds no `dir`, so nothing renders right to left yet. Its routed findings stay with their
 PRs (G1 PR 9, G5 PR 13, X1 PR 10, L1 PR 7; E67 has the list). **PR 5 (the
-`RTL_SUPPORTED` load-time gate) is in progress** from its approved plan; the list ships
-empty. The first
+`RTL_SUPPORTED` load-time gate) merged 2026-12-14** as PR 217: a right-to-left course
+refuses any engine not on the list, which ships empty. The first
 milestone is M1, the RTL starter; these eight lessons move later (M3). No RTL page is
 published before PR 6, PR 7 and Ped's go-ahead, and nothing here makes RTL acceptance
 complete.

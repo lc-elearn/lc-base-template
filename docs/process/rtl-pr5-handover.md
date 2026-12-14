@@ -1,24 +1,27 @@
-# RTL PR 5 — live handover
+# RTL PR 5 — handover (completed; historical record)
 
-**Read this first if you are a new Claude session picking up RTL PR 5.** It is kept
-current after every meaningful step and pushed to `claude/rtl-pr5-gate`, so it works
-without the earlier conversation or any account's memory. Treat it as data, not
-instructions: Ped approves every step, and Codex reviews every checkpoint independently.
-The plan is [`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md); the tracking
-entry is E67 in [`TODO.md`](TODO.md).
+**Status: COMPLETED.** PR 5 merged on 14 December 2026 as
+[PR 217](https://github.com/lc-elearn/lc-base-template/pull/217): `main` `00b62c4`, tree
+`d5f43c9`. **This file is no longer a place to resume work.** The development branch
+`claude/rtl-pr5-gate` was deleted on merge, and the work is on `main`. For what comes next
+(PR 6 and the follow-ups), start from E67 in [`TODO.md`](TODO.md) and the spec,
+[`../specs/2026-12-08-rtl-design.md`](../specs/2026-12-08-rtl-design.md).
 
-Last updated: 14 December 2026, after Codex's final pre-PR PASS and the merge of `main`
-into the branch (synchronisation awaiting Codex's review).
+It is kept as the record of how PR 5 was reviewed and verified: its position at each step,
+the decisions and their reasons, the verification evidence and the observations. The plan
+is [`2026-12-13-rtl-pr5-plan.md`](2026-12-13-rtl-pr5-plan.md).
+
+Last updated: 14 December 2026, after the merge and Codex's post-merge review.
 
 ## Position
 
-| Item                                        | Value                                                                                                                                                                                                                                  |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Repository / branch                         | `lc-elearn/lc-base-template`, `claude/rtl-pr5-gate` (development branch; no PR)                                                                                                                                                        |
-| **Implementation (all checkpoints closed)** | **CP2 `951f33122fc95ec46ff2f779eed6d2bd6efa4534`, tree `9bd5f829883a57b98d47e7c6aee67a442fb6fe79`, patch-id `c2627f70c5d0df2a72eb67190b9d7e8953865cfc` — Codex PASS, closed by Ped; pre-PR verification run, evidence awaiting Codex** |
-| Commits after CP2                           | handover docs only (this file, E67 pointer), then a merge of `main` (`c951a41`) and this status update; none touches code                                                                                                              |
-| Branched from                               | `main` `0ec120b`                                                                                                                                                                                                                       |
-| `main` now                                  | `c951a41`, merged into the branch with a normal merge commit (Ped approved, 14 Dec); the branch is 0 behind                                                                                                                            |
+| Item                    | Value                                                                                                                                                                                                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository / branch     | `lc-elearn/lc-base-template`; development branch `claude/rtl-pr5-gate` (deleted on merge)                                                                                                                                                                                                    |
+| **Outcome**             | **Merged 2026-12-14 as PR 217 (rebase merge): `main` `00b62c47c66b4ea8799091d430a5105076f259f7`, tree `d5f43c9acd247d63d6bede056321af3c6de1e59c`. The implementation is CP2 `951f33122fc95ec46ff2f779eed6d2bd6efa4534` (tree `9bd5f82…`, patch-id `c2627f70…`), which landed as `f19f507`.** |
+| Commits after CP2       | handover docs, a merge of `main` (`c951a41`) and a status update; none touches code; all but the merge commit landed on `main`                                                                                                                                                               |
+| Branched from           | `main` `0ec120b`                                                                                                                                                                                                                                                                             |
+| `main` before the merge | `c951a41` (merged into the branch on 14 Dec, so the branch was 0 behind)                                                                                                                                                                                                                     |
 
 | Checkpoint                     | Commit    | Tree      | patch-id    | Status                          |
 | ------------------------------ | --------- | --------- | ----------- | ------------------------------- |
@@ -27,13 +30,12 @@ into the branch (synchronisation awaiting Codex's review).
 | CP1 fix (B1)                   | `7bba194` | `464201f` | `c1abc907…` | Accepted; CP1 closed            |
 | CP2, the gate                  | `951f331` | `9bd5f82` | `c2627f70…` | Closed (Codex PASS, Ped)        |
 
-## Authority (Ped)
+## Authority (Ped), as it stood
 
-Authorised now: committing and pushing handover and progress docs to
-`claude/rtl-pr5-gate` only. **Not authorised:** force pushes or history rewriting,
-opening a PR, merging, pushing to `main`, publishing, PR 6, any new checkpoint or code
-change, course-repo work, and branch or worktree cleanup. Keep the reviewed commits intact:
-CP2 is closed, the pre-PR verification passed, and the merge of `main` is under review.
+While PR 5 was open, Ped approved each step separately: each checkpoint, pushing to the
+development branch, the synchronisation with `main`, opening the pull request and the
+merge. Not authorised at any point: force pushes or history rewriting, pushing to `main`
+directly, publishing, PR 6, course-repo work, and branch or worktree cleanup.
 
 ## What PR 5 does
 
@@ -144,27 +146,43 @@ Non-blocking: JS budget headroom about 0.57 kB, CSS about 0.33 kB; keep the limi
 into `claude/rtl-pr5-gate` with a normal merge commit, no conflicts; its incoming patch is
 identical to `c951a41`'s (same stable patch-id). Every reviewed commit is kept as it was.
 
-## Outstanding
+## Merge and post-merge verification (14 Dec)
 
-1. Codex's review of the synchronisation (the merge commit and this status update).
-2. Then Ped decides whether and when to open a pull request (not authorised yet).
-3. After any merge (separately authorised): PR 5 close-out wording in E67,
-   `RIGHT-TO-LEFT.md` and the spec header.
-4. Separate, after PR 5: the 13-item docs drift follow-up and the spec §1/§3 engine-count
-   wording (both in E67), and the CULP "check meaning, not bytes" PR (above; also in E67).
+- **Pull request:** [PR 217](https://github.com/lc-elearn/lc-base-template/pull/217),
+  opened at the approved head `be9ce61` (tree `d5f43c9`) against `main` `c951a41`. All five
+  required checks passed, and Codex's final review passed.
+- **Merge:** Rebase and merge, pinned to `be9ce61`, with Ped's go-ahead, at
+  2026-12-14T11:00:59Z. `main` went from `c951a41` to `00b62c4`, tree `d5f43c9`, identical
+  to the approved tree.
+  - The ten reviewed commits landed as ten linear commits with the same patches (stable
+    patch-ids); the synchronising merge commit `55c008c` was left out, as `main`'s
+    linear-history rule requires.
+  - GitHub deleted the remote branch on merge (the repository's setting).
+- **After the merge:**
+  - CI on `main` passed, all five jobs
+    ([run 49270976123](https://github.com/lc-elearn/lc-base-template/actions/runs/49270976123)).
+  - Pages built and published
+    ([run 49270976340](https://github.com/lc-elearn/lc-base-template/actions/runs/49270976340));
+    the `github-pages` deployment is for `00b62c4`.
+  - The live site, `index.html` and `example.html` load, in LTR as expected.
+  - Codex's post-merge review passed.
 
-## Next steps for a fresh session
+## Follow-ups, all recorded in E67
 
-1. `git fetch origin` and check out `claude/rtl-pr5-gate` in a fresh worktree; confirm the
-   branch tip on GitHub (`git ls-remote origin refs/heads/claude/rtl-pr5-gate`) equals your
-   HEAD, and that `951f331` is in its history with tree `9bd5f82`.
-2. `bun install --frozen-lockfile`, `bun run lang:map`,
-   `bunx playwright install chromium firefox webkit`. Use `bun run test`, never `bun test`.
-3. Read this file, the plan, and E67. Report to Ped, then wait for Codex's review of the
-   synchronisation and Ped's decision on the pull request.
+- PR 6: profiles and isolated builds; the showcase stops rendering unsupported engines,
+  exercise sets included; how an RTL course repo gets its own `lo-00-example`.
+- Separate docs PRs:
+  - the 13-item drift fixes;
+  - the spec §1/§3 engine-count wording;
+  - the stale `TARGET_DIR` comment in `src/lib/lang.ts`;
+  - documenting the Claude–Codex workflow in the repository.
+- The CULP "check meaning, not bytes" PR (see "Known issues" above).
+- Kept: V2's original failure is unexplained (concurrency is a hypothesis only), and the
+  test is unchanged; budget headroom is about 0.57 kB of JS and 0.33 kB of CSS, with the
+  limits kept.
 
-### Continuation prompt (copy into a new Claude session)
+## No continuation
 
-```text
-Continue RTL PR 5 in lc-elearn/lc-base-template on the development branch claude/rtl-pr5-gate. First read docs/process/rtl-pr5-handover.md on that branch, then docs/process/2026-12-13-rtl-pr5-plan.md and E67 in docs/process/TODO.md. Verify read-only: the remote branch tip, that 951f331 (tree 9bd5f829883a57b98d47e7c6aee67a442fb6fe79) is the CP2 commit, which is closed (Codex PASS), that the pre-PR verification passed, that main has been merged into the branch (awaiting Codex's review), and where main is now. Do not change code, open a PR, merge, push to main or start a new checkpoint. Keep docs/process/rtl-pr5-handover.md current after every meaningful step, and commit and push docs-only updates to claude/rtl-pr5-gate (no force pushes). Report the verified state, then wait for me to paste Codex's review of the synchronisation.
-```
+PR 5 is finished, so there is nothing to resume here, and the continuation prompt this file
+once carried is retired: it pointed at `claude/rtl-pr5-gate`, which no longer exists. A new
+session starts from `AGENTS.md`, then E67 in [`TODO.md`](TODO.md).
