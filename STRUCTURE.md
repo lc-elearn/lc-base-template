@@ -180,13 +180,16 @@ Run by `bun`, outside the Vite bundle. Two rules apply here, and equally to
 - Anything reachable from `vite.config.ts` must avoid `@/…` alias imports — the
   config is bundled before its own `resolve.alias` exists.
 
-| Script                   | Does                                                                                                              |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `scripts/prerender.tsx`  | After `vite build`: writes the front page (the landing page, or the one lesson) + one HTML per LO                 |
-| `scripts/docs-tree.ts`   | Regenerates the tree in this file (`bun run docs:tree`)                                                           |
-| `scripts/lang-map.ts`    | Before dev, build, lint and test: writes the git-ignored `src/generated/lang-map.json` (`bun run lang:map`)       |
-| `scripts/dist-diff.ts`   | Compares two `dist/` folders with asset hashes dropped: the LTR regression check                                  |
-| `scripts/title-audit.ts` | Lists every plain-string title and the language it is read as (RTL spec §8.2), for review; findings never fail it |
+| Script                         | Does                                                                                                              |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `scripts/prerender.tsx`        | After `vite build`: writes the front page (the landing page, or the one lesson) + one HTML per LO                 |
+| `scripts/docs-tree.ts`         | Regenerates the tree in this file (`bun run docs:tree`)                                                           |
+| `scripts/lang-map.ts`          | Before dev, build, lint and test: writes the git-ignored `src/generated/lang-map.json` (`bun run lang:map`)       |
+| `scripts/dist-diff.ts`         | Compares two `dist/` folders with asset hashes dropped: the LTR regression check                                  |
+| `scripts/title-audit.ts`       | Lists every plain-string title and the language it is read as (RTL spec §8.2), for review; findings never fail it |
+| `scripts/profile-run.ts`       | Builds a content profile in an isolated stage outside the repository (`bun run profile:run <id>`)                 |
+| `scripts/profile-clean.ts`     | Removes this checkout's profile stages and no other checkout's (`bun run profile:clean`)                          |
+| `scripts/profile-isolation.ts` | The stage tool's isolation checks, with real builds, as a JSON report (`bun run profile:isolation`)               |
 
 ## `docs/` — the written record
 

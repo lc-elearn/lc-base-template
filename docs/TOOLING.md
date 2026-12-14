@@ -1418,6 +1418,73 @@ them". 10 tests cover the edges.
   dropped fail the check as ambiguous rather than be guessed. Behaviour is the browser
   suite's job. Build the base commit in a scratch worktree, build the branch, compare.
 
+### Content profiles — isolated staged builds _(RTL PR 6, CP1; plan `docs/process/2026-12-14-rtl-pr6-plan.md` §3)_
+
+- **What:** `bun run profile:run <id>` builds a content profile (`src/build/profiles.ts`:
+  `ltr-es` is the Spanish root, `rtl-ar` is `profiles/rtl-ar/`, which arrives in CP2) in a
+  stage outside the repository, from the same shared `src/`:
+  `${PROFILE_BUILD_DIR:-$TMPDIR/lc-profile-build}/<checkout-id>/<variant>/run-<ts>-<pid>/`.
+  The mode and base come from `DEBUG` and `BASE_URL`, as for `bun run build`. `--e2e`
+  runs the browser suite in the stage inside the same lock; `--full-copy` skips the
+  clone; `--reclaim-stale` replaces a lock whose process is gone. `bun run profile:clean`
+  removes this checkout's stages and no other checkout's.
+- **Why a stage and not a flag:** every reader resolves `course.json` and `lo-config/`
+  from its own location, so a copied tree reads its own copy and no glob, alias or reader
+  changes (AGENTS.md hard constraints 1 and 2). Outside the repository no root tool sees
+  the stage and no `.git` is found above it.
+- **What a stage holds:** the checkout's `git ls-files --cached --others
+--exclude-standard`, minus the course content (`course.json`, `lo-config/`, the
+  examples register, each lesson's media folders) and `profiles/`, plus the profile's
+  own files; an overlay file that would replace a shared one fails, naming both
+  (`src/build/profile-copy-plan.ts`).
+- **Its own dependencies, never links:** a copy-on-write clone (`cp -Rc` on macOS,
+  `cp -R --reflink=always` on Linux), else a full `cp -R`; only `.bin` and non-dot
+  entries, so every cache starts empty. Before the build: every link resolves inside
+  the stage, no file shares an inode with the checkout, and `vite`, `react`,
+  `react-dom`, `tailwindcss` and `@tailwindcss/vite` resolve inside it
+  (`src/build/profile-deps.ts`). Linked packages reordered debug `<link>` tags and let
+  `vite build` write into the checkout (plan, CP0 evidence). A macOS clone is recorded
+  as `clone-unverified`, with the free space it used as the evidence: `cp -c` copies
+  instead wherever it cannot clone, without failing. A copy killed by a signal, or a run
+  aborted meanwhile, never falls back to a second copy.
+- **Environment:** an allow-list (`src/build/profile-env.ts`); `TMPDIR` is the run's own
+  `tmp/`, `E2E_DIST_DIR` is the stage's own `dist/`, `DEBUG` is explicit, `SHOWCASE` is
+  dropped, and `PATH` loses every `node_modules/.bin` and every entry inside the
+  checkout.
+- **Namespace:** `<base>/<checkout-id>/` (mode 0700) must be a real folder of this
+  user's, not a link and not reached through one, and must neither sit in the checkout
+  nor contain it; every removal is checked to be a real path strictly inside it
+  (`src/build/profile-namespace.ts`).
+- **Lifecycle:** one lock per variant, created atomically and held to the end of the
+  run. Each build step runs in its own process group, whose id the lock records while
+  it runs, so a lock stays live while its runner or its build is alive: a runner killed
+  outright cannot have its still-running build replaced or cleaned. A stale lock is
+  replaced only with `--reclaim-stale`, inside an exclusive `<lock>.reclaim` guard,
+  never by renaming it aside. The previous run and its `BUILD-OK` are deleted before
+  anything else; `BUILD-OK` (run id + SHA-256 manifest of `dist/`, folders included) is
+  written only after every build step passed and only for a `dist/` with `index.html`,
+  and re-checked before the browser run. SIGINT, SIGTERM and SIGHUP kill the running
+  step's process group and release the lock. `profile:clean` and a run each write their
+  own marker (a `.cleaning` guard, a lock) before checking the other's, so a clean never
+  removes a stage a run has started to use (`src/build/profile-lock.ts`).
+- **Proof:** `bun run profile:isolation` runs the plan's §3.7 checks with real builds in
+  the current mode and base and prints a JSON report (equivalence with an ordinary build,
+  byte for byte, for both copy methods; dependency layout; shared sources; generated
+  language map; lock, interruption, stale lock, a runner killed outright, failed build;
+  leakage between two synthetic profiles, alternately and in parallel; the root's state
+  and `find node_modules -newer`; Tailwind; cleanup scope). It takes minutes, so it is a
+  command, not part of `bun run test`. Each check's pass/fail decision is a function in
+  `src/build/profile-isolation-verdicts.ts`, tested failing as well as passing. It runs
+  `bun run build` in the checkout twice and leaves `dist/` as that build, and nothing
+  else: its stages and work folder are removed at the end, and with `--report <file>`
+  the manifests it compared are kept in `<file>.manifests/`.
+- **Tailwind:** `src/index.css` and `src/debug.css` carry `@source not "../profiles";`,
+  so a profile's lesson text never changes the Spanish CSS (pinned by
+  `src/build/profile-css.test.ts`; the isolation command proves it with a build and a
+  control that fails without the line). The probe class in the isolation script is
+  assembled at run time: Tailwind scans `scripts/` too, and a class written out there
+  ships in every course's `main-*.css`.
+
 ### markdown-it — the docs hub's renderer _(buildlist 18, spec §14)_
 
 **Decision:** `markdown-it` as a **devDependency**, called from
