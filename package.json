@@ -20,7 +20,7 @@
     "docs:rtl-engines": "bun scripts/rtl-engines-doc.ts",
     "profile:run": "bun scripts/profile-run.ts",
     "profile:clean": "bun scripts/profile-clean.ts",
-    "profile:clean": "bun scripts/profile-clean.ts",
+    "profile:isolation": "bun scripts/profile-isolation.ts",
     "test:watch": "bun run lang:map && vitest",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
