@@ -1,0 +1,218 @@
+/**
+ * profile-lock.ts — one run per stage variant at a time (RTL PR 6 plan, §3.2 item 4).
+ *
+ * `profile:run` holds `<variant>.lock` from staging until its last step (the browser
+ * run, when asked) ends, so an active stage cannot be replaced under a test that is
+ * using it. A second run of the same variant fails at once, naming the holder.
+ *
+ * ATOMIC WITH ITS CONTENT. A lock (or guard) is written to a temporary file first and
+ * then hard-linked to its name: `link(2)` fails if the name exists, so creation is
+ * atomic and no reader ever sees an empty or half-written lock. The temporary file is
+ * always removed; the hard link is of the lock's own temporary file, never of anything
+ * in a checkout. The owner rewrites its own lock by renaming a new file over it.
+ *
+ * LIVE MEANS THE RUNNER OR ITS BUILD. Each build step runs in its own process group, and
+ * the runner records that group's id (`pgid`) in its lock while the step runs. A runner
+ * killed outright (SIGKILL, a crash) cannot kill its step, which goes on writing into
+ * the stage; so a lock is live while its runner OR its recorded process group is alive,
+ * and only a lock with both gone is stale (CP1 review, finding 2).
+ *
+ * STALE LOCKS ARE NEVER TAKEN SILENTLY, AND RECLAIMS ARE SERIALISED. A stale lock is
+ * reported and kept. Only `--reclaim-stale` replaces it, and only inside an exclusive
+ * guard, `<lock>.reclaim`, created atomically: within it the lock is read again, must
+ * still be the very lock judged stale and still not live, and only then is it removed
+ * and this run's created. The lock is never renamed aside, so a live lock is never
+ * moved out of the way, and two reclaimers can never both win (CP1 review, finding 1).
+ * A guard left by a crashed reclaimer is reported, naming it, for a person to remove.
+ */
+import { randomBytes } from 'node:crypto';
+import { linkSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+
+export interface LockInfo {
+  pid: number;
+  runId: string;
+  startedAt: string;
+  /** The running build step's process group, while one runs. */
+  pgid?: number;
+}
+
+export interface Liveness {
+  /** Whether a pid is a running process; injectable for tests. */
+  isAlive?: (pid: number) => boolean;
+  /** Whether a process group still has a member; injectable for tests. */
+  isGroupAlive?: (pgid: number) => boolean;
+}
+
+export interface AcquireOptions extends Liveness {
+  /** Replace a lock whose runner and build are gone. Never replaces a live one. */
+  reclaimStale?: boolean;
+  /** Test seam: runs after a lock is judged stale, before the reclaim guard is taken. */
+  beforeReclaim?: () => void;
+}
+
+function signalSucceeds(target: number): boolean {
+  try {
+    process.kill(target, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/** Whether `pid` names a running process (one we may not signal still counts). */
+export function processIsAlive(pid: number): boolean {
+  return signalSucceeds(pid);
+}
+
+/** Whether process group `pgid` still has a member. */
+export function processGroupIsAlive(pgid: number): boolean {
+  return pgid > 0 && signalSucceeds(-pgid);
+}
+
+/** Whether the lock's runner, or the build it recorded, is still running. */
+export function lockIsLive(
+  info: LockInfo,
+  { isAlive = processIsAlive, isGroupAlive = processGroupIsAlive }: Liveness = {},
+): boolean {
+  return isAlive(info.pid) || (info.pgid !== undefined && isGroupAlive(info.pgid));
+}
+
+function describeHolder(info: LockInfo, groupRunning = false): string {
+  const group = groupRunning ? `, process group ${info.pgid} still running` : '';
+  return `pid ${info.pid} (run ${info.runId}, started ${info.startedAt}${group})`;
+}
+
+function isLockInfo(value: unknown): value is LockInfo {
+  const candidate = value as Partial<LockInfo> | null;
+  return (
+    typeof candidate === 'object' &&
+    candidate !== null &&
+    Number.isInteger(candidate.pid) &&
+    typeof candidate.runId === 'string' &&
+    typeof candidate.startedAt === 'string' &&
+    (candidate.pgid === undefined || Number.isInteger(candidate.pgid))
+  );
+}
+
+/** The lock's contents, null when there is no lock. Throws when it cannot be read. */
+export function readLock(lockPath: string): LockInfo | null {
+  let text: string;
+  try {
+    text = readFileSync(lockPath, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = undefined;
+  }
+  if (!isLockInfo(parsed)) {
+    throw new Error(`Profile lock ${lockPath} is unreadable; remove it by hand if no run holds it`);
+  }
+  return parsed;
+}
+
+function sameLock(a: LockInfo, b: LockInfo): boolean {
+  return a.pid === b.pid && a.runId === b.runId && a.startedAt === b.startedAt && a.pgid === b.pgid;
+}
+
+function temporaryNear(target: string): string {
+  return `${target}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+}
+
+/** Creates `target` with `content` atomically. False when the name already exists. */
+export function createExclusive(target: string, content: string): boolean {
+  const temporary = temporaryNear(target);
+  writeFileSync(temporary, content);
+  try {
+    linkSync(temporary, target);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw error;
+  } finally {
+    unlinkSync(temporary);
+  }
+}
+
+/** Replaces a stale lock with this run's, inside the reclaim guard. */
+function reclaim(lockPath: string, stale: LockInfo, info: LockInfo, liveness: Liveness): void {
+  const guard = `${lockPath}.reclaim`;
+  if (!createExclusive(guard, JSON.stringify(info))) {
+    let holder = 'unknown';
+    try {
+      holder = String(readLock(guard)?.pid ?? 'unknown');
+    } catch {
+      // an unreadable guard is still a guard
+    }
+    throw new Error(
+      `Profile lock ${lockPath} is being reclaimed by another run (guard ${guard}, pid ${holder}); ` +
+        'if no run is reclaiming it, remove the guard by hand',
+    );
+  }
+  try {
+    const current = readLock(lockPath);
+    if (current && (!sameLock(current, stale) || lockIsLive(current, liveness))) {
+      throw new Error(`Profile lock ${lockPath} changed while it was being reclaimed; run again`);
+    }
+    if (current) unlinkSync(lockPath);
+    if (!createExclusive(lockPath, JSON.stringify(info))) {
+      throw new Error(`Profile lock ${lockPath} was taken by another run while reclaiming`);
+    }
+  } finally {
+    unlinkSync(guard);
+  }
+}
+
+/** Takes `lockPath` for this run, or throws naming the live or stale holder. */
+export function acquireLock(
+  lockPath: string,
+  info: LockInfo,
+  { reclaimStale = false, beforeReclaim, ...liveness }: AcquireOptions = {},
+): void {
+  if (createExclusive(lockPath, JSON.stringify(info))) return;
+  const holder = readLock(lockPath);
+  if (!holder) {
+    if (createExclusive(lockPath, JSON.stringify(info))) return;
+    throw new Error(`Profile lock ${lockPath} was taken by another run; run again`);
+  }
+  if (lockIsLive(holder, liveness)) {
+    const runnerAlive = (liveness.isAlive ?? processIsAlive)(holder.pid);
+    throw new Error(`Profile lock ${lockPath} is held by ${describeHolder(holder, !runnerAlive)}`);
+  }
+  if (!reclaimStale) {
+    throw new Error(
+      `Profile lock ${lockPath} is stale: ${describeHolder(holder)} is not running. ` +
+        'Run again with --reclaim-stale to reclaim it.',
+    );
+  }
+  beforeReclaim?.();
+  reclaim(lockPath, holder, info, liveness);
+}
+
+/** Rewrites this run's own lock (to record or clear its build's process group). */
+export function updateLock(lockPath: string, info: LockInfo): void {
+  const holder = readLock(lockPath);
+  if (!holder || holder.runId !== info.runId) {
+    throw new Error(`Profile lock ${lockPath} is not held by ${info.runId}`);
+  }
+  const temporary = temporaryNear(lockPath);
+  writeFileSync(temporary, JSON.stringify(info));
+  renameSync(temporary, lockPath);
+}
+
+/** Removes the lock if it is this run's. True when it was removed. */
+export function releaseLock(lockPath: string, runId: string): boolean {
+  let holder: LockInfo | null;
+  try {
+    holder = readLock(lockPath);
+  } catch {
+    return false;
+  }
+  if (!holder || holder.runId !== runId) return false;
+  unlinkSync(lockPath);
+  return true;
+}
