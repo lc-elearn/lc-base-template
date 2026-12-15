@@ -11,6 +11,7 @@ import {
   processIsAlive,
   readLock,
   releaseLock,
+  releaseOwnLock,
   updateLock,
 } from './profile-lock';
 
@@ -205,6 +206,32 @@ describe('createExclusive', () => {
     expect(createExclusive(file, 'one')).toBe(true);
     expect(createExclusive(file, 'two')).toBe(false);
     expect(readFileSync(file, 'utf8')).toBe('one');
+  });
+});
+
+describe('releaseOwnLock (Codex CP1 F7)', () => {
+  it("removes this run's lock and reports nothing", () => {
+    const lock = lockIn();
+    acquireLock(lock, info(11), { isAlive: alive });
+    expect(releaseOwnLock(lock, 'run-11')).toBeNull();
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  it('explains a missing lock, another owner, and an unreadable lock, touching none', () => {
+    const lock = lockIn();
+    expect(releaseOwnLock(lock, 'run-11')).toBe(
+      `Profile lock ${lock} was not released: it was already gone`,
+    );
+    acquireLock(lock, info(12), { isAlive: alive });
+    expect(releaseOwnLock(lock, 'run-11')).toBe(
+      `Profile lock ${lock} was not released: it is held by run-12, not run-11`,
+    );
+    expect(readLock(lock)).toEqual(info(12));
+    writeFileSync(lock, 'garbage');
+    expect(releaseOwnLock(lock, 'run-11')).toContain(
+      `Profile lock ${lock} was not released: Profile lock ${lock} is unreadable`,
+    );
+    expect(readFileSync(lock, 'utf8')).toBe('garbage');
   });
 });
 

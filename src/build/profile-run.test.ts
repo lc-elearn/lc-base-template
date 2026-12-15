@@ -15,9 +15,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { REQUIRED_PACKAGES } from './profile-deps';
-import { readLock } from './profile-lock';
+import { processGroupIsAlive, readLock } from './profile-lock';
 import { readMarker, verifyServable } from './profile-manifest';
-import { CLEANING_GUARD } from './profile-namespace';
+import { CLEANING_GUARD, cleanNamespace } from './profile-namespace';
 import {
   gitEnvFree,
   listCheckoutFiles,
@@ -396,6 +396,104 @@ describe('a failed step after the build leaves nothing servable (Codex CP1 F3)',
     expect(report.ok).toBe(false);
     expect(report.error).toContain('exited with code 1');
     expect(report.error).toContain(`could not withdraw ${join(variantDir, 'BUILD-OK')}`);
+    expect(readLock(report.lockPath)).toBeNull();
+  });
+});
+
+describe('lock ownership through the end of a run (Codex CP1 F7)', () => {
+  const HANG = [NODE, '-e', 'setInterval(() => {}, 1000)'];
+
+  it('fails, and stops the step, when its process group cannot be recorded in the lock', async () => {
+    const options = setUp();
+    let pgid: number | undefined;
+    const report = await runProfile({
+      ...options,
+      steps: [HANG],
+      lockUpdate: (_path, info) => {
+        if (info.pgid !== undefined) {
+          pgid = info.pgid;
+          throw new Error('disk full');
+        }
+      },
+    });
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('could not record its process group in the lock: disk full');
+    expect(pgid).toBeDefined();
+    expect(processGroupIsAlive(pgid!)).toBe(false);
+    expect(readLock(report.lockPath)).toBeNull();
+  });
+
+  it('fails when the lock disappears while a step runs', async () => {
+    const options = setUp();
+    const { lockPath } = namespaceFor(options);
+    const removeLock = [NODE, '-e', `require('fs').unlinkSync(${JSON.stringify(lockPath)})`];
+    const report = await runProfile({ ...options, steps: [removeLock] });
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain(`Profile lock ${lockPath} is not held by ${report.runId}`);
+  });
+
+  it('writes report.json while it still owns the lock, then releases it', async () => {
+    const options = setUp();
+    let seen: { reportExists: boolean; holder?: string } | undefined;
+    const report = await runProfile({
+      ...options,
+      onFinalise: () => {
+        const { lockPath, variantDir } = namespaceFor(options);
+        const runDir = readdirSync(variantDir).find((name) => name.startsWith('run-'))!;
+        seen = {
+          reportExists: existsSync(join(variantDir, runDir, 'report.json')),
+          holder: readLock(lockPath)?.runId,
+        };
+      },
+    });
+    expect(report.ok).toBe(true);
+    expect(seen).toEqual({ reportExists: true, holder: report.runId });
+    expect(readLock(report.lockPath)).toBeNull();
+  });
+
+  it('keeps a cleaner out while it finalises', async () => {
+    const options = setUp();
+    let cleanError: unknown;
+    await runProfile({
+      ...options,
+      onFinalise: () => {
+        try {
+          cleanNamespace({ checkoutRoot: options.checkoutRoot, env: options.env });
+        } catch (error) {
+          cleanError = error;
+        }
+      },
+    });
+    expect(String(cleanError)).toContain('is in use');
+  });
+
+  it("reports a lock replaced by another owner before release, and leaves that owner's lock", async () => {
+    const options = setUp();
+    const replacement = { pid: process.pid, runId: 'run-replacement', startedAt: 'now' };
+    const report = await runProfile({
+      ...options,
+      onFinalise: () => writeFileSync(namespaceFor(options).lockPath, JSON.stringify(replacement)),
+    });
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain(
+      `was not released: it is held by run-replacement, not ${report.runId}`,
+    );
+    expect(readLock(report.lockPath)).toEqual(replacement);
+  });
+
+  it('releases the lock even when report.json cannot be written, and says so', async () => {
+    const options = setUp();
+    const { variantDir } = namespaceFor(options);
+    const lockDown = [
+      NODE,
+      '-e',
+      `const fs=require('fs');const p=require('path');const v=${JSON.stringify(variantDir)};` +
+        "const run=fs.readdirSync(v).find((n)=>n.startsWith('run-'));fs.chmodSync(p.join(v,run),0o500)",
+    ];
+    const report = await runProfile({ ...options, steps: [BUILD, lockDown] });
+    chmodSync(report.runDir!, 0o700);
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain(`could not write ${join(report.runDir!, 'report.json')}`);
     expect(readLock(report.lockPath)).toBeNull();
   });
 });

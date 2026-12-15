@@ -56,7 +56,7 @@ import {
   type CopyDependenciesResult,
 } from './profile-deps';
 import { stageEnv } from './profile-env';
-import { acquireLock, releaseLock, updateLock, type LockInfo } from './profile-lock';
+import { acquireLock, releaseOwnLock, updateLock, type LockInfo } from './profile-lock';
 import {
   buildOutputProblems,
   distManifest,
@@ -104,6 +104,10 @@ export interface RunProfileOptions {
   now?: () => Date;
   /** Test seam: called once a step's process group exists ('build' or 'after' step). */
   onStepStart?: (kind: 'build' | 'after', index: number, pgid: number) => void;
+  /** Test seam: how the lock is rewritten (default `updateLock`). */
+  lockUpdate?: (lockPath: string, info: LockInfo) => void;
+  /** Test seam: called after report.json is written, before the lock is released. */
+  onFinalise?: () => void;
 }
 
 export interface RunReport {
@@ -272,15 +276,41 @@ function runStep(
     // Listen before anything else can run: an abort that arrives while the step is being
     // published (lock, hooks) must still reach the child's process group.
     signal?.addEventListener('abort', onAbort, { once: true });
-    if (child.pid) hooks.onStart(child.pid);
+    let startError: Error | undefined;
+    try {
+      if (child.pid) hooks.onStart(child.pid);
+    } catch (error) {
+      // Its process group cannot be protected: stop it now, fail when it is gone.
+      startError = error as Error;
+      kill('SIGKILL');
+    }
     if (signal?.aborted) onAbort();
     child.on('error', (error) => reject(new Error(`${command.join(' ')}: ${error.message}`)));
     child.on('close', (code, sig) => {
       signal?.removeEventListener('abort', onAbort);
       if (killTimer) clearTimeout(killTimer);
       kill('SIGKILL'); // anything the step left running in its group goes with it
-      hooks.onEnd();
+      let endError: Error | undefined;
+      try {
+        hooks.onEnd();
+      } catch (error) {
+        endError = error as Error;
+      }
+      if (startError) {
+        return reject(
+          new Error(
+            `${command.join(' ')} was stopped: could not record its process group in the lock: ${startError.message}`,
+          ),
+        );
+      }
       if (signal?.aborted) return reject(signal.reason);
+      if (endError) {
+        return reject(
+          new Error(
+            `${command.join(' ')}: could not clear its process group from the lock: ${endError.message}`,
+          ),
+        );
+      }
       if (code === 0) return resolve();
       const why = sig ? `was killed by ${sig}` : `exited with code ${code}`;
       reject(new Error(`${command.join(' ')} ${why}. Log ${logFile}:\n${tail(logFile)}`));
@@ -343,35 +373,70 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
     report.ok = true;
   } catch (error) {
     if (signal?.aborted) report.aborted = String(signal.reason);
-    report.error = signal?.aborted
-      ? `Stopped by ${String(signal.reason)}`
-      : (error as Error).message;
-    // A failure after BUILD-OK (a browser step) must leave nothing servable, and the
-    // marker is withdrawn while this run still owns the variant (Codex CP1, F3).
-    const withdrawal = report.runId ? withdrawMarker(where.variantDir, report.runId) : null;
-    if (withdrawal) report.error = `${report.error}\n${withdrawal}`;
+    fail(
+      report,
+      signal?.aborted ? `Stopped by ${String(signal.reason)}` : (error as Error).message,
+    );
   } finally {
-    releaseLock(where.lockPath, lock.runId);
-    if (report.runDir && existsSync(report.runDir)) {
-      writeFileSync(
-        path.join(report.runDir, 'report.json'),
-        `${JSON.stringify(report, null, 2)}\n`,
-      );
-    }
+    finalise(options, where, lock, report);
   }
   return report;
 }
 
-/** Records the running step's process group in the lock, and clears it afterwards. */
-function lockHooks(lockPath: string, lock: LockInfo, log: (line: string) => void): StepHooks {
-  const update = (info: LockInfo) => {
+function fail(report: RunReport, message: string): void {
+  report.ok = false;
+  report.error = report.error ? `${report.error}\n${message}` : message;
+}
+
+/**
+ * The end of every run that took the lock, in an order that keeps ownership meaningful
+ * (Codex CP1, F7): report.json is written while the lock is held; a failed run withdraws
+ * its own BUILD-OK, also while held (F3), so a run that cannot even write its report is
+ * not left servable; then the lock is released, and a release that fails (the lock gone
+ * or another run's) is reported rather than ignored. Each step runs whatever the one
+ * before it did, so a report that cannot be written never keeps the lock.
+ */
+function finalise(
+  options: RunProfileOptions,
+  where: NamespaceInfo,
+  lock: LockInfo,
+  report: RunReport,
+): void {
+  if (report.runDir && existsSync(report.runDir)) {
+    const file = path.join(report.runDir, 'report.json');
     try {
-      updateLock(lockPath, info);
+      writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
     } catch (error) {
-      log(`could not update ${lockPath}: ${(error as Error).message}`);
+      fail(report, `could not write ${file}: ${(error as Error).message}`);
     }
+  }
+  if (!report.ok && report.runId) {
+    const withdrawal = withdrawMarker(where.variantDir, report.runId);
+    if (withdrawal) fail(report, withdrawal);
+  }
+  try {
+    options.onFinalise?.();
+  } finally {
+    const released = releaseOwnLock(where.lockPath, lock.runId);
+    if (released) fail(report, released);
+  }
+}
+
+/**
+ * Records the running step's process group in the lock, and clears it afterwards. A
+ * failure is not logged and passed over: without the group in the lock, a runner killed
+ * outright would leave a build that nothing protects, so the step is stopped and the run
+ * fails (Codex CP1, F7).
+ */
+function lockHooks(
+  lockPath: string,
+  lock: LockInfo,
+  lockUpdate: (lockPath: string, info: LockInfo) => void,
+): StepHooks {
+  return {
+    onStart: (pgid) => lockUpdate(lockPath, { ...lock, pgid }),
+    onEnd: () => lockUpdate(lockPath, lock),
   };
-  return { onStart: (pgid) => update({ ...lock, pgid }), onEnd: () => update(lock) };
 }
 
 async function stageAndBuild(
@@ -438,7 +503,7 @@ async function stageAndBuild(
     distDir,
     checkoutRoot: where.checkoutReal,
   });
-  const hooks = lockHooks(where.lockPath, lock, log);
+  const hooks = lockHooks(where.lockPath, lock, options.lockUpdate ?? updateLock);
   const withSeam = (base: StepHooks, kind: 'build' | 'after', index: number): StepHooks => ({
     onStart: (pgid) => {
       base.onStart(pgid);

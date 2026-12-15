@@ -204,6 +204,23 @@ export function updateLock(lockPath: string, info: LockInfo): void {
   renameSync(temporary, lockPath);
 }
 
+/**
+ * Releases this run's lock, or explains why it could not: gone already, held by another
+ * run, or unreadable. A lock that is not this run's is never touched (Codex CP1, F7).
+ */
+export function releaseOwnLock(lockPath: string, runId: string): string | null {
+  const prefix = `Profile lock ${lockPath} was not released:`;
+  try {
+    const holder = readLock(lockPath);
+    if (!holder) return `${prefix} it was already gone`;
+    if (holder.runId !== runId) return `${prefix} it is held by ${holder.runId}, not ${runId}`;
+    unlinkSync(lockPath);
+    return null;
+  } catch (error) {
+    return `${prefix} ${(error as Error).message}`;
+  }
+}
+
 /** Removes the lock if it is this run's. True when it was removed. */
 export function releaseLock(lockPath: string, runId: string): boolean {
   let holder: LockInfo | null;
