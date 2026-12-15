@@ -1462,34 +1462,51 @@ them". 10 tests cover the edges.
   no one else. `<base>/<checkout-id>/` (mode 0700) must be a real
   folder of this user's, not a link and not reached through one, and must neither sit in
   the checkout nor contain it; every removal is checked to be a real path strictly
-  inside it (`src/build/profile-namespace.ts`).
+  inside it (`src/build/profile-namespace.ts`). No tree that holds an entry named `.git`
+  (a folder, a worktree's file or a link) is ever removed, by a run or by a clean.
 - **Lifecycle:** one lock per variant, created atomically and held to the end of the
-  run. Each build step runs in its own process group, whose id the lock records while
-  it runs, so a lock stays live while its runner or its build is alive: a runner killed
-  outright cannot have its still-running build replaced or cleaned. A stale lock is
-  replaced only with `--reclaim-stale`, inside an exclusive `<lock>.reclaim` guard,
-  never by renaming it aside. A step whose process group cannot be recorded is stopped
-  and the run fails. The previous run and its `BUILD-OK` are deleted before anything
+  run. After checking for a clean, and before changing anything, a run checks that the
+  lock is still exactly its own (a clean that renamed the namespace away took it along).
+  Each build step runs in its own process group, whose id the lock records while it
+  runs, and the step is held at a shell gate until that record is written: a runner that
+  dies first never lets it start. So a lock stays live while its runner or its build is
+  alive, and a runner killed outright cannot have its still-running build replaced or
+  cleaned. The dependency copy runs synchronously and cannot be recorded; the lock says
+  so while it runs, and a lock whose runner died then is never reclaimed or cleaned
+  automatically: the error asks a person to check that no copy still runs and remove the
+  lock. A stale lock is otherwise replaced only with `--reclaim-stale`, inside an
+  exclusive `<lock>.reclaim` guard, never by renaming it aside. A step whose process
+  group cannot be recorded never starts, and the run fails. The previous run and its `BUILD-OK` are deleted before anything
   else; `BUILD-OK` (run id + SHA-256 manifest of `dist/`, folders included) is written
   only after every build step passed and only for a `dist/` of regular files with an
-  `index.html` (a symbolic link anywhere in it fails), and re-checked before each
-  browser step; a failed, interrupted or unverified later step withdraws it. The run
-  ends in a fixed order while it still owns the lock: the withdrawal of its own marker if
-  it failed, `report.json`, then the release. A failed release fails the run, withdraws
-  the marker and rewrites `report.json`, so no failed run stays servable or reports
-  success. SIGINT,
+  `index.html` (a symbolic link, FIFO, socket or device anywhere in it fails), and
+  re-checked before each browser step; a failed, interrupted or unverified later step
+  withdraws it. `BUILD-OK` is only the run's own check. Reusing output needs
+  `RUN-COMPLETE` as well, the positive record a run writes only once every step passed
+  and its report is written, naming the exact `BUILD-OK`, and no lock of the variant at
+  all; so a run that fails, is killed, or cannot even withdraw its marker leaves nothing
+  reusable. The run ends in a fixed order while it still owns the lock: the withdrawal of
+  its own records if it failed, `report.json`, `RUN-COMPLETE` if it succeeded, then the
+  release. A failed release fails the run, withdraws both records and rewrites
+  `report.json`. `report.json` and the step logs are written only into the run's own
+  real folders, through exclusively created files, so a link a step planted is refused,
+  never followed. SIGINT,
   SIGTERM and SIGHUP kill the running step's process group (`src/build/profile-lock.ts`,
   `src/build/profile-run.ts`).
 - **Cleaning:** `profile:clean` holds `<base>/<checkout-id>.clean`, beside the namespace
   and never inside it, for its whole duration: it refuses while any run, build process
   group or reclaim is live, renames the namespace aside in one step and deletes the copy,
-  then releases the guard if it is still its own. A run takes its lock and then refuses
-  while a live guard exists, so whatever the order, one of them stops. A dead clean's
+  then releases the guard if it is still its own. A run takes its lock, refuses while a
+  guard exists (an unreadable one included), and then checks its lock is still its own,
+  so whatever the order, one of them stops before changing anything. A dead clean's
   guard is recovered only inside a second guard and only if unchanged. A clean that dies
   while holding that second guard, `<checkout-id>.clean.recover` (held for a few file
   operations), is not recovered automatically: the error names its holder and whether it
-  still runs, and a person removes the file. Aside copies are removed only if they are
-  this user's real folders. Other checkouts and parallel variants are not serialised
+  still runs, and a person removes the file. Before renaming, a clean writes its token
+  into the namespace; a dead clean's aside copy is removed only with the exact
+  `<checkout-id>.removing-<token>` name, the matching token file, this user's real
+  folder and no repository inside, and is otherwise kept and reported. A clean removes
+  exactly the folders it checked, so one that appears later is kept. Other checkouts and parallel variants are not serialised
   (`src/build/profile-clean.ts`).
 - **Proof:** `bun run profile:isolation` runs the plan's §3.7 checks with real builds in
   the current mode and base and prints a JSON report (equivalence with an ordinary build,
@@ -1505,16 +1522,20 @@ them". 10 tests cover the edges.
   the checkout twice (after checking that `node_modules/` and its caches are the
   checkout's own) and leaves `dist/` as that build, and nothing else: it always runs the
   final clean, even after a failure or SIGINT, and removes its work folder only if that
-  clean succeeded. With `--report <file>`, the manifests it compared are kept in
-  `<file>.manifests/`, a folder it creates with an ownership marker; one it did not make
-  is refused, untouched (`src/build/profile-isolation-safety.ts`). The report is printed
+  clean succeeded. With `--report <file>`, the report target is checked first, and the
+  manifests it compared are kept in a fresh folder of this run's own inside
+  `<file>.manifests/`, a folder it creates with an exact ownership marker; nothing in it
+  is ever deleted, and one it did not make is refused, untouched
+  (`src/build/profile-isolation-safety.ts`). The report is printed
   before it is written, and every file goes through an exclusively created temporary
   file. A report folder reached through a symbolic link is refused on purpose; on macOS
   that includes `/tmp`, so give its real path (`/private/tmp/…`), which the error names.
-- **Limits:** a runner killed outright (SIGKILL) in the instant between starting a build
-  step and recording its process group leaves that build unrecorded; one killed during a
-  later browser step leaves its `BUILD-OK` behind, under a lock that is stale. A server
-  must therefore also check that the variant's lock is not live before serving (CP5).
+- **A runner killed outright (SIGKILL):** before a step is recorded, the step never
+  starts; during the dependency copy, the lock is left for a person (above); during a
+  step, the recorded group keeps the lock live until the step ends, and no
+  `RUN-COMPLETE` was written, so the output is never reused. A server (CP5) serves only
+  what `verifyServable` accepts. Tested with real runners killed at each point
+  (`src/build/profile-run.lifecycle.test.ts`).
 - **Tailwind:** `src/index.css` and `src/debug.css` carry `@source not "../profiles";`,
   so a profile's lesson text never changes the Spanish CSS (pinned by
   `src/build/profile-css.test.ts`; the isolation command proves it with a build and a
