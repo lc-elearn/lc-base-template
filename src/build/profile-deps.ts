@@ -32,6 +32,17 @@
  *
  * The checks before the build (`checkDependencyLayout`) run on every stage, whichever
  * method was used: nothing is relaxed for a fallback.
+ *
+ * WHAT "RESOLVES INSIDE THE STAGE" PROVES (Codex CP1, F4). Each required package goes
+ * through Node's own resolver from the stage root (`resolveFromStage`), and its selected
+ * entry must exist, be a regular file and have its real path inside the stage. That is
+ * the resolution Node, Vite's config loader and the Bun prerender use for these imports.
+ * Two other resolvers read the same packages with other conditions: Vite bundling react
+ * for the browser, and Tailwind resolving `@import 'tailwindcss'` with `style`. The
+ * package folder they find is the same (the walk up `node_modules/` does not depend on
+ * conditions), so the containment holds for them too; only their entry file within the
+ * package is not separately checked here. Byte-identical builds (the equivalence check)
+ * cover what they produce.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -46,6 +57,7 @@ import {
   statfsSync,
 } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isInside } from './profile-stage-paths';
 
 /** Packages that must resolve from the stage root to a path inside the stage. */
@@ -254,16 +266,72 @@ function walk(
   }
 }
 
-/** The folder of package `name` as Node would find it from `fromDir`, real path; or null. */
-function resolvePackageDir(name: string, fromDir: string): string | null {
-  let dir = fromDir;
-  for (;;) {
-    const candidate = path.join(dir, 'node_modules', name);
-    if (existsSync(path.join(candidate, 'package.json'))) return realpathSync(candidate);
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
+/** What Node's resolver selected for one package, anchored at the stage root. */
+export interface ResolvedPackage {
+  name: string;
+  /** The selected entry file, as a path. */
+  file?: string;
+  /** Why it did not resolve (an error code, or the failure to run Node at all). */
+  error?: string;
+}
+
+const RESOLVE_SCRIPT = `
+const out = [];
+for (const name of JSON.parse(process.argv[1])) {
+  try { out.push({ name, url: import.meta.resolve(name) }); }
+  catch (error) { out.push({ name, error: error.code || error.message }); }
+}
+process.stdout.write(JSON.stringify(out));
+`;
+
+/**
+ * Resolves `names` the way the build loads them (Codex CP1, F4): Node's own ESM resolver
+ * (`import.meta.resolve`, default conditions `node` and `import`, `exports` honoured,
+ * ESM-only packages included), run in a child process whose working folder is the stage
+ * root, so resolution is anchored there and walks up like the build's would. Not a
+ * walk to a `package.json`: metadata proves no entry. Node's resolver does not check that
+ * an `exports` target exists, so the caller does (`checkDependencyLayout`).
+ */
+export function resolveFromStage(
+  stageRoot: string,
+  names: readonly string[],
+  node = 'node',
+): ResolvedPackage[] {
+  const result = spawnSync(
+    node,
+    ['--input-type=module', '-e', RESOLVE_SCRIPT, JSON.stringify(names)],
+    {
+      cwd: stageRoot,
+      env: { PATH: process.env.PATH ?? '' },
+      encoding: 'utf8',
+    },
+  );
+  if (result.status !== 0) {
+    const why = `could not run ${node}: ${(result.stderr || String(result.error ?? `exit ${result.status}`)).trim()}`;
+    return names.map((name) => ({ name, error: why }));
   }
+  const resolved = JSON.parse(result.stdout) as { name: string; url?: string; error?: string }[];
+  return resolved.map(({ name, url, error }) =>
+    url?.startsWith('file:')
+      ? { name, file: fileURLToPath(url) }
+      : { name, error: error ?? `not a file: ${url}` },
+  );
+}
+
+/** Why one resolved package is not a real entry inside the stage, or null. */
+function resolutionProblem(resolved: ResolvedPackage, stageReal: string): string | null {
+  if (!resolved.file)
+    return `package does not resolve from the stage: ${resolved.name} (${resolved.error})`;
+  let real: string;
+  try {
+    real = realpathSync(resolved.file);
+  } catch {
+    return `package entry does not exist: ${resolved.name} -> ${resolved.file}`;
+  }
+  if (!statSync(real).isFile()) return `package entry is not a file: ${resolved.name} -> ${real}`;
+  if (!isInside(real, stageReal))
+    return `package resolves outside the stage: ${resolved.name} -> ${real}`;
+  return null;
 }
 
 interface LinkGroup {
@@ -307,12 +375,15 @@ export interface LayoutCheckInput {
   stageRoot: string;
   /** The checkout's `node_modules/`, for the inode comparison. */
   checkoutNodeModules: string;
+  /** The Node binary that resolves the required packages (default `node` on PATH). */
+  node?: string;
 }
 
 /** Every reason the stage's dependencies are not its own; [] when they are. */
 export function checkDependencyLayout({
   stageRoot,
   checkoutNodeModules,
+  node,
 }: LayoutCheckInput): string[] {
   const problems: string[] = [];
   const stageReal = realpathSync(stageRoot);
@@ -347,12 +418,9 @@ export function checkDependencyLayout({
     },
   );
   problems.push(...hardLinkProblems(linked, checkoutNodeModules));
-  for (const name of REQUIRED_PACKAGES) {
-    const resolved = resolvePackageDir(name, stageRoot);
-    if (!resolved) problems.push(`package does not resolve from the stage: ${name}`);
-    else if (!isInside(resolved, stageReal)) {
-      problems.push(`package resolves outside the stage: ${name} -> ${resolved}`);
-    }
+  for (const resolved of resolveFromStage(stageRoot, REQUIRED_PACKAGES, node)) {
+    const problem = resolutionProblem(resolved, stageReal);
+    if (problem) problems.push(problem);
   }
   return problems;
 }

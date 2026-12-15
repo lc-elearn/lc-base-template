@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { REQUIRED_PACKAGES } from './profile-deps';
+import { requiredPackageFiles } from './profile-deps.fixture';
 import { processGroupIsAlive, readLock } from './profile-lock';
 import { hashTree, readMarker, verifyServable } from './profile-manifest';
 import { cleanNamespace, cleaningGuardPath } from './profile-clean';
@@ -70,9 +70,7 @@ function fakeCheckout(): string {
     'src/main.tsx': 'export {};',
     'profiles/rtl-ar/course.json': '{"languageCode":"ar"}',
     'profiles/rtl-ar/lo-config/lo-00-example/lo.json': '{}',
-    ...Object.fromEntries(
-      REQUIRED_PACKAGES.map((name) => [`node_modules/${name}/package.json`, '{}']),
-    ),
+    ...requiredPackageFiles(),
     'node_modules/vite/bin/vite.js': '',
     'node_modules/.vite/deps.json': '{}',
   });

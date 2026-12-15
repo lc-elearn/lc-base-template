@@ -16,7 +16,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { REQUIRED_PACKAGES } from './profile-deps';
+import { requiredPackageFiles } from './profile-deps.fixture';
 import { readLock } from './profile-lock';
 import { cleanNamespace, cleaningGuardPath } from './profile-clean';
 import {
@@ -61,9 +61,7 @@ function setUp(base = temp('race-base-')): RunProfileOptions {
     'course.json': '{"languageCode":"es"}',
     'lo-config/lo-00-example/lo.json': '{}',
     'src/main.tsx': 'export {};',
-    ...Object.fromEntries(
-      REQUIRED_PACKAGES.map((name) => [`node_modules/${name}/package.json`, '{}']),
-    ),
+    ...requiredPackageFiles(),
   });
   return {
     checkoutRoot,

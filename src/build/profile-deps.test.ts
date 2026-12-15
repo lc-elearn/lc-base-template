@@ -20,8 +20,10 @@ import {
   dependencyEntries,
   findRepositoryAbove,
   removePartialTarget,
+  resolveFromStage,
   type Exec,
 } from './profile-deps';
+import { REQUIRED_PACKAGE_ENTRIES, requiredPackageFiles } from './profile-deps.fixture';
 
 const made: string[] = [];
 afterEach(() => {
@@ -44,9 +46,7 @@ function write(root: string, files: Record<string, string>): void {
 /** A checkout with a small node_modules: the five required packages, a .bin link, caches. */
 function fakeCheckout(): string {
   const root = temp('profile-deps-checkout-');
-  const packages = Object.fromEntries(
-    REQUIRED_PACKAGES.map((name) => [`node_modules/${name}/package.json`, `{"name":"${name}"}`]),
-  );
+  const packages = requiredPackageFiles();
   write(root, {
     ...packages,
     'node_modules/vite/bin/vite.js': 'console.log(1)',
@@ -384,9 +384,11 @@ describe('checkDependencyLayout', () => {
       join(stageRoot, 'node_modules/tailwindcss'),
     );
     const problems = checkDependencyLayout({ stageRoot, checkoutNodeModules });
-    expect(problems).toContain('package does not resolve from the stage: react');
     expect(problems).toContain(
-      `package resolves outside the stage: tailwindcss -> ${join(checkout, 'node_modules/tailwindcss')}`,
+      'package does not resolve from the stage: react (ERR_MODULE_NOT_FOUND)',
+    );
+    expect(problems).toContain(
+      `package resolves outside the stage: tailwindcss -> ${join(checkout, 'node_modules/tailwindcss/dist/lib.mjs')}`,
     );
   });
 
@@ -442,8 +444,86 @@ describe('checkDependencyLayout: nested, scoped and absolute links (review findi
     symlinkSync(join(checkout, 'node_modules/react'), join(stageRoot, 'node_modules/react'));
     expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([
       `link resolves outside the stage: node_modules/react -> ${join(checkout, 'node_modules/react')}`,
-      `package resolves outside the stage: react -> ${join(checkout, 'node_modules/react')}`,
+      `package resolves outside the stage: react -> ${join(checkout, 'node_modules/react/index.js')}`,
     ]);
+  });
+});
+
+describe('required packages resolve for real, inside the stage (Codex CP1 F4)', () => {
+  const staged = () => {
+    const checkout = fakeCheckout();
+    const { runDir, stageRoot } = fakeRun();
+    copyDependencies({
+      from: join(checkout, 'node_modules'),
+      to: join(stageRoot, 'node_modules'),
+      runDir,
+      method: 'full-copy',
+    });
+    return { checkout, runDir, stageRoot, checkoutNodeModules: join(checkout, 'node_modules') };
+  };
+
+  it('passes when each package resolves through Node to an entry inside the stage', () => {
+    const { stageRoot, checkoutNodeModules } = staged();
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([]);
+  });
+
+  it.each(Object.keys(REQUIRED_PACKAGE_ENTRIES))(
+    'fails %s, alone, when it has metadata but no entry',
+    (name) => {
+      const { stageRoot, checkoutNodeModules } = staged();
+      rmSync(join(stageRoot, 'node_modules', name, REQUIRED_PACKAGE_ENTRIES[name]));
+      const problems = checkDependencyLayout({ stageRoot, checkoutNodeModules });
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toMatch(
+        new RegExp(
+          `^package (does not resolve from the stage|entry does not exist): ${name.replace('/', '\\/')}`,
+        ),
+      );
+    },
+  );
+
+  it('fails an exported entry that is missing, which Node resolves without checking', () => {
+    const { stageRoot, checkoutNodeModules } = staged();
+    rmSync(join(stageRoot, 'node_modules/@tailwindcss/vite/dist/index.mjs'));
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([
+      `package entry does not exist: @tailwindcss/vite -> ${join(stageRoot, 'node_modules/@tailwindcss/vite/dist/index.mjs')}`,
+    ]);
+  });
+
+  it("fails a package found only in an ancestor's node_modules", () => {
+    const { runDir, stageRoot, checkoutNodeModules } = staged();
+    rmSync(join(stageRoot, 'node_modules/react'), { recursive: true });
+    write(runDir, {
+      'node_modules/react/package.json': '{"name":"react","main":"index.js"}',
+      'node_modules/react/index.js': '',
+    });
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([
+      `package resolves outside the stage: react -> ${join(runDir, 'node_modules/react/index.js')}`,
+    ]);
+  });
+
+  it('fails an entry file that is a link out of the stage', () => {
+    const { checkout, stageRoot, checkoutNodeModules } = staged();
+    rmSync(join(stageRoot, 'node_modules/react-dom/index.js'));
+    symlinkSync(
+      join(checkout, 'node_modules/react-dom/index.js'),
+      join(stageRoot, 'node_modules/react-dom/index.js'),
+    );
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([
+      `link resolves outside the stage: node_modules/react-dom/index.js -> ${join(checkout, 'node_modules/react-dom/index.js')}`,
+      `package resolves outside the stage: react-dom -> ${join(checkout, 'node_modules/react-dom/index.js')}`,
+    ]);
+  });
+
+  it("resolves the project's own installed dependencies inside it", () => {
+    const project = join(import.meta.dirname, '..', '..');
+    expect(
+      resolveFromStage(project, REQUIRED_PACKAGES).map(({ name, file }) => [
+        name,
+        file !== undefined &&
+          realpathSync(file).startsWith(realpathSync(join(project, 'node_modules'))),
+      ]),
+    ).toEqual(REQUIRED_PACKAGES.map((name) => [name, true]));
   });
 });
 
