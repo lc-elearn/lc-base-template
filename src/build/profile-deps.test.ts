@@ -337,6 +337,42 @@ describe('checkDependencyLayout', () => {
     ]);
   });
 
+  it("flags a file hard-linked to the checkout's course.json (Codex CP1 F8)", () => {
+    const { checkout, stageRoot, checkoutNodeModules } = staged();
+    write(checkout, { 'course.json': '{}' });
+    linkSync(join(checkout, 'course.json'), join(stageRoot, 'node_modules/react/course.json'));
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([
+      'file is hard-linked outside the stage: node_modules/react/course.json (2 links, 1 inside the stage)',
+    ]);
+  });
+
+  it('flags a file hard-linked to another checkout or to any outside folder (Codex CP1 F8)', () => {
+    const { stageRoot, checkoutNodeModules } = staged();
+    const elsewhere = temp('profile-deps-elsewhere-');
+    write(elsewhere, { 'src/main.tsx': 'x', 'media/a.svg': '<svg/>' });
+    linkSync(join(elsewhere, 'src/main.tsx'), join(stageRoot, 'node_modules/react/main.tsx'));
+    linkSync(join(elsewhere, 'media/a.svg'), join(stageRoot, 'node_modules/vite/a.svg'));
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([
+      'file is hard-linked outside the stage: node_modules/react/main.tsx (2 links, 1 inside the stage)',
+      'file is hard-linked outside the stage: node_modules/vite/a.svg (2 links, 1 inside the stage)',
+    ]);
+  });
+
+  it('accepts hard links that stay inside the stage (Codex CP1 F8)', () => {
+    const { stageRoot, checkoutNodeModules } = staged();
+    write(stageRoot, { 'node_modules/react/one.js': 'x' });
+    linkSync(
+      join(stageRoot, 'node_modules/react/one.js'),
+      join(stageRoot, 'node_modules/react/two.js'),
+    );
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([]);
+  });
+
+  it('accepts independent copies: every file its own inode (Codex CP1 F8, characterisation)', () => {
+    const { stageRoot, checkoutNodeModules } = staged();
+    expect(checkDependencyLayout({ stageRoot, checkoutNodeModules })).toEqual([]);
+  });
+
   it('flags a required package that is missing or resolves outside the stage', () => {
     const { checkout, stageRoot, checkoutNodeModules } = staged();
     write(stageRoot, {});

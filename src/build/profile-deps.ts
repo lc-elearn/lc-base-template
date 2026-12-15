@@ -6,7 +6,9 @@
  * Node resolves a linked package to its real path, outside the stage, which reordered
  * `<link>` tags in three debug HTML files; and a linked `.vite-temp` let `vite build`
  * write its bundled config into the checkout. A hard link is no better: an in-place
- * write in the stage would change the checkout's file. So the stage gets a copy:
+ * write in the stage would change the checkout's file. So the stage gets a copy, and
+ * the check before the build accepts a multiply linked file only if every one of its
+ * links is inside the stage (Codex CP1, F8):
  *
  *   1. a copy-on-write clone where the file system has one (macOS `cp -Rc`, Linux
  *      `cp -R --reflink=always`): cheap, and still a separate file per path;
@@ -264,6 +266,42 @@ function resolvePackageDir(name: string, fromDir: string): string | null {
   }
 }
 
+interface LinkGroup {
+  relative: string;
+  inStage: bigint;
+  nlink: bigint;
+}
+
+/**
+ * A multiply linked file is allowed only when every one of its links is inside the stage
+ * (Codex CP1, F8): one shared with anything outside, not only the checkout's
+ * `node_modules/`, would let a write in the stage change a file elsewhere. A link into
+ * the checkout's `node_modules/` is named with its other path; any other outside link is
+ * reported by its counts, since finding it would mean searching the whole disk.
+ */
+function hardLinkProblems(linked: Map<string, LinkGroup>, checkoutNodeModules: string): string[] {
+  const external = new Map([...linked].filter(([, group]) => group.inStage < group.nlink));
+  if (external.size === 0) return [];
+  const named = new Map<string, string>();
+  walk(
+    checkoutNodeModules,
+    checkoutNodeModules,
+    () => {},
+    ({ absolute }) => {
+      const stat = lstatSync(absolute, { bigint: true });
+      const key = `${stat.dev}:${stat.ino}`;
+      if (external.has(key) && !named.has(key)) named.set(key, absolute);
+    },
+  );
+  return [...external]
+    .sort(([, a], [, b]) => (a.relative < b.relative ? -1 : 1))
+    .map(([key, group]) =>
+      named.has(key)
+        ? `file shares its inode with the checkout: ${group.relative} = ${named.get(key)}`
+        : `file is hard-linked outside the stage: ${group.relative} (${group.nlink} links, ${group.inStage} inside the stage)`,
+    );
+}
+
 export interface LayoutCheckInput {
   /** The stage's project root (holding its `node_modules/`). */
   stageRoot: string;
@@ -284,7 +322,8 @@ export function checkDependencyLayout({
       problems.push(`dot entry copied into the stage: node_modules/${name}`);
     }
   }
-  const shared = new Map<string, string>();
+  // Multiply linked files, grouped by device and inode: first stage path, links seen.
+  const linked = new Map<string, { relative: string; inStage: bigint; nlink: bigint }>();
   walk(
     nodeModules,
     stageRoot,
@@ -301,21 +340,13 @@ export function checkDependencyLayout({
     },
     ({ relative, absolute }) => {
       const stat = lstatSync(absolute, { bigint: true });
-      if (stat.nlink > 1n) shared.set(`${stat.dev}:${stat.ino}`, relative);
+      if (stat.nlink < 2n) return;
+      const key = `${stat.dev}:${stat.ino}`;
+      const group = linked.get(key) ?? { relative, inStage: 0n, nlink: stat.nlink };
+      linked.set(key, { ...group, inStage: group.inStage + 1n });
     },
   );
-  if (shared.size > 0) {
-    walk(
-      checkoutNodeModules,
-      checkoutNodeModules,
-      () => {},
-      ({ absolute }) => {
-        const stat = lstatSync(absolute, { bigint: true });
-        const match = shared.get(`${stat.dev}:${stat.ino}`);
-        if (match) problems.push(`file shares its inode with the checkout: ${match} = ${absolute}`);
-      },
-    );
-  }
+  problems.push(...hardLinkProblems(linked, checkoutNodeModules));
   for (const name of REQUIRED_PACKAGES) {
     const resolved = resolvePackageDir(name, stageRoot);
     if (!resolved) problems.push(`package does not resolve from the stage: ${name}`);
