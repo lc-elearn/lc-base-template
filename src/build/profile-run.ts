@@ -76,6 +76,7 @@ import {
   updateLock,
   type LockInfo,
 } from './profile-lock';
+import { recordFolders, replacedFolders, type Trust } from './profile-folders';
 import { writeFileThroughTemporary } from './profile-isolation-safety';
 import {
   buildOutputProblems,
@@ -474,46 +475,6 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
     finalise(options, where, lock, report, trust);
   }
   return report;
-}
-
-/** A folder the run made, by identity: replacing it (a link, another folder) changes it. */
-interface FolderId {
-  path: string;
-  dev: number;
-  ino: number;
-}
-
-/** The folders a run made, so its later writes can check they are still the same (D2). */
-interface Trust {
-  folders: FolderId[];
-}
-
-function recordFolders(paths: readonly string[]): FolderId[] {
-  return paths.map((folder) => {
-    const stat = lstatSync(folder);
-    return { path: folder, dev: stat.dev, ino: stat.ino };
-  });
-}
-
-/**
- * Which of the run's folders are no longer the folders it made (Codex CP1 corrective-2,
- * D2): gone, a link, not a folder, or another folder (device and inode differ). Checked
- * after every child step and before every record, lock update and release, so a step
- * (or anything else) that swaps the variant for a link can never steer a write, a
- * withdrawal or a release outside it.
- */
-function replacedFolders(folders: readonly FolderId[]): string[] {
-  return folders.flatMap(({ path: folder, dev, ino }) => {
-    try {
-      const stat = lstatSync(folder);
-      if (!stat.isSymbolicLink() && stat.isDirectory() && stat.dev === dev && stat.ino === ino) {
-        return [];
-      }
-    } catch {
-      // gone: replaced too
-    }
-    return [`${folder} was replaced after the run made it`];
-  });
 }
 
 function fail(report: RunReport, message: string): void {
