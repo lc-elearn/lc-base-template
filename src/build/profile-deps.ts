@@ -302,7 +302,9 @@ export interface ResolverInfo {
  * `node_modules/.bin` folder, or null (review R3). `bun run` puts the checkout's
  * `node_modules/.bin` first, and where Node is not installed it adds a `node` that is Bun;
  * the same filtering as the stage's own `PATH` (`profile-env.ts`) keeps both out, comparing
- * real paths as well as the paths as written.
+ * real paths as well as the paths as written. The executable found is then judged by its
+ * own real path, which is returned: a `node` linked into the checkout or into any
+ * `node_modules` is passed over for the next folder (Codex CP1 corrective, C6).
  */
 export function findNode(pathValue: string | undefined, checkoutRoot: string): string | null {
   const checkoutReal = realOr(checkoutRoot);
@@ -311,12 +313,18 @@ export function findNode(pathValue: string | undefined, checkoutRoot: string): s
     if (/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(entry)) continue;
     if (isInside(entry, checkoutRoot) || isInside(realOr(entry), checkoutReal)) continue;
     const candidate = path.join(entry, 'node');
+    let real: string;
     try {
-      accessSync(candidate, fsConstants.X_OK);
-      if (statSync(candidate).isFile()) return candidate;
+      real = realpathSync(candidate);
+      accessSync(real, fsConstants.X_OK);
+      if (!statSync(real).isFile()) continue;
     } catch {
-      // not here
+      continue; // not here
     }
+    // The binary itself, by its real path (Codex CP1 corrective, C6): a `node` that is a
+    // link into the checkout, or to a package's executable (Bun ships one), is skipped.
+    if (isInside(real, checkoutReal) || real.split(path.sep).includes('node_modules')) continue;
+    return real;
   }
   return null;
 }

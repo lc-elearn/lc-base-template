@@ -21,6 +21,7 @@
  * silently. Entries ending in `node_modules/.bin`, and any inside the checkout, are
  * dropped; the stage's own `bun run` adds the stage's.
  */
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { isDebugRequested } from './build-entries';
 import { isInside } from './profile-stage-paths';
@@ -52,12 +53,28 @@ export interface StageEnvOptions {
   checkoutRoot: string;
 }
 
+/** `entry`'s real path, or `entry` itself when it does not exist. */
+function realOr(entry: string): string {
+  try {
+    return realpathSync(entry);
+  } catch {
+    return entry;
+  }
+}
+
+/**
+ * `PATH` without package-manager folders and without folders in the checkout, judged on
+ * the entry as written and on its real path: a folder that is a link into the checkout
+ * is dropped too (Codex CP1 corrective, C6).
+ */
 function filteredPath(value: string, checkoutRoot: string): string {
+  const checkoutReal = realOr(checkoutRoot);
+  const packageBin = /[\\/]node_modules[\\/]\.bin[\\/]?$/;
   return value
     .split(path.delimiter)
     .filter((entry) => entry !== '')
-    .filter((entry) => !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(entry))
-    .filter((entry) => !isInside(entry, checkoutRoot))
+    .filter((entry) => !packageBin.test(entry) && !packageBin.test(realOr(entry)))
+    .filter((entry) => !isInside(entry, checkoutRoot) && !isInside(realOr(entry), checkoutReal))
     .join(path.delimiter);
 }
 

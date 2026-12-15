@@ -596,6 +596,44 @@ describe('the resolver is Node itself (review R3)', () => {
   });
 });
 
+describe('findNode follows no link into the checkout or a package (Codex CP1 corrective C6)', () => {
+  function setUp() {
+    const checkout = temp('profile-deps-c6-checkout-');
+    const inside = join(checkout, 'tools');
+    mkdirSync(inside, { recursive: true });
+    writeFileSync(join(inside, 'node'), '#!/bin/sh\nexit 9\n', { mode: 0o755 });
+    const real = temp('profile-deps-c6-real-');
+    writeFileSync(join(real, 'node'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    return { checkout, inside, real };
+  }
+
+  it('skips a node in an outside folder that is a link to the checkout', () => {
+    const { checkout, inside, real } = setUp();
+    const aliasDir = join(temp('profile-deps-c6-alias-'), 'bin');
+    symlinkSync(inside, aliasDir);
+    expect(findNode([aliasDir, real].join(':'), checkout)).toBe(join(real, 'node'));
+  });
+
+  it('skips an outside node that is itself a link to an executable in the checkout', () => {
+    const { checkout, inside, real } = setUp();
+    const outside = temp('profile-deps-c6-outside-');
+    symlinkSync(join(inside, 'node'), join(outside, 'node'));
+    expect(findNode([outside, real].join(':'), checkout)).toBe(join(real, 'node'));
+    expect(findNode(outside, checkout)).toBeNull();
+  });
+
+  it("skips an outside node that is a link into another project's packages", () => {
+    const { checkout, real } = setUp();
+    const project = temp('profile-deps-c6-project-');
+    const shim = join(project, 'node_modules', 'bun', 'bin');
+    mkdirSync(shim, { recursive: true });
+    writeFileSync(join(shim, 'bun'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const outside = temp('profile-deps-c6-outside-');
+    symlinkSync(join(shim, 'bun'), join(outside, 'node'));
+    expect(findNode([outside, real].join(':'), checkout)).toBe(join(real, 'node'));
+  });
+});
+
 describe('findRepositoryAbove', () => {
   it('finds a .git in the folder or any folder above it, else null', () => {
     const { runDir, stageRoot } = fakeRun();

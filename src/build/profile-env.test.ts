@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { stageEnv } from './profile-env';
 
@@ -85,5 +88,20 @@ describe('stageEnv', () => {
       options,
     );
     expect(env.PATH).toBe('/Users/me/.bun/bin:/usr/bin');
+  });
+
+  it('drops a PATH entry that is a link into the checkout (Codex CP1 corrective C6)', () => {
+    const checkout = realpathSync(mkdtempSync(join(tmpdir(), 'profile-env-c6-checkout-')));
+    const tools = join(checkout, 'tools');
+    mkdirSync(tools);
+    const alias = join(realpathSync(mkdtempSync(join(tmpdir(), 'profile-env-c6-'))), 'bin');
+    symlinkSync(tools, alias);
+    const env = stageEnv(
+      { PATH: [alias, '/usr/bin'].join(':') },
+      { ...options, checkoutRoot: checkout },
+    );
+    expect(env.PATH).toBe('/usr/bin');
+    rmSync(dirname(alias), { recursive: true, force: true });
+    rmSync(checkout, { recursive: true, force: true });
   });
 });
