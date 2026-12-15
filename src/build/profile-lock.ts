@@ -32,6 +32,8 @@ export interface LockInfo {
   pid: number;
   runId: string;
   startedAt: string;
+  /** Random per run: two runs of one process started in the same millisecond still differ. */
+  token?: string;
   /** The running build step's process group, while one runs. */
   pgid?: number;
 }
@@ -90,6 +92,7 @@ function isLockInfo(value: unknown): value is LockInfo {
     Number.isInteger(candidate.pid) &&
     typeof candidate.runId === 'string' &&
     typeof candidate.startedAt === 'string' &&
+    (candidate.token === undefined || typeof candidate.token === 'string') &&
     (candidate.pgid === undefined || Number.isInteger(candidate.pgid))
   );
 }
@@ -116,7 +119,28 @@ export function readLock(lockPath: string): LockInfo | null {
 }
 
 function sameLock(a: LockInfo, b: LockInfo): boolean {
-  return a.pid === b.pid && a.runId === b.runId && a.startedAt === b.startedAt && a.pgid === b.pgid;
+  return (
+    a.pid === b.pid &&
+    a.runId === b.runId &&
+    a.startedAt === b.startedAt &&
+    a.token === b.token &&
+    a.pgid === b.pgid
+  );
+}
+
+/**
+ * Throws unless `lockPath` holds exactly this run's lock (Codex CP1 corrective, C1). A
+ * run calls it after checking for a clean and before it changes anything: a clean that
+ * renamed the namespace away took the lock with it, and a later run's lock is not ours.
+ */
+export function assertOwnLock(lockPath: string, info: LockInfo): void {
+  const holder = readLock(lockPath);
+  if (!holder || !sameLock(holder, info)) {
+    const now = holder ? `held by ${holder.runId}` : 'gone';
+    throw new Error(
+      `This run no longer holds ${lockPath} (it is ${now}): a clean removed the namespace; run again`,
+    );
+  }
 }
 
 function temporaryNear(target: string): string {

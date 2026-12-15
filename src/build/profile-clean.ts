@@ -19,10 +19,15 @@
  *      deletes the aside copy, still holding the guard; a dead clean's aside copies go too;
  *   4. releases the guard, if it is still its own.
  *
- * A run takes its variant lock and then refuses while a live guard exists. Every order
- * of the two is safe: a run that took its lock before step 2 makes the clean refuse; one
- * that took it later finds the guard and stops before staging anything. A run that
- * starts during step 3 finds a fresh, empty namespace and the guard, and stops.
+ * A run takes its variant lock, then refuses while a guard exists, then checks that the
+ * lock it took is still there and still its own, and only then changes anything. Every
+ * order of the two is safe: a run that took its lock before step 2 makes the clean
+ * refuse; one that took it after step 2 either finds the guard (the clean has not let go
+ * yet) or, if it looks only once the clean has let go, finds its lock gone with the
+ * renamed namespace, and stops without touching what a later run made (Codex CP1
+ * corrective, C1: a runner paused between taking its lock and checking for the guard
+ * used to remove the next run's stage). A run that starts during step 3 finds no
+ * namespace to lock in, or the guard, and stops.
  *
  * Unrelated checkouts have their own guards, and runs never take the guard, so neither
  * other checkouts nor parallel variants of this one are serialised by it.
@@ -64,12 +69,18 @@ interface GuardRead {
   pid: number | null;
 }
 
+/**
+ * The guard's text and pid; null only when there is no guard. A guard that exists but
+ * cannot be read (a folder at its name, no permission) throws: an unreadable guard is
+ * never taken for an absent one (Codex CP1 corrective, C1).
+ */
 function readGuard(guard: string): GuardRead | null {
   let text: string;
   try {
     text = readFileSync(guard, 'utf8');
-  } catch {
-    return null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw new Error(`${guard} cannot be read: ${(error as Error).message}`, { cause: error });
   }
   try {
     const { pid } = JSON.parse(text) as { pid: unknown };

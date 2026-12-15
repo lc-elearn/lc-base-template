@@ -278,3 +278,110 @@ describe('profile:clean against another checkout (Codex CP1 F1)', () => {
     expect([a.ok, b.ok]).toEqual([true, true]);
   });
 });
+
+describe("a run admitted between the clean's last scan and its rename (Codex CP1 corrective C1)", () => {
+  /** A build that writes its output and a sentinel, then holds until `release` exists. */
+  function holdingBuild(release: string): string[] {
+    return [
+      NODE,
+      '-e',
+      "const fs=require('fs');fs.mkdirSync('dist',{recursive:true});" +
+        "fs.writeFileSync('dist/index.html','<html>');fs.writeFileSync('sentinel','b');" +
+        `const t=setInterval(()=>{if(fs.existsSync(${JSON.stringify(release)}))clearInterval(t)},10)`,
+    ];
+  }
+
+  it("a displaced runner fails closed and never touches the next run's stage", async () => {
+    const options = setUp();
+    await runProfile(options); // a previous run left a stage to clean
+    const { namespace, lockPath, variantDir } = namespaceFor(options);
+    const release = join(temp('race-release-'), 'go');
+    let resumeA!: () => void;
+    let a: Promise<RunReport> | undefined;
+    // 1-2. The clean has made its last scan; runner A takes its lock and pauses.
+    clean(options, {
+      onPhase: (phase) => {
+        if (phase !== 'checked') return;
+        a = runProfile({
+          ...options,
+          now: () => new Date('2026-12-15T10:00:00.000Z'),
+          afterLockAcquired: () => new Promise<void>((resolve) => (resumeA = resolve)),
+        });
+      },
+    });
+    // 3. The clean renamed and removed the namespace, A's lock with it, and let go.
+    expect(existsSync(namespace)).toBe(false);
+    expect(existsSync(cleaningGuardPath(namespace))).toBe(false);
+    // 4. Runner B of the same variant starts and holds its build open.
+    let bStarted!: () => void;
+    const bRunning = new Promise<void>((resolve) => (bStarted = resolve));
+    const b = runProfile({
+      ...options,
+      now: () => new Date('2026-12-15T11:00:00.000Z'),
+      steps: [holdingBuild(release)],
+      onStepStart: () => bStarted(),
+    });
+    await bRunning;
+    const bLock = readLock(lockPath);
+    const bSentinel = join(variantDir, bLock!.runId, 'root', 'sentinel');
+    await waitFor(() => existsSync(bSentinel));
+    // 5. A resumes.
+    resumeA();
+    const reportA = await a!;
+    const lockWhileB = readLock(lockPath);
+    const sentinelAfterA = existsSync(bSentinel);
+    writeFileSync(release, '');
+    const reportB = await b;
+    expect(sentinelAfterA).toBe(true);
+    expect(lockWhileB?.runId).toBe(bLock!.runId);
+    expect(reportB.ok).toBe(true);
+    expect(reportA.ok).toBe(false);
+    expect(reportA.runDir).toBeUndefined();
+    expect(reportA.error).toContain('no longer holds');
+    expect(readFileSync(join(reportB.stageRoot!, 'sentinel'), 'utf8')).toBe('b');
+    expect(existsSync(join(reportB.stageRoot!, 'dist/index.html'))).toBe(true);
+  });
+
+  it('with no next run, the displaced runner fails and creates nothing', async () => {
+    const options = setUp();
+    await runProfile(options);
+    const { namespace, base } = { ...namespaceFor(options) };
+    let resumeA!: () => void;
+    let a: Promise<RunReport> | undefined;
+    clean(options, {
+      onPhase: (phase) => {
+        if (phase !== 'checked') return;
+        a = runProfile({
+          ...options,
+          afterLockAcquired: () => new Promise<void>((resolve) => (resumeA = resolve)),
+        });
+      },
+    });
+    const before = readdirSync(base).sort();
+    resumeA();
+    const report = await a!;
+    expect(existsSync(namespace)).toBe(false);
+    expect(readdirSync(base).sort()).toEqual(before);
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('no longer holds');
+  });
+
+  it('an unreadable clean guard stops a run; only a missing one lets it go on', async () => {
+    const options = setUp();
+    const { namespace } = namespaceFor(options);
+    const report = await runProfile({
+      ...options,
+      afterLockAcquired: () => {
+        mkdirSync(cleaningGuardPath(namespace)); // reading it fails with EISDIR, not ENOENT
+      },
+    });
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain(cleaningGuardPath(namespace));
+    expect(report.runDir).toBeUndefined();
+  });
+});
+
+/** Waits for a condition the test itself brings about; no fixed delays. */
+async function waitFor(condition: () => boolean): Promise<void> {
+  while (!condition()) await new Promise((resolve) => setTimeout(resolve, 5));
+}

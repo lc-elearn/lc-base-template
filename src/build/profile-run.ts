@@ -9,8 +9,9 @@
  *   1. the namespace `<base>/<checkout-id>/`, created and checked by
  *      `profile-namespace.ts` (a real folder of this user's, outside the checkout);
  *   2. the variant's lock, held to the end of the run (a live holder fails it at once;
- *      a stale one only with `reclaimStale`); then, if a live `profile:clean` is under
- *      way, the run gives its lock back and stops;
+ *      a stale one only with `reclaimStale`); then, if a `profile:clean` is under way,
+ *      or the lock is no longer exactly this run's (a clean renamed the namespace away
+ *      meanwhile), the run stops before changing anything;
  *   3. invalidation: the variant's previous run folder and its `BUILD-OK` go first, so
  *      no older output stays servable whatever happens next;
  *   4. a fresh `run-<ts>-<pid>/` holding `root/` (the stage), `tmp/` (its TMPDIR),
@@ -33,6 +34,7 @@
  * than an exception, so the caller always learns which run and which folder it was.
  */
 import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import {
   closeSync,
   copyFileSync,
@@ -57,7 +59,13 @@ import {
   type ResolverInfo,
 } from './profile-deps';
 import { stageEnv } from './profile-env';
-import { acquireLock, releaseOwnLock, updateLock, type LockInfo } from './profile-lock';
+import {
+  acquireLock,
+  assertOwnLock,
+  releaseOwnLock,
+  updateLock,
+  type LockInfo,
+} from './profile-lock';
 import {
   buildOutputProblems,
   distManifest,
@@ -110,8 +118,8 @@ export interface RunProfileOptions {
   lockUpdate?: (lockPath: string, info: LockInfo) => void;
   /** Test seam: called after report.json is written, before the lock is released. */
   onFinalise?: () => void;
-  /** Test seam: called once the lock is taken, before the run checks for a clean. */
-  afterLockAcquired?: () => void;
+  /** Test seam: called once the lock is taken, before the run checks for a clean; awaited. */
+  afterLockAcquired?: () => void | Promise<void>;
 }
 
 export interface RunReport {
@@ -368,6 +376,7 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
     pid: process.pid,
     runId: runDirName(started, process.pid),
     startedAt: started.toISOString(),
+    token: randomBytes(8).toString('hex'),
   };
   try {
     // Before anything is created or removed (Codex CP1, F2). The variant folder is checked
@@ -382,9 +391,12 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
     return report;
   }
   try {
-    options.afterLockAcquired?.();
+    const paused = options.afterLockAcquired?.();
+    if (paused) await paused; // only a test's pause yields here
     const cleaner = cleaningInProgress(where.namespace);
     if (cleaner !== null) throw new Error(`${where.namespace} is being cleaned by pid ${cleaner}`);
+    // After the guard check, before any change: still our lock, in the current namespace.
+    assertOwnLock(where.lockPath, lock);
     await stageAndBuild(options, where, lock, report, log);
     report.ok = true;
   } catch (error) {
@@ -489,9 +501,9 @@ async function stageAndBuild(
   }
   const runDir = path.join(where.variantDir, runId);
   const stageRoot = path.join(runDir, 'root');
-  for (const dir of [stageRoot, path.join(runDir, 'tmp'), path.join(runDir, 'logs')]) {
-    mkdirSync(dir, { recursive: true });
-  }
+  // Not recursive above the variant: a namespace that is gone is never made again here.
+  for (const dir of [where.variantDir, runDir, stageRoot]) mkdirSync(dir, { mode: 0o700 });
+  for (const dir of [path.join(runDir, 'tmp'), path.join(runDir, 'logs')]) mkdirSync(dir);
   Object.assign(report, { runId, runDir, stageRoot });
   const repository = findRepositoryAbove(stageRoot);
   if (repository) throw new Error(`There is a repository above the stage: ${repository}`);
