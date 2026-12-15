@@ -266,7 +266,8 @@ describe('nextRunVerdict', () => {
   const pass = {
     interruptedRun: 'run-1',
     runFolders: ['run-2'],
-    freshEntries: ['logs', 'report.json', 'root', 'tmp'],
+    // A completed run's folder holds its release proof too (Codex CP1 corrective-3, E1).
+    freshEntries: ['logs', 'RELEASED', 'report.json', 'root', 'tmp'],
     ordinary: A,
     dist: m(...A),
   };
@@ -279,6 +280,10 @@ describe('nextRunVerdict', () => {
       false,
     );
     expect(nextRunVerdict({ ...pass, dist: B }).ok).toBe(false);
+  });
+  it('fails a fresh run whose folder lacks its release proof', () => {
+    const withoutProof = pass.freshEntries.filter((entry) => entry !== 'RELEASED');
+    expect(nextRunVerdict({ ...pass, freshEntries: withoutProof }).ok).toBe(false);
   });
 });
 

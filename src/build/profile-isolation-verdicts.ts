@@ -283,8 +283,9 @@ export function nextRunVerdict(input: {
   const ok =
     !input.runFolders.includes(input.interruptedRun) &&
     input.runFolders.length === 1 &&
+    // Exactly what a completed run leaves, its release proof included (corrective-3, E1).
     JSON.stringify([...input.freshEntries].sort()) ===
-      JSON.stringify(['logs', 'report.json', 'root', 'tmp']) &&
+      JSON.stringify(['RELEASED', 'logs', 'report.json', 'root', 'tmp']) &&
     isSameNonEmpty(input.ordinary, input.dist);
   return {
     ok,
