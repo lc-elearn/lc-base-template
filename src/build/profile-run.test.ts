@@ -397,6 +397,10 @@ describe('a failed step after the build leaves nothing servable (Codex CP1 F3)',
     expect(report.error).toContain('exited with code 1');
     expect(report.error).toContain(`could not withdraw ${join(variantDir, 'BUILD-OK')}`);
     expect(readLock(report.lockPath)).toBeNull();
+    // The report on disk says the same as the one returned (review R2).
+    const onDisk = JSON.parse(readFileSync(join(report.runDir!, 'report.json'), 'utf8'));
+    expect(onDisk.ok).toBe(false);
+    expect(onDisk.error).toContain(`could not withdraw ${join(variantDir, 'BUILD-OK')}`);
   });
 });
 
@@ -479,6 +483,14 @@ describe('lock ownership through the end of a run (Codex CP1 F7)', () => {
       `was not released: it is held by run-replacement, not ${report.runId}`,
     );
     expect(readLock(report.lockPath)).toEqual(replacement);
+    // A run that ends failed leaves nothing servable, whatever made it fail (review R1)...
+    expect(readMarker(report.variantDir)).toBeNull();
+    const dist = join(report.stageRoot!, 'dist');
+    expect(verifyServable(report.variantDir, report.runId!, dist)).not.toEqual([]);
+    // ...and its report on disk says it failed, and why (review R2).
+    const onDisk = JSON.parse(readFileSync(join(report.runDir!, 'report.json'), 'utf8'));
+    expect(onDisk.ok).toBe(false);
+    expect(onDisk.error).toContain(`was not released: it is held by run-replacement`);
   });
 
   it('releases the lock even when report.json cannot be written, and says so', async () => {

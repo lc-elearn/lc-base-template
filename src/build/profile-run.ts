@@ -399,12 +399,18 @@ function fail(report: RunReport, message: string): void {
 }
 
 /**
- * The end of every run that took the lock, in an order that keeps ownership meaningful
- * (Codex CP1, F7): report.json is written while the lock is held; a failed run withdraws
- * its own BUILD-OK, also while held (F3), so a run that cannot even write its report is
- * not left servable; then the lock is released, and a release that fails (the lock gone
- * or another run's) is reported rather than ignored. Each step runs whatever the one
- * before it did, so a report that cannot be written never keeps the lock.
+ * The end of every run that took the lock (Codex CP1, F3 and F7; review R1 and R2).
+ *
+ *   1. A failed run withdraws its own BUILD-OK, while it still owns the variant.
+ *   2. report.json is written, after the withdrawal, so it says what is on disk; if it
+ *      cannot be written the run fails and the withdrawal is repeated.
+ *   3. The lock is released. A release that fails (the lock gone, or another run's)
+ *      makes the run fail, so its marker is withdrawn again (`withdrawMarker` touches
+ *      only this run's own) and its report rewritten in its own run folder.
+ *
+ * So no marker outlives a run that ends failed, for any reason, and the report on disk
+ * matches the one returned. Each step runs whatever the one before it did, so a report
+ * that cannot be written never keeps the lock.
  */
 function finalise(
   options: RunProfileOptions,
@@ -412,23 +418,33 @@ function finalise(
   lock: LockInfo,
   report: RunReport,
 ): void {
-  if (report.runDir && existsSync(report.runDir)) {
+  const settle = () => {
+    if (report.ok || !report.runId) return;
+    const withdrawal = withdrawMarker(where.variantDir, report.runId);
+    if (withdrawal && !report.error?.includes(withdrawal)) fail(report, withdrawal);
+  };
+  const writeReport = (): boolean => {
+    if (!report.runDir || !existsSync(report.runDir)) return true;
     const file = path.join(report.runDir, 'report.json');
     try {
       writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
+      return true;
     } catch (error) {
       fail(report, `could not write ${file}: ${(error as Error).message}`);
+      return false;
     }
-  }
-  if (!report.ok && report.runId) {
-    const withdrawal = withdrawMarker(where.variantDir, report.runId);
-    if (withdrawal) fail(report, withdrawal);
-  }
+  };
+  settle();
+  if (!writeReport()) settle();
   try {
     options.onFinalise?.();
   } finally {
     const released = releaseOwnLock(where.lockPath, lock.runId);
-    if (released) fail(report, released);
+    if (released) {
+      fail(report, released);
+      settle();
+      writeReport();
+    }
   }
 }
 
