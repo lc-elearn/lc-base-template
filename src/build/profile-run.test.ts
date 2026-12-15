@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -15,7 +16,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { REQUIRED_PACKAGES } from './profile-deps';
 import { readLock } from './profile-lock';
-import { readMarker } from './profile-manifest';
+import { readMarker, verifyServable } from './profile-manifest';
 import { CLEANING_GUARD } from './profile-namespace';
 import {
   gitEnvFree,
@@ -152,6 +153,14 @@ describe('runProfile', () => {
     const report = await runProfile(setUp({ afterBuild: [record] }));
     expect(report.ok).toBe(true);
     expect(readFileSync(join(report.stageRoot!, 'after.txt'), 'utf8')).toBe('ran');
+  });
+
+  it('keeps a valid marker when every step after the build passes (Codex CP1 F3)', async () => {
+    const ok = [NODE, '-e', ''];
+    const report = await runProfile(setUp({ afterBuild: [ok, ok] }));
+    expect(report.ok).toBe(true);
+    const dist = join(report.stageRoot!, 'dist');
+    expect(verifyServable(report.variantDir, report.runId!, dist)).toEqual([]);
   });
 
   it('starts each run fresh: the previous run folder and marker are deleted first', async () => {
@@ -316,6 +325,78 @@ describe('runProfile', () => {
     expect(() => registryProfileSource('/repo', ['course.json'], profileById('rtl-ar'))).toThrow(
       'Profile rtl-ar: profiles/rtl-ar holds no files',
     );
+  });
+});
+
+describe('a failed step after the build leaves nothing servable (Codex CP1 F3)', () => {
+  const EXIT = (code: number) => [NODE, '-e', `process.exit(${code})`];
+  const HANG = [NODE, '-e', 'setInterval(() => {}, 1000)'];
+
+  function expectUnservable(report: Awaited<ReturnType<typeof runProfile>>): void {
+    expect(report.ok).toBe(false);
+    expect(readMarker(report.variantDir)).toBeNull();
+    const dist = join(report.stageRoot!, 'dist');
+    expect(verifyServable(report.variantDir, report.runId!, dist)).not.toEqual([]);
+    expect(readLock(report.lockPath)).toBeNull();
+  }
+
+  it('withdraws BUILD-OK when a step after the build exits non-zero', async () => {
+    const report = await runProfile(setUp({ afterBuild: [EXIT(5)] }));
+    expectUnservable(report);
+    expect(report.error).toContain('exited with code 5');
+  });
+
+  it.each(['SIGTERM', 'SIGINT'])(
+    'withdraws BUILD-OK when %s stops a step after the build',
+    async (sig) => {
+      const controller = new AbortController();
+      const report = await runProfile(
+        setUp({
+          afterBuild: [HANG],
+          signal: controller.signal,
+          onStepStart: (kind) => {
+            if (kind === 'after') controller.abort(sig);
+          },
+        }),
+      );
+      expectUnservable(report);
+      expect(report.aborted).toBe(sig);
+    },
+  );
+
+  it('withdraws BUILD-OK when dist/ fails verification before a later step, which never runs', async () => {
+    const options = setUp();
+    const tamper = [NODE, '-e', "require('fs').writeFileSync('dist/extra.txt', 'x')"];
+    const second = [NODE, '-e', "require('fs').writeFileSync('second.txt', 'ran')"];
+    const report = await runProfile({ ...options, afterBuild: [tamper, second] });
+    expectUnservable(report);
+    expect(report.error).toContain('Refusing to serve');
+    expect(report.error).toContain('added extra.txt');
+    expect(existsSync(join(report.stageRoot!, 'second.txt'))).toBe(false);
+  });
+
+  it('withdraws BUILD-OK when a later step of several fails', async () => {
+    const first = [NODE, '-e', "require('fs').writeFileSync('first.txt', 'ran')"];
+    const report = await runProfile(setUp({ afterBuild: [first, EXIT(7)] }));
+    expectUnservable(report);
+    expect(report.error).toContain('exited with code 7');
+    expect(readFileSync(join(report.stageRoot!, 'first.txt'), 'utf8')).toBe('ran');
+  });
+
+  it('reports, and does not hide, a marker it could not withdraw', async () => {
+    const options = setUp();
+    const { variantDir } = namespaceFor(options);
+    const lockDown = [
+      NODE,
+      '-e',
+      `require('fs').chmodSync(${JSON.stringify(variantDir)}, 0o500); process.exit(1)`,
+    ];
+    const report = await runProfile({ ...options, afterBuild: [lockDown] });
+    chmodSync(variantDir, 0o700);
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('exited with code 1');
+    expect(report.error).toContain(`could not withdraw ${join(variantDir, 'BUILD-OK')}`);
+    expect(readLock(report.lockPath)).toBeNull();
   });
 });
 

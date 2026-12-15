@@ -23,6 +23,8 @@ import {
   readFileSync,
   readdirSync,
   readlinkSync,
+  renameSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
@@ -159,12 +161,31 @@ export function diffManifests(before: Manifest, after: Manifest): ManifestDiff {
   };
 }
 
-/** Writes `<variantDir>/BUILD-OK`: the header, the run id, then the dist manifest. */
+/**
+ * Writes `<variantDir>/BUILD-OK`: the header, the run id, then the dist manifest. Written
+ * to a temporary file and renamed into place, so no reader sees half a marker.
+ */
 export function writeMarker(variantDir: string, runId: string, manifest: Manifest): void {
-  writeFileSync(
-    path.join(variantDir, MARKER_FILE),
-    `${MARKER_HEADER}\nrun ${runId}\n${formatManifest(manifest)}`,
-  );
+  const target = path.join(variantDir, MARKER_FILE);
+  const temporary = `${target}.${process.pid}.tmp`;
+  writeFileSync(temporary, `${MARKER_HEADER}\nrun ${runId}\n${formatManifest(manifest)}`);
+  renameSync(temporary, target);
+}
+
+/**
+ * Removes the variant's marker if it is `runId`'s, so a run that fails after writing it
+ * (a browser step that fails or is interrupted) leaves nothing servable (Codex CP1, F3).
+ * Another run's marker is never touched. Returns why it could not be removed, else null.
+ */
+export function withdrawMarker(variantDir: string, runId: string): string | null {
+  const target = path.join(variantDir, MARKER_FILE);
+  try {
+    if (readMarker(variantDir)?.runId !== runId) return null;
+    unlinkSync(target);
+    return null;
+  } catch (error) {
+    return `could not withdraw ${target}: ${(error as Error).message}`;
+  }
 }
 
 export interface Marker {

@@ -6,6 +6,7 @@ import {
   MARKER_FILE,
   buildOutputProblems,
   distManifest,
+  withdrawMarker,
   diffManifests,
   formatManifest,
   hashTree,
@@ -206,6 +207,23 @@ describe('symbolic links in build output (Codex CP1 F6)', () => {
       'dist/ is empty or missing',
     ]);
     expect(buildOutputProblems(distManifest(tree({})))).toEqual(['dist/ is empty or missing']);
+  });
+});
+
+describe('withdrawMarker (Codex CP1 F3)', () => {
+  it("removes this run's marker and reports nothing", () => {
+    const variant = tree({});
+    writeMarker(variant, 'run-1', new Map([['index.html', HELLO]]));
+    expect(withdrawMarker(variant, 'run-1')).toBeNull();
+    expect(readMarker(variant)).toBeNull();
+  });
+
+  it("never removes another run's marker, and is quiet when there is none", () => {
+    const variant = tree({});
+    writeMarker(variant, 'run-other', new Map([['index.html', HELLO]]));
+    expect(withdrawMarker(variant, 'run-1')).toBeNull();
+    expect(readMarker(variant)?.runId).toBe('run-other');
+    expect(withdrawMarker(tree({}), 'run-1')).toBeNull();
   });
 });
 

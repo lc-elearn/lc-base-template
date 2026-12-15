@@ -22,7 +22,9 @@
  *   7. `BUILD-OK` with the run id and the dist manifest, only after every step passed
  *      and only for a real build (a `dist/` with `index.html`);
  *   8. optional steps after the build (the browser run), only once the marker is
- *      verified for this run and `dist/` still matches it.
+ *      verified for this run and `dist/` still matches it. If any of them fails, is
+ *      interrupted or fails that verification, this run's `BUILD-OK` is withdrawn
+ *      before the lock is released, so a failed run is never servable (Codex CP1, F3).
  *
  * The lock is released in a `finally`. An abort (the command line turns SIGINT, SIGTERM
  * and SIGHUP into one) kills the running step's whole process group. If the runner is
@@ -55,7 +57,13 @@ import {
 } from './profile-deps';
 import { stageEnv } from './profile-env';
 import { acquireLock, releaseLock, updateLock, type LockInfo } from './profile-lock';
-import { buildOutputProblems, distManifest, verifyServable, writeMarker } from './profile-manifest';
+import {
+  buildOutputProblems,
+  distManifest,
+  verifyServable,
+  withdrawMarker,
+  writeMarker,
+} from './profile-manifest';
 import {
   assertRemovable,
   cleaningInProgress,
@@ -94,6 +102,8 @@ export interface RunProfileOptions {
   signal?: AbortSignal;
   log?: (line: string) => void;
   now?: () => Date;
+  /** Test seam: called once a step's process group exists ('build' or 'after' step). */
+  onStepStart?: (kind: 'build' | 'after', index: number, pgid: number) => void;
 }
 
 export interface RunReport {
@@ -246,7 +256,6 @@ function runStep(
       stdio: ['ignore', fd, fd],
     });
     closeSync(fd);
-    if (child.pid) hooks.onStart(child.pid);
     let killTimer: NodeJS.Timeout | undefined;
     const kill = (sig: NodeJS.Signals) => {
       try {
@@ -256,10 +265,15 @@ function runStep(
       }
     };
     const onAbort = () => {
+      if (killTimer) return; // already stopping
       kill('SIGTERM');
       killTimer = setTimeout(() => kill('SIGKILL'), KILL_GRACE_MS);
     };
+    // Listen before anything else can run: an abort that arrives while the step is being
+    // published (lock, hooks) must still reach the child's process group.
     signal?.addEventListener('abort', onAbort, { once: true });
+    if (child.pid) hooks.onStart(child.pid);
+    if (signal?.aborted) onAbort();
     child.on('error', (error) => reject(new Error(`${command.join(' ')}: ${error.message}`)));
     child.on('close', (code, sig) => {
       signal?.removeEventListener('abort', onAbort);
@@ -332,6 +346,10 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
     report.error = signal?.aborted
       ? `Stopped by ${String(signal.reason)}`
       : (error as Error).message;
+    // A failure after BUILD-OK (a browser step) must leave nothing servable, and the
+    // marker is withdrawn while this run still owns the variant (Codex CP1, F3).
+    const withdrawal = report.runId ? withdrawMarker(where.variantDir, report.runId) : null;
+    if (withdrawal) report.error = `${report.error}\n${withdrawal}`;
   } finally {
     releaseLock(where.lockPath, lock.runId);
     if (report.runDir && existsSync(report.runDir)) {
@@ -421,11 +439,18 @@ async function stageAndBuild(
     checkoutRoot: where.checkoutReal,
   });
   const hooks = lockHooks(where.lockPath, lock, log);
+  const withSeam = (base: StepHooks, kind: 'build' | 'after', index: number): StepHooks => ({
+    onStart: (pgid) => {
+      base.onStart(pgid);
+      options.onStepStart?.(kind, index, pgid);
+    },
+    onEnd: base.onEnd,
+  });
   phase = performance.now();
   for (const [index, step] of (options.steps ?? DEFAULT_STEPS).entries()) {
     log(`step: ${step.join(' ')}`);
     const logFile = path.join(runDir, 'logs', `build-${index}.log`);
-    await runStep(step, stageRoot, childEnv, logFile, signal, hooks);
+    await runStep(step, stageRoot, childEnv, logFile, signal, withSeam(hooks, 'build', index));
   }
   report.timings.build = seconds(phase);
   signal?.throwIfAborted();
@@ -442,7 +467,7 @@ async function stageAndBuild(
       throw new Error(`Refusing to serve ${stageRoot}: ${problems.join('; ')}`);
     log(`after build: ${step.join(' ')}`);
     const logFile = path.join(runDir, 'logs', `after-${index}.log`);
-    await runStep(step, stageRoot, childEnv, logFile, signal, hooks);
+    await runStep(step, stageRoot, childEnv, logFile, signal, withSeam(hooks, 'after', index));
   }
   if (options.afterBuild?.length) report.timings.afterBuild = seconds(phase);
 }
