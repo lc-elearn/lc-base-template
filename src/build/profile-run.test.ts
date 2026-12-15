@@ -552,6 +552,26 @@ describe('the staging location is checked before anything is created or removed 
     expect(readFileSync(sentinel, 'utf8')).toBe('keep');
   });
 
+  it('refuses a repository planted inside the namespace before removing the older variant (review R4)', async () => {
+    const options = setUp();
+    const base = temp('profile-run-base-');
+    const { sentinel } = seeded(options, base);
+    const env = { ...options.env, PROFILE_BUILD_DIR: base };
+    mkdirSync(join(namespaceFor({ ...options, env }).namespace, '.git'));
+    await expectRefusedUnchanged(options, base, base, 'is inside the repository');
+    expect(readFileSync(sentinel, 'utf8')).toBe('keep');
+  });
+
+  it('refuses a repository planted inside the variant folder before removing it (review R4)', async () => {
+    const options = setUp();
+    const base = temp('profile-run-base-');
+    const { sentinel } = seeded(options, base);
+    const env = { ...options.env, PROFILE_BUILD_DIR: base };
+    writeFileSync(join(namespaceFor({ ...options, env }).variantDir, '.git'), 'gitdir: /x\n');
+    await expectRefusedUnchanged(options, base, base, 'is inside the repository');
+    expect(readFileSync(sentinel, 'utf8')).toBe('keep');
+  });
+
   it('refuses a base inside a linked worktree (.git file)', async () => {
     const options = setUp();
     const repo = temp('profile-run-worktree-');

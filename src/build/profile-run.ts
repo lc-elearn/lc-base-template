@@ -370,9 +370,12 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
     startedAt: started.toISOString(),
   };
   try {
-    // Before anything is created or removed (Codex CP1, F2).
+    // Before anything is created or removed (Codex CP1, F2). The variant folder is checked
+    // too: a repository planted inside the namespace or the variant would otherwise be
+    // found only after the older variant was removed (review R4).
     assertStagingLocation(where.lexicalBase, where.checkoutReal);
     ensureNamespace(where.base, path.basename(where.namespace), where.checkoutReal);
+    assertStagingLocation(where.variantDir, where.checkoutReal);
     acquireLock(where.lockPath, lock, { reclaimStale: options.reclaimStale });
   } catch (error) {
     report.error = (error as Error).message;
@@ -480,6 +483,7 @@ async function stageAndBuild(
   let phase = performance.now();
   // Invalidate first: once this returns, no older output of this variant is servable.
   if (existsSync(where.variantDir)) {
+    assertStagingLocation(where.variantDir, where.checkoutReal);
     assertRemovable(where.variantDir, where.namespace);
     rmSync(where.variantDir, { recursive: true, force: true });
   }
