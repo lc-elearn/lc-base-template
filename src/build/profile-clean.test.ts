@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,7 +13,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanNamespace, cleaningGuardPath, cleaningInProgress } from './profile-clean';
+import {
+  asideProblems,
+  cleanNamespace,
+  cleaningGuardPath,
+  cleaningInProgress,
+} from './profile-clean';
 import { checkoutId } from './profile-stage-paths';
 
 const made: string[] = [];
@@ -115,9 +121,87 @@ describe('cleanNamespace', () => {
   });
 });
 
+describe('cleanNamespace: aside copies and the base (review R6)', () => {
+  function setUp() {
+    const checkout = temp('clean-checkout-');
+    const base = temp('clean-base-');
+    const env = { PROFILE_BUILD_DIR: base };
+    const id = checkoutId(checkout);
+    const aside = join(base, `${id}.removing-deadbeef`);
+    mkdirSync(aside);
+    writeFileSync(join(aside, 'left.txt'), 'a dead clean left this');
+    return { checkout, base, env, aside };
+  }
+
+  it("removes a dead clean's aside copy when it is this user's own real folder", () => {
+    const { checkout, env, aside } = setUp();
+    cleanNamespace({ checkoutRoot: checkout, env });
+    expect(existsSync(aside)).toBe(false);
+  });
+
+  it('refuses a base owned by another user, leaving its aside copy in place', () => {
+    const { checkout, base, env, aside } = setUp();
+    const other = (process.getuid?.() ?? 0) + 1;
+    expect(() => cleanNamespace({ checkoutRoot: checkout, env, uid: other })).toThrow(
+      `${base} is owned by uid`,
+    );
+    expect(readFileSync(join(aside, 'left.txt'), 'utf8')).toBe('a dead clean left this');
+  });
+
+  it("asideProblems refuses another user's aside copy, and one that contains the checkout", () => {
+    const { checkout, aside } = setUp();
+    const me = process.getuid?.();
+    expect(asideProblems(aside, checkout, me)).toEqual([]);
+    expect(asideProblems(aside, checkout, (me ?? 0) + 1)).toEqual([
+      `${aside} is owned by uid ${me}, not ${(me ?? 0) + 1}`,
+    ]);
+    const inner = join(aside, 'checkout');
+    mkdirSync(inner);
+    expect(asideProblems(aside, inner, me)).toEqual([
+      `${aside} and the checkout ${inner} must not contain each other`,
+    ]);
+  });
+
+  it('refuses a base others can write to, touching nothing in it', () => {
+    const { checkout, base, env, aside } = setUp();
+    chmodSync(base, 0o777);
+    try {
+      expect(() => cleanNamespace({ checkoutRoot: checkout, env })).toThrow(
+        `${base} can be written by other users`,
+      );
+      expect(existsSync(aside)).toBe(true);
+    } finally {
+      chmodSync(base, 0o700);
+    }
+  });
+});
+
+describe('cleanNamespace: a dead recoverer (review R5)', () => {
+  it("names the recovery guard's holder, and says it is gone, so a person can remove it", () => {
+    const checkout = temp('clean-checkout-');
+    const base = temp('clean-base-');
+    const namespace = join(base, checkoutId(checkout));
+    mkdirSync(namespace);
+    const guard = cleaningGuardPath(namespace);
+    writeFileSync(guard, JSON.stringify({ pid: 2 ** 22 + 5, token: 'dead-clean' }));
+    writeFileSync(
+      `${guard}.recover`,
+      JSON.stringify({ pid: 2 ** 22 + 6, token: 'dead-recoverer' }),
+    );
+    expect(() =>
+      cleanNamespace({ checkoutRoot: checkout, env: { PROFILE_BUILD_DIR: base } }),
+    ).toThrow(
+      `${guard}.recover is held by pid ${2 ** 22 + 6}, which is not running; remove ${guard}.recover by hand`,
+    );
+    expect(existsSync(`${guard}.recover`)).toBe(true);
+    expect(existsSync(namespace)).toBe(true);
+  });
+});
+
 describe('cleaningInProgress', () => {
   it("names a live cleaner's pid, and ignores none or a dead one", () => {
-    const namespace = temp('ns-');
+    const namespace = join(temp('ns-parent-'), 'ns');
+    mkdirSync(namespace);
     expect(cleaningInProgress(namespace)).toBeNull();
     writeFileSync(cleaningGuardPath(namespace), JSON.stringify({ pid: process.pid }));
     expect(cleaningInProgress(namespace)).toBe(process.pid);

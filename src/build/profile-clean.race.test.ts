@@ -223,7 +223,30 @@ describe('profile:clean against another clean (Codex CP1 F1)', () => {
     }
     expect(laterLock).toBeDefined();
     expect(readLock(laterLock!)?.runId).toBe('run-after-the-winner');
-    expect(outcome === undefined || String(outcome).length > 0).toBe(true);
+    // The later clean finds the run's live lock and refuses (review R7: this asserted nothing).
+    expect(String(outcome)).toContain('is in use: profile lock');
+    expect(String(outcome)).toContain('run-after-the-winner');
+  });
+
+  it('a clean whose namespace another clean removed meanwhile ends quietly, not with ENOENT (review R7)', () => {
+    const options = setUp();
+    const { namespace } = namespaceFor(options);
+    mkdirSync(join(namespace, 'some-variant'), { recursive: true });
+    writeFileSync(
+      cleaningGuardPath(namespace),
+      JSON.stringify({ pid: 2 ** 22 + 4, token: 'dead' }),
+    );
+    let result: ReturnType<typeof clean> | undefined;
+    expect(() => {
+      result = clean(options, {
+        onPhase: (phase) => {
+          if (phase === 'stale-guard-observed') clean(options); // the winner removes it all
+        },
+      });
+    }).not.toThrow();
+    expect(result?.removed).toBeNull();
+    expect(existsSync(namespace)).toBe(false);
+    expect(existsSync(cleaningGuardPath(namespace))).toBe(false);
   });
 });
 

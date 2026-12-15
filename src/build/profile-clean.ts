@@ -46,8 +46,13 @@ import {
   readLock,
   type Liveness,
 } from './profile-lock';
-import { assertStagingLocation, namespaceProblems, realOrResolved } from './profile-namespace';
-import { checkoutId, profileBuildBase } from './profile-stage-paths';
+import {
+  assertStagingLocation,
+  baseProblems,
+  namespaceProblems,
+  realOrResolved,
+} from './profile-namespace';
+import { checkoutId, isInside, profileBuildBase } from './profile-stage-paths';
 
 /** Where a clean of `namespace` keeps its guard: beside the namespace, never inside it. */
 export function cleaningGuardPath(namespace: string): string {
@@ -88,13 +93,29 @@ export function cleaningInProgress(
 /** Points in a clean a test can act at (seam; no effect when absent). */
 export type CleanPhase = 'stale-guard-observed' | 'guarded' | 'checked' | 'moved';
 
-/** Recovers a dead clean's guard inside the recovery guard, or throws. */
-function recoverGuard(guard: string, observed: GuardRead, mine: string): void {
+/**
+ * Recovers a dead clean's guard inside the recovery guard, or throws.
+ *
+ * A recoverer that dies holding `.clean.recover` is not recovered automatically (review
+ * R5): doing so safely needs yet another exclusive guard, or renaming a file that may be
+ * live, which the lock rules forbid. It is held only for a few file operations, so this
+ * is rare; the error names its holder and whether it still runs, and a person removes it.
+ */
+function recoverGuard(
+  guard: string,
+  observed: GuardRead,
+  mine: string,
+  isAlive: (pid: number) => boolean,
+): void {
   const recovery = `${guard}.recover`;
   if (!createExclusive(recovery, mine)) {
-    throw new Error(
-      `${guard} is being recovered by another clean; if none is running, remove ${recovery} by hand`,
-    );
+    const holder = readGuard(recovery);
+    if (holder?.pid != null && isAlive(holder.pid)) {
+      throw new Error(`${guard} is being recovered by pid ${holder.pid}; run again later`);
+    }
+    const who =
+      holder?.pid != null ? `pid ${holder.pid}, which is not running` : 'an unreadable holder';
+    throw new Error(`${recovery} is held by ${who}; remove ${recovery} by hand`);
   }
   try {
     const current = readGuard(guard);
@@ -132,7 +153,7 @@ function takeCleaningGuard(
     throw new Error(`${guard} is unreadable; remove it by hand if no clean runs`);
   if (isAlive(holder.pid)) throw new Error(`${namespace} is being cleaned by pid ${holder.pid}`);
   onPhase('stale-guard-observed');
-  recoverGuard(guard, holder, mine);
+  recoverGuard(guard, holder, mine, isAlive);
   return mine;
 }
 
@@ -161,6 +182,27 @@ function asideCopies(base: string, id: string): string[] {
     });
 }
 
+/**
+ * Why an aside copy may not be removed (review R6): it must be this user's, resolve to
+ * itself, and not contain or sit inside the checkout. Checked for all before removing any.
+ */
+export function asideProblems(
+  aside: string,
+  checkoutReal: string,
+  uid: number | undefined,
+): string[] {
+  const stat = lstatSync(aside);
+  const problems: string[] = [];
+  if (uid !== undefined && stat.uid !== uid)
+    problems.push(`${aside} is owned by uid ${stat.uid}, not ${uid}`);
+  const real = realpathSync(aside);
+  if (real !== path.resolve(aside)) problems.push(`${aside} resolves to ${real}, not itself`);
+  if (isInside(real, checkoutReal) || isInside(checkoutReal, real)) {
+    problems.push(`${aside} and the checkout ${checkoutReal} must not contain each other`);
+  }
+  return problems;
+}
+
 export interface CleanOptions extends Liveness {
   checkoutRoot: string;
   env: Record<string, string | undefined>;
@@ -169,6 +211,8 @@ export interface CleanOptions extends Liveness {
   onPhase?: (phase: CleanPhase) => void;
   /** Test seam: how a tree is removed (default recursive `rmSync`). */
   removeTree?: (target: string) => void;
+  /** The user every folder it removes must belong to; default this process's. */
+  uid?: number;
 }
 
 function exists(target: string): boolean {
@@ -187,12 +231,15 @@ export function cleanNamespace({
   systemTmp = tmpdir(),
   onPhase = () => {},
   removeTree = (target) => rmSync(target, { recursive: true, force: true }),
+  uid = process.getuid?.(),
   ...liveness
 }: CleanOptions): { removed: string | null } {
   const checkoutReal = realpathSync(checkoutRoot);
   const lexicalBase = profileBuildBase(env, systemTmp);
   assertStagingLocation(lexicalBase, checkoutReal);
   const base = realOrResolved(lexicalBase);
+  const unsafeBase = baseProblems(base, { uid });
+  if (unsafeBase.length > 0) throw new Error(`Refusing to clean: ${unsafeBase.join('; ')}`);
   const id = checkoutId(checkoutReal);
   const namespace = path.join(base, id);
   const hasNamespace = exists(namespace);
@@ -200,23 +247,34 @@ export function cleanNamespace({
     return { removed: null };
   }
   if (hasNamespace) {
-    const problems = namespaceProblems(namespace, checkoutReal);
+    const problems = namespaceProblems(namespace, checkoutReal, { uid });
     if (problems.length > 0) throw new Error(`Refusing to clean: ${problems.join('; ')}`);
   }
   const mine = takeCleaningGuard(namespace, liveness.isAlive ?? processIsAlive, onPhase);
+  let removed: string | null = null;
   try {
     onPhase('guarded');
-    if (hasNamespace) assertNoLiveRun(namespace, liveness);
+    // Sampled again under the guard: a clean that won meanwhile may have removed it (R7).
+    const stillThere = exists(namespace);
+    if (stillThere) {
+      const problems = namespaceProblems(namespace, checkoutReal, { uid });
+      if (problems.length > 0) throw new Error(`Refusing to clean: ${problems.join('; ')}`);
+      assertNoLiveRun(namespace, liveness);
+    }
     onPhase('checked');
-    if (hasNamespace) {
+    const asides = asideCopies(base, id);
+    const unsafe = asides.flatMap((aside) => asideProblems(aside, checkoutReal, uid));
+    if (unsafe.length > 0) throw new Error(`Refusing to clean: ${unsafe.join('; ')}`);
+    if (stillThere) {
       const token = (JSON.parse(mine) as { token: string }).token;
       renameSync(namespace, `${namespace}.removing-${token}`);
       onPhase('moved');
+      removed = namespace;
     }
     for (const aside of asideCopies(base, id)) removeTree(aside);
   } finally {
     const guard = cleaningGuardPath(namespace);
     if (readGuard(guard)?.text === mine) unlinkSync(guard);
   }
-  return { removed: hasNamespace ? namespace : null };
+  return { removed };
 }

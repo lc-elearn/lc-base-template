@@ -106,6 +106,32 @@ export function namespaceProblems(
   return problems;
 }
 
+/**
+ * Why an existing staging base may not hold namespaces (review R6): it must be this user's
+ * and writable by no one else, or another user could plant a namespace, a guard or an
+ * aside copy in it. A base that does not exist yet has no problem; it is made 0700.
+ */
+export function baseProblems(
+  base: string,
+  { uid = process.getuid?.() }: NamespaceCheckOptions = {},
+): string[] {
+  let stat;
+  try {
+    stat = lstatSync(base);
+  } catch {
+    return [];
+  }
+  const problems: string[] = [];
+  if (uid !== undefined && stat.uid !== uid)
+    problems.push(`${base} is owned by uid ${stat.uid}, not ${uid}`);
+  if ((stat.mode & 0o022) !== 0) {
+    problems.push(
+      `${base} can be written by other users (mode ${(stat.mode & 0o777).toString(8)})`,
+    );
+  }
+  return problems;
+}
+
 /** Creates (mode 0700) and checks `<base>/<id>`; returns it. Throws naming each problem. */
 export function ensureNamespace(base: string, id: string, checkoutReal: string): string {
   const namespace = path.join(base, id);
@@ -115,6 +141,8 @@ export function ensureNamespace(base: string, id: string, checkoutReal: string):
     );
   }
   mkdirSync(base, { recursive: true, mode: 0o700 });
+  const unsafeBase = baseProblems(base);
+  if (unsafeBase.length > 0) throw new Error(`Unsafe staging folder: ${unsafeBase.join('; ')}`);
   try {
     lstatSync(namespace);
   } catch {
