@@ -36,6 +36,7 @@ import { randomBytes } from 'node:crypto';
 import {
   lstatSync,
   readFileSync,
+  writeFileSync,
   readdirSync,
   realpathSync,
   renameSync,
@@ -52,10 +53,12 @@ import {
   type Liveness,
 } from './profile-lock';
 import {
+  assertNoRepositoryIn,
   assertStagingLocation,
   baseProblems,
   namespaceProblems,
   realOrResolved,
+  repositoriesIn,
 } from './profile-namespace';
 import { checkoutId, isInside, profileBuildBase } from './profile-stage-paths';
 
@@ -182,15 +185,44 @@ function assertNoLiveRun(namespace: string, liveness: Liveness): void {
   }
 }
 
-/** Aside copies a clean left in `base` for this namespace: real folders only. */
-function asideCopies(base: string, id: string): string[] {
+/** The file a clean writes into the namespace, holding its token, before renaming it aside. */
+export const ASIDE_PROVENANCE_FILE = '.profile-clean-aside';
+const TOKEN_PATTERN = /^[0-9a-f]{16}$/;
+
+/**
+ * Aside copies in `base` with this namespace's exact aside name, `<id>.removing-<token>`,
+ * that are real folders. A name that only starts that way is not one, and is never
+ * looked at again (Codex CP1 corrective, C2).
+ */
+function asideCandidates(base: string, id: string): { dir: string; token: string }[] {
+  const prefix = `${id}.removing-`;
   return readdirSync(base)
-    .filter((name) => name.startsWith(`${id}.removing-`))
-    .map((name) => path.join(base, name))
-    .filter((aside) => {
-      const stat = lstatSync(aside);
+    .filter((name) => name.startsWith(prefix) && TOKEN_PATTERN.test(name.slice(prefix.length)))
+    .map((name) => ({ dir: path.join(base, name), token: name.slice(prefix.length) }))
+    .filter(({ dir }) => {
+      const stat = lstatSync(dir);
       return stat.isDirectory() && !stat.isSymbolicLink();
     });
+}
+
+/**
+ * Why a well-named aside copy is still not provably a clean's own, or null: it must hold
+ * the provenance file a clean writes before renaming, a regular file whose text is the
+ * token in its name, and no repository anywhere inside (C2). Such a copy is kept.
+ */
+function asideUnproven(dir: string, token: string): string | null {
+  const provenance = path.join(dir, ASIDE_PROVENANCE_FILE);
+  try {
+    const stat = lstatSync(provenance);
+    if (!stat.isFile() || readFileSync(provenance, 'utf8') !== `${token}\n`) {
+      return `${dir} was not left by profile:clean (its ${ASIDE_PROVENANCE_FILE} does not match)`;
+    }
+  } catch {
+    return `${dir} was not left by profile:clean (no ${ASIDE_PROVENANCE_FILE})`;
+  }
+  const repositories = repositoriesIn(dir);
+  if (repositories.length > 0) return `${dir} holds a repository (${repositories.join(', ')})`;
+  return null;
 }
 
 /**
@@ -235,7 +267,28 @@ function exists(target: string): boolean {
   }
 }
 
-/** Removes this checkout's namespace, and nothing else. Refuses while a run is live. */
+export interface CleanResult {
+  /** The namespace removed, or null when there was none. */
+  removed: string | null;
+  /** Aside copies with an aside's name that were not provably a clean's own, kept (C2). */
+  kept: string[];
+}
+
+/** Writes the provenance file into the namespace, exclusively, then renames it into place. */
+function writeProvenance(namespace: string, token: string): void {
+  const target = path.join(namespace, ASIDE_PROVENANCE_FILE);
+  const temporary = `${target}.${randomBytes(8).toString('hex')}.tmp`;
+  writeFileSync(temporary, `${token}\n`, { flag: 'wx' });
+  renameSync(temporary, target);
+}
+
+/**
+ * Removes this checkout's namespace, and nothing else. Refuses while a run is live, and
+ * refuses any tree that holds a repository (Codex CP1 corrective, C2). It removes exactly
+ * the folders it validated: its own aside copy, and dead cleans' copies that carry their
+ * provenance; a folder that appears after the checks is never removed, and a well-named
+ * copy without provenance is kept and reported.
+ */
 export function cleanNamespace({
   checkoutRoot,
   env,
@@ -244,7 +297,7 @@ export function cleanNamespace({
   removeTree = (target) => rmSync(target, { recursive: true, force: true }),
   uid = process.getuid?.(),
   ...liveness
-}: CleanOptions): { removed: string | null } {
+}: CleanOptions): CleanResult {
   const checkoutReal = realpathSync(checkoutRoot);
   const lexicalBase = profileBuildBase(env, systemTmp);
   assertStagingLocation(lexicalBase, checkoutReal);
@@ -254,15 +307,17 @@ export function cleanNamespace({
   const id = checkoutId(checkoutReal);
   const namespace = path.join(base, id);
   const hasNamespace = exists(namespace);
-  if (!hasNamespace && (!exists(base) || asideCopies(base, id).length === 0)) {
-    return { removed: null };
+  if (!hasNamespace && (!exists(base) || asideCandidates(base, id).length === 0)) {
+    return { removed: null, kept: [] };
   }
   if (hasNamespace) {
     const problems = namespaceProblems(namespace, checkoutReal, { uid });
     if (problems.length > 0) throw new Error(`Refusing to clean: ${problems.join('; ')}`);
   }
   const mine = takeCleaningGuard(namespace, liveness.isAlive ?? processIsAlive, onPhase);
+  const token = (JSON.parse(mine) as { token: string }).token;
   let removed: string | null = null;
+  const kept: string[] = [];
   try {
     onPhase('guarded');
     // Sampled again under the guard: a clean that won meanwhile may have removed it (R7).
@@ -271,21 +326,30 @@ export function cleanNamespace({
       const problems = namespaceProblems(namespace, checkoutReal, { uid });
       if (problems.length > 0) throw new Error(`Refusing to clean: ${problems.join('; ')}`);
       assertNoLiveRun(namespace, liveness);
+      assertNoRepositoryIn(namespace);
     }
     onPhase('checked');
-    const asides = asideCopies(base, id);
-    const unsafe = asides.flatMap((aside) => asideProblems(aside, checkoutReal, uid));
-    if (unsafe.length > 0) throw new Error(`Refusing to clean: ${unsafe.join('; ')}`);
+    const toRemove: string[] = [];
+    for (const { dir, token: theirs } of asideCandidates(base, id)) {
+      const unsafe = asideProblems(dir, checkoutReal, uid);
+      if (unsafe.length > 0) throw new Error(`Refusing to clean: ${unsafe.join('; ')}`);
+      if (asideUnproven(dir, theirs) === null) toRemove.push(dir);
+      else kept.push(dir);
+    }
     if (stillThere) {
-      const token = (JSON.parse(mine) as { token: string }).token;
-      renameSync(namespace, `${namespace}.removing-${token}`);
+      writeProvenance(namespace, token);
+      const own = `${namespace}.removing-${token}`;
+      renameSync(namespace, own);
       onPhase('moved');
       removed = namespace;
+      // Checked again once out of reach of new runs: anything put in meanwhile is kept.
+      if (asideUnproven(own, token) === null) toRemove.push(own);
+      else kept.push(own);
     }
-    for (const aside of asideCopies(base, id)) removeTree(aside);
+    for (const dir of toRemove) removeTree(dir);
   } finally {
     const guard = cleaningGuardPath(namespace);
     if (readGuard(guard)?.text === mine) unlinkSync(guard);
   }
-  return { removed };
+  return { removed, kept };
 }

@@ -572,6 +572,18 @@ describe('the staging location is checked before anything is created or removed 
     expect(readFileSync(sentinel, 'utf8')).toBe('keep');
   });
 
+  it('refuses a repository below the variant folder before removing it (Codex CP1 corrective C2)', async () => {
+    const options = setUp();
+    const base = temp('profile-run-base-');
+    const { sentinel } = seeded(options, base);
+    const env = { ...options.env, PROFILE_BUILD_DIR: base };
+    mkdirSync(join(namespaceFor({ ...options, env }).variantDir, 'run-old', 'root', '.git'), {
+      recursive: true,
+    });
+    await expectRefusedUnchanged(options, base, base, 'repository');
+    expect(readFileSync(sentinel, 'utf8')).toBe('keep');
+  });
+
   it('refuses a base inside a linked worktree (.git file)', async () => {
     const options = setUp();
     const repo = temp('profile-run-worktree-');

@@ -16,7 +16,7 @@
  * (Codex CP1, F2). Removing the namespace, against runs and other cleans, is
  * `profile-clean.ts`.
  */
-import { existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { isInside } from './profile-stage-paths';
 
@@ -151,6 +151,33 @@ export function ensureNamespace(base: string, id: string, checkoutReal: string):
   const problems = namespaceProblems(namespace, checkoutReal);
   if (problems.length > 0) throw new Error(`Unsafe stage namespace: ${problems.join('; ')}`);
   return namespace;
+}
+
+/**
+ * Every entry named `.git` at or below `dir` (a folder, a worktree's file or a link),
+ * without following links (Codex CP1 corrective, C2). A tree that holds one is never
+ * removed: the stage tool makes no repository, so one there was put there by someone
+ * else, and deleting it could delete their history.
+ */
+export function repositoriesIn(dir: string): string[] {
+  const found: string[] = [];
+  const walk = (current: string) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const absolute = path.join(current, entry.name);
+      if (entry.name === '.git') found.push(absolute);
+      else if (entry.isDirectory()) walk(absolute);
+    }
+  };
+  if (existsSync(dir) && lstatSync(dir).isDirectory()) walk(dir);
+  return found;
+}
+
+/** Throws, naming them, if `dir` holds any repository (`repositoriesIn`). */
+export function assertNoRepositoryIn(dir: string): void {
+  const found = repositoriesIn(dir);
+  if (found.length > 0) {
+    throw new Error(`Refusing to remove ${dir}: it holds a repository (${found.join(', ')})`);
+  }
 }
 
 /** Throws unless `target` is a real path strictly inside the real folder `namespace`. */

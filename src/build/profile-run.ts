@@ -75,6 +75,7 @@ import {
 } from './profile-manifest';
 import { cleaningInProgress } from './profile-clean';
 import {
+  assertNoRepositoryIn,
   assertRemovable,
   assertStagingLocation,
   ensureNamespace,
@@ -497,6 +498,7 @@ async function stageAndBuild(
   if (existsSync(where.variantDir)) {
     assertStagingLocation(where.variantDir, where.checkoutReal);
     assertRemovable(where.variantDir, where.namespace);
+    assertNoRepositoryIn(where.variantDir); // Codex CP1 corrective, C2
     rmSync(where.variantDir, { recursive: true, force: true });
   }
   const runDir = path.join(where.variantDir, runId);
