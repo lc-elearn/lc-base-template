@@ -30,7 +30,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanNamespace } from './profile-clean';
 import { requiredPackageFiles } from './profile-deps.fixture';
 import { acquireLock, processGroupIsAlive, processIsAlive, readLock } from './profile-lock';
-import { readMarker, verifyServable } from './profile-manifest';
+import { hashTree, readMarker, verifyServable } from './profile-manifest';
+import { runDirName } from './profile-stage-paths';
 import {
   gitEnvFree,
   namespaceFor,
@@ -237,6 +238,85 @@ describe('a failing dependency copy keeps its own error (review follow-up to C7)
     expect(report.ok).toBe(false);
     expect(report.error).toContain('Copying dependencies failed');
     expect(report.error).toContain('lock vanished');
+  });
+});
+
+describe('records are never written or withdrawn through a replaced folder (Codex CP1 corrective-2 D2)', () => {
+  const AT = new Date('2026-12-15T13:00:00.000Z');
+  const RUN_ID = runDirName(AT, process.pid);
+
+  /** A folder laid out like a variant of this run: a BUILD-OK sentinel and a matching dist/. */
+  function decoy(dir: string): void {
+    write(dir, {
+      'BUILD-OK': "sentinel: not the stage tool's",
+      [`${RUN_ID}/root/dist/index.html`]: '<html>',
+    });
+  }
+
+  /** A build step that moves its variant aside and puts a link to `target` in its place. */
+  const swapVariantFor = (variantDir: string, target: string) =>
+    step(
+      `fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/index.html','<html>');` +
+        `fs.renameSync(${JSON.stringify(variantDir)}, ${JSON.stringify(`${variantDir}.aside`)});` +
+        `fs.symlinkSync(${JSON.stringify(target)}, ${JSON.stringify(variantDir)})`,
+    );
+
+  const snapshot = (dir: string) => [...hashTree(dir, { withDirs: true })];
+
+  it('a variant swapped for a link into the checkout: the checkout is unchanged', async () => {
+    const options = setUp({ now: () => AT });
+    const target = join(options.checkoutRoot, 'decoy-variant');
+    decoy(target);
+    const before = snapshot(options.checkoutRoot);
+    const { variantDir } = namespaceFor(options);
+    const report = await runProfile({ ...options, steps: [swapVariantFor(variantDir, target)] });
+    expect(snapshot(options.checkoutRoot)).toEqual(before);
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('was replaced');
+    // The namespace was not replaced, so the run's own lock there is released.
+    expect(readLock(namespaceFor(options).lockPath)).toBeNull();
+  });
+
+  it('a namespace swapped for a link to a copy holding its lock: the copy is unchanged', async () => {
+    const options = setUp({ now: () => AT });
+    const { namespace, variant } = namespaceFor(options);
+    const target = join(options.checkoutRoot, 'decoy-namespace');
+    decoy(join(target, variant));
+    const swap = step(
+      `fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/index.html','<html>');` +
+        `fs.copyFileSync(${JSON.stringify(`${namespace}/${variant}.lock`)}, ${JSON.stringify(`${target}/${variant}.lock`)});` +
+        `fs.renameSync(${JSON.stringify(namespace)}, ${JSON.stringify(`${namespace}.aside`)});` +
+        `fs.symlinkSync(${JSON.stringify(target)}, ${JSON.stringify(namespace)})`,
+    );
+    const lockCopy = join(target, `${variant}.lock`);
+    const report = await runProfile({ ...options, steps: [swap] });
+    // The lock copy is written by the step itself; nothing of the run's may touch it.
+    expect(existsSync(lockCopy)).toBe(true);
+    expect(readFileSync(join(target, variant, 'BUILD-OK'), 'utf8')).toBe(
+      "sentinel: not the stage tool's",
+    );
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('was replaced');
+  });
+
+  it('a variant swapped for a link to a sibling variant: the sibling is unchanged', async () => {
+    const options = setUp({ now: () => AT });
+    const sibling = await runProfile({
+      ...options,
+      now: () => new Date('2026-12-15T12:00:00.000Z'),
+      env: { ...options.env, BASE_URL: '/course/' },
+    });
+    expect(sibling.ok).toBe(true);
+    decoy(sibling.variantDir);
+    const before = snapshot(sibling.variantDir);
+    const { variantDir } = namespaceFor(options);
+    const report = await runProfile({
+      ...options,
+      steps: [swapVariantFor(variantDir, sibling.variantDir)],
+    });
+    expect(snapshot(sibling.variantDir)).toEqual(before);
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('was replaced');
   });
 });
 

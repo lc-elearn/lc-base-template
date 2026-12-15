@@ -452,6 +452,7 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
     report.error = (error as Error).message;
     return report;
   }
+  const trust: Trust = { folders: [] };
   try {
     const paused = options.afterLockAcquired?.();
     if (paused) await paused; // only a test's pause yields here
@@ -459,7 +460,7 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
     if (cleaner !== null) throw new Error(`${where.namespace} is being cleaned by pid ${cleaner}`);
     // After the guard check, before any change: still our lock, in the current namespace.
     assertOwnLock(where.lockPath, lock);
-    await stageAndBuild(options, where, lock, report, log);
+    await stageAndBuild(options, where, lock, report, log, trust);
     report.ok = true;
   } catch (error) {
     if (signal?.aborted) report.aborted = String(signal.reason);
@@ -468,9 +469,49 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
       signal?.aborted ? `Stopped by ${String(signal.reason)}` : (error as Error).message,
     );
   } finally {
-    finalise(options, where, lock, report);
+    finalise(options, where, lock, report, trust);
   }
   return report;
+}
+
+/** A folder the run made, by identity: replacing it (a link, another folder) changes it. */
+interface FolderId {
+  path: string;
+  dev: number;
+  ino: number;
+}
+
+/** The folders a run made, so its later writes can check they are still the same (D2). */
+interface Trust {
+  folders: FolderId[];
+}
+
+function recordFolders(paths: readonly string[]): FolderId[] {
+  return paths.map((folder) => {
+    const stat = lstatSync(folder);
+    return { path: folder, dev: stat.dev, ino: stat.ino };
+  });
+}
+
+/**
+ * Which of the run's folders are no longer the folders it made (Codex CP1 corrective-2,
+ * D2): gone, a link, not a folder, or another folder (device and inode differ). Checked
+ * after every child step and before every record, lock update and release, so a step
+ * (or anything else) that swaps the variant for a link can never steer a write, a
+ * withdrawal or a release outside it.
+ */
+function replacedFolders(folders: readonly FolderId[]): string[] {
+  return folders.flatMap(({ path: folder, dev, ino }) => {
+    try {
+      const stat = lstatSync(folder);
+      if (!stat.isSymbolicLink() && stat.isDirectory() && stat.dev === dev && stat.ino === ino) {
+        return [];
+      }
+    } catch {
+      // gone: replaced too
+    }
+    return [`${folder} was replaced after the run made it`];
+  });
 }
 
 function fail(report: RunReport, message: string): void {
@@ -528,9 +569,18 @@ function finalise(
   where: NamespaceInfo,
   lock: LockInfo,
   report: RunReport,
+  trust: Trust,
 ): void {
+  // Nothing is written, withdrawn or released through a folder that was replaced (D2).
+  const trusted = (): boolean => {
+    const replaced = replacedFolders(trust.folders);
+    if (replaced.length === 0) return true;
+    const why = `${replaced.join('; ')}: nothing is written, withdrawn or released through it`;
+    if (!report.error?.includes(why)) fail(report, why);
+    return false;
+  };
   const settle = () => {
-    if (report.ok || !report.runId) return;
+    if (report.ok || !report.runId || !trusted()) return;
     for (const withdrawal of [
       withdrawCompletion(where.variantDir, report.runId),
       withdrawMarker(where.variantDir, report.runId),
@@ -539,7 +589,7 @@ function finalise(
     }
   };
   const writeReport = (): boolean => {
-    if (!report.runDir || !existsSync(report.runDir)) return true;
+    if (!report.runDir || !trusted() || !existsSync(report.runDir)) return true;
     try {
       writeRunReport(report.runDir, where.namespace, report);
       return true;
@@ -553,7 +603,7 @@ function finalise(
   };
   settle();
   if (!writeReport()) settle();
-  if (report.ok && report.runId) {
+  if (report.ok && report.runId && trusted()) {
     try {
       writeCompletion(where.variantDir, report.runId, lock.token ?? '');
     } catch (error) {
@@ -566,8 +616,14 @@ function finalise(
     options.onFinalise?.();
   } finally {
     // A completed run's release is its proof (D1); a failed run's lock is just removed.
-    const released =
-      report.ok && report.runId
+    // The lock lives in the namespace: through a replaced namespace nothing is released;
+    // with a replaced variant (the run has failed) the lock is removed, but no proof is
+    // written into the variant (D2).
+    const allTrusted = trusted();
+    const namespaceTrusted = replacedFolders(trust.folders.slice(0, 1)).length === 0;
+    const released = !namespaceTrusted
+      ? null
+      : allTrusted && report.ok && report.runId
         ? releaseInto(where.lockPath, lock, path.join(where.variantDir, RELEASE_FILE))
         : releaseOwnLock(where.lockPath, lock);
     if (released) {
@@ -625,6 +681,7 @@ async function stageAndBuild(
   lock: LockInfo,
   report: RunReport,
   log: (line: string) => void,
+  trust: Trust,
 ): Promise<void> {
   const { profile, env, signal } = options;
   const runId = lock.runId;
@@ -642,6 +699,12 @@ async function stageAndBuild(
   for (const dir of [where.variantDir, runDir, stageRoot]) mkdirSync(dir, { mode: 0o700 });
   for (const dir of [path.join(runDir, 'tmp'), path.join(runDir, 'logs')]) mkdirSync(dir);
   Object.assign(report, { runId, runDir, stageRoot });
+  // From here on, every record, lock update and release first checks these folders (D2).
+  trust.folders = recordFolders([where.namespace, where.variantDir, runDir]);
+  const assertTrusted = () => {
+    const replaced = replacedFolders(trust.folders);
+    if (replaced.length > 0) throw new Error(replaced.join('; '));
+  };
   const repository = findRepositoryAbove(stageRoot);
   if (repository) throw new Error(`There is a repository above the stage: ${repository}`);
 
@@ -659,7 +722,10 @@ async function stageAndBuild(
 
   signal?.throwIfAborted();
   phase = performance.now();
-  const lockUpdate = options.lockUpdate ?? updateLock;
+  const lockUpdate = (lockPath: string, info: LockInfo) => {
+    assertTrusted();
+    (options.lockUpdate ?? updateLock)(lockPath, info);
+  };
   // The copy's children run synchronously and cannot be registered: until they are done,
   // a dead runner's lock may not be recovered automatically (Codex CP1 corrective, C7).
   lockUpdate(where.lockPath, { ...lock, unregisteredChild: 'the dependency copy' });
@@ -709,11 +775,13 @@ async function stageAndBuild(
   const manifest = distManifest(distDir);
   const notBuild = buildOutputProblems(manifest);
   if (notBuild.length > 0) throw new Error(`The build steps passed but ${notBuild.join('; ')}`);
+  assertTrusted();
   writeMarker(where.variantDir, runId, manifest);
   log(`BUILD-OK ${runId}`);
 
   phase = performance.now();
   for (const [index, step] of (options.afterBuild ?? []).entries()) {
+    assertTrusted();
     const problems = verifyBuilt(where.variantDir, runId, distDir);
     if (problems.length > 0)
       throw new Error(`Refusing to serve ${stageRoot}: ${problems.join('; ')}`);
