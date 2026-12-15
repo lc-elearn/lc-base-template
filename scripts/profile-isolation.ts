@@ -118,7 +118,8 @@ interface Staged {
 const checkoutRoot = realpathSync(process.cwd());
 const reportArg = process.argv.indexOf('--report');
 const reportFile = reportArg >= 0 ? process.argv[reportArg + 1] : undefined;
-// Checked before any work: a folder this tool did not make is never touched (F5).
+// Checked before any work: the report target, then the evidence folder; a folder this
+// tool did not make is never touched, and evidence is never deleted (F5; corrective C5).
 let evidenceDir: string | undefined;
 try {
   evidenceDir = reportFile ? prepareEvidenceDir(reportFile) : undefined;
@@ -132,8 +133,9 @@ const env: Record<string, string | undefined> = { ...process.env, PROFILE_BUILD_
 const results: CheckResult[] = [];
 const started = performance.now();
 const log = (line: string) => console.error(`profile:isolation ${line}`);
-const checkoutFiles = listCheckoutFiles(checkoutRoot);
-const ltrEs = registryProfileSource(checkoutRoot, checkoutFiles, profileById('ltr-es'));
+// Read inside main, so a failure here still runs the final clean (Codex CP1 corrective C5).
+let checkoutFiles: string[] = [];
+let ltrEs: ProfileSource;
 
 // A signal stops the stage being built (its process group) before this script exits.
 const controller = new AbortController();
@@ -590,6 +592,8 @@ async function cleanupCheck(): Promise<void> {
 
 async function main(): Promise<void> {
   log(`work folder ${work}`);
+  checkoutFiles = listCheckoutFiles(checkoutRoot);
+  ltrEs = registryProfileSource(checkoutRoot, checkoutFiles, profileById('ltr-es'));
   const o1 = ordinaryBuild('1');
   const o2 = ordinaryBuild('2');
   const reproducible = ordinaryReproducibleVerdict(o1.manifest, o2.manifest);

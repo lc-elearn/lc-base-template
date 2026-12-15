@@ -7,9 +7,11 @@
  * without checking that `node_modules/` was not a link elsewhere; and to delete its work
  * folder whatever the final `profile:clean` said. Now:
  *
- *   - the evidence folder is created by this tool with an ownership marker, and reused
- *     only when the marker is there; a folder it did not make is refused, untouched;
- *     neither the report nor the folder may be a link or reached through one;
+ *   - the evidence folder is created by this tool with an exact ownership marker, and
+ *     reused only when that marker is there; each invocation writes into a fresh folder
+ *     of its own inside it and nothing is ever deleted from it (Codex CP1 corrective,
+ *     C5); a folder it did not make is refused, untouched; the report target is checked
+ *     before anything is written, and neither may be a link or reached through one;
  *   - the ordinary build's clean-up targets are checked first: `node_modules/` must be
  *     the checkout's own real folder, and no target may be a link;
  *   - the lifecycle always runs the final clean, even after a failure or an interruption,
@@ -21,10 +23,9 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readdirSync,
+  readFileSync,
   realpathSync,
   renameSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
@@ -56,28 +57,48 @@ function assertRealFolder(dir: string, role: string): void {
   }
 }
 
-/** Creates or reclaims `<report>.manifests`; returns it. Never touches a folder it did not make. */
+const EVIDENCE_OWNER_TEXT = 'made by bun run profile:isolation\n';
+
+/** Throws unless `report` may be written: a real parent folder, and no link or folder at it. */
+function assertReportTarget(report: string): void {
+  assertRealFolder(path.dirname(report), 'The report folder');
+  if (isLink(report)) throw new Error(`${report} is a symbolic link`);
+  if (existsSync(report) && !lstatSync(report).isFile()) {
+    throw new Error(`${report} is not a file`);
+  }
+}
+
+/**
+ * Prepares this invocation's evidence folder and returns it: a fresh folder of its own,
+ * created exclusively inside `<report>.manifests` (Codex CP1 corrective, C5). Nothing is
+ * ever deleted: earlier evidence and anything a person put there stay. The report target
+ * is checked first, then `<report>.manifests` must be absent (it is made, with the exact
+ * ownership marker) or a real folder holding that exact marker; anything else is
+ * refused before anything is written.
+ */
 export function prepareEvidenceDir(reportFile: string): string {
   const report = path.resolve(reportFile);
-  assertRealFolder(path.dirname(report), 'The report folder');
+  assertReportTarget(report);
   const evidence = `${report}.manifests`;
   if (isLink(evidence)) throw new Error(`${evidence} is a symbolic link`);
+  const marker = path.join(evidence, EVIDENCE_OWNER_FILE);
   if (!existsSync(evidence)) {
     mkdirSync(evidence);
-    writeFileSync(path.join(evidence, EVIDENCE_OWNER_FILE), 'made by bun run profile:isolation\n');
-    return evidence;
-  }
-  const marker = path.join(evidence, EVIDENCE_OWNER_FILE);
-  if (!lstatSync(evidence).isDirectory() || !existsSync(marker) || !lstatSync(marker).isFile()) {
+    writeFileSync(marker, EVIDENCE_OWNER_TEXT, { flag: 'wx' });
+  } else if (
+    !lstatSync(evidence).isDirectory() ||
+    !existsSync(marker) ||
+    !lstatSync(marker).isFile() ||
+    readFileSync(marker, 'utf8') !== EVIDENCE_OWNER_TEXT
+  ) {
     throw new Error(
       `${evidence} exists and was not made by profile:isolation; move it or choose another --report`,
     );
   }
-  for (const name of readdirSync(evidence)) {
-    if (name !== EVIDENCE_OWNER_FILE)
-      rmSync(path.join(evidence, name), { recursive: true, force: true });
-  }
-  return evidence;
+  const stamp = new Date().toISOString().replace(/[-:.]/g, '');
+  const own = path.join(evidence, `run-${stamp}-${process.pid}-${randomBytes(4).toString('hex')}`);
+  mkdirSync(own); // exclusive: fails if the name exists
+  return own;
 }
 
 /**

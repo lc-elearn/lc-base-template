@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   EVIDENCE_OWNER_FILE,
@@ -36,17 +36,19 @@ describe('prepareEvidenceDir (Codex CP1 F5)', () => {
   it('creates <report>.manifests with an ownership marker when there is none', () => {
     const dir = temp('evidence-');
     const evidence = prepareEvidenceDir(join(dir, 'report.json'));
-    expect(evidence).toBe(join(dir, 'report.json.manifests'));
-    expect(existsSync(join(evidence, EVIDENCE_OWNER_FILE))).toBe(true);
+    // This invocation's own folder, inside it (Codex CP1 corrective C5).
+    expect(dirname(evidence)).toBe(join(dir, 'report.json.manifests'));
+    expect(existsSync(join(dir, 'report.json.manifests', EVIDENCE_OWNER_FILE))).toBe(true);
   });
 
-  it('reuses a folder it owns, emptying only what it wrote', () => {
+  // Reversed by Codex CP1 corrective C5: this used to assert that reuse emptied the folder.
+  it('reuses a folder it owns, removing nothing in it', () => {
     const dir = temp('evidence-');
     const evidence = prepareEvidenceDir(join(dir, 'report.json'));
     writeFileSync(join(evidence, 'old.txt'), 'old');
-    expect(prepareEvidenceDir(join(dir, 'report.json'))).toBe(evidence);
-    expect(existsSync(join(evidence, 'old.txt'))).toBe(false);
-    expect(existsSync(join(evidence, EVIDENCE_OWNER_FILE))).toBe(true);
+    expect(prepareEvidenceDir(join(dir, 'report.json'))).not.toBe(evidence);
+    expect(readFileSync(join(evidence, 'old.txt'), 'utf8')).toBe('old');
+    expect(existsSync(join(dir, 'report.json.manifests', EVIDENCE_OWNER_FILE))).toBe(true);
   });
 
   it('refuses an existing folder it does not own, leaving it untouched', () => {
@@ -72,6 +74,73 @@ describe('prepareEvidenceDir (Codex CP1 F5)', () => {
       'is reached through a symbolic link',
     );
     expect(existsSync(join(elsewhere, 'report.json.manifests'))).toBe(false);
+  });
+});
+
+describe('evidence is never erased (Codex CP1 corrective C5)', () => {
+  const OWNER_TEXT = 'made by bun run profile:isolation\n';
+
+  it('keeps a note a person added to the evidence folder', () => {
+    const dir = temp('evidence-c5-');
+    const first = prepareEvidenceDir(join(dir, 'report.json'));
+    const note = join(dir, 'report.json.manifests', 'NOTES.txt');
+    writeFileSync(note, 'mine');
+    writeFileSync(join(first, 'iso-production.txt'), 'earlier evidence');
+    const second = prepareEvidenceDir(join(dir, 'report.json'));
+    expect(readFileSync(note, 'utf8')).toBe('mine');
+    expect(readFileSync(join(first, 'iso-production.txt'), 'utf8')).toBe('earlier evidence');
+    expect(second).not.toBe(first);
+  });
+
+  it('refuses a folder whose ownership marker is not the one it writes, untouched', () => {
+    const dir = temp('evidence-c5-');
+    const evidence = join(dir, 'report.json.manifests');
+    mkdirSync(evidence);
+    writeFileSync(join(evidence, EVIDENCE_OWNER_FILE), 'something else\n');
+    writeFileSync(join(evidence, 'keep.txt'), 'unrelated');
+    expect(() => prepareEvidenceDir(join(dir, 'report.json'))).toThrow('was not made by');
+    expect(readFileSync(join(evidence, 'keep.txt'), 'utf8')).toBe('unrelated');
+  });
+
+  it('refuses a report path that is a link before touching earlier evidence', () => {
+    const dir = temp('evidence-c5-');
+    const first = prepareEvidenceDir(join(dir, 'report.json'));
+    writeFileSync(join(first, 'iso-production.txt'), 'earlier evidence');
+    const target = join(temp('evidence-c5-target-'), 'elsewhere.json');
+    writeFileSync(target, 'keep');
+    symlinkSync(target, join(dir, 'report.json'));
+    expect(() => prepareEvidenceDir(join(dir, 'report.json'))).toThrow('is a symbolic link');
+    expect(readFileSync(join(first, 'iso-production.txt'), 'utf8')).toBe('earlier evidence');
+    expect(readFileSync(target, 'utf8')).toBe('keep');
+  });
+
+  it('refuses a report path that is a folder', () => {
+    const dir = temp('evidence-c5-');
+    mkdirSync(join(dir, 'report.json'));
+    expect(() => prepareEvidenceDir(join(dir, 'report.json'))).toThrow('is not a file');
+    expect(existsSync(join(dir, 'report.json.manifests'))).toBe(false);
+  });
+
+  it('writes the exact ownership marker when it creates the folder', () => {
+    const dir = temp('evidence-c5-');
+    prepareEvidenceDir(join(dir, 'report.json'));
+    expect(readFileSync(join(dir, 'report.json.manifests', EVIDENCE_OWNER_FILE), 'utf8')).toBe(
+      OWNER_TEXT,
+    );
+  });
+
+  it('a start-up failure inside the checks still runs the clean, then removes the work folder', async () => {
+    const calls: string[] = [];
+    const outcome = await runIsolationLifecycle({
+      main: async () => {
+        throw new Error('listing the checkout failed');
+      },
+      clean: () => (calls.push('clean'), { exit: 0, stderr: '' }),
+      removeWork: () => void calls.push('remove'),
+      work: '/work',
+    });
+    expect(calls).toEqual(['clean', 'remove']);
+    expect(outcome.failure).toContain('listing the checkout failed');
   });
 });
 
