@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -335,6 +336,24 @@ describe('writeMarker never follows a link at a temporary name (review R9)', () 
     } finally {
       rmSync(variant, { recursive: true, force: true });
       rmSync(victimDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('special files in build output (Codex CP1 corrective, F6 note)', () => {
+  it('records a socket without reading it, and refuses it as build output', async () => {
+    const dist = tree({ 'index.html': '<html>' });
+    const socket = join(dist, 'socket');
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(socket, resolve));
+    try {
+      const manifest = distManifest(dist);
+      expect(manifest.get('socket')).toBe('special:socket');
+      expect(buildOutputProblems(manifest)).toEqual([
+        'dist/ holds something that is not a regular file or folder: socket',
+      ]);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 });

@@ -24,10 +24,13 @@
  * positive record was never written.
  *
  * Symbolic links are recorded by their target and never followed, so a manifest of a
- * folder can never read through a link into somewhere else.
+ * folder can never read through a link into somewhere else. Anything that is neither a
+ * regular file, a folder nor a link (a FIFO, socket or device) is recorded by its kind
+ * and never opened, and is no build output.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import {
+  type Stats,
   existsSync,
   lstatSync,
   readFileSync,
@@ -66,9 +69,20 @@ function walk(absolute: string, relative: string, out: Manifest, withDirs: boole
     for (const name of readdirSync(absolute)) {
       walk(path.join(absolute, name), relative ? `${relative}/${name}` : name, out, withDirs);
     }
-  } else {
+  } else if (stat.isFile()) {
     out.set(relative, createHash('sha256').update(readFileSync(absolute)).digest('hex'));
+  } else {
+    // A FIFO, socket or device is never opened: reading one can block or fail (F6 note).
+    out.set(relative, `special:${specialKind(stat)}`);
   }
+}
+
+function specialKind(stat: Stats): string {
+  if (stat.isFIFO()) return 'fifo';
+  if (stat.isSocket()) return 'socket';
+  if (stat.isCharacterDevice()) return 'character-device';
+  if (stat.isBlockDevice()) return 'block-device';
+  return 'unknown';
 }
 
 /** Every file below `root`, by relative path. Empty when `root` does not exist. */
@@ -101,9 +115,14 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
  */
 export function buildOutputProblems(manifest: Manifest): string[] {
   if (manifest.size === 0) return ['dist/ is empty or missing'];
-  const problems = [...manifest]
-    .filter(([, digest]) => digest.startsWith('symlink:'))
-    .map(([file]) => `dist/ holds a symbolic link: ${file}`);
+  const problems = [
+    ...[...manifest]
+      .filter(([, digest]) => digest.startsWith('symlink:'))
+      .map(([file]) => `dist/ holds a symbolic link: ${file}`),
+    ...[...manifest]
+      .filter(([, digest]) => digest.startsWith('special:'))
+      .map(([file]) => `dist/ holds something that is not a regular file or folder: ${file}`),
+  ];
   const index = manifest.get('index.html');
   if (index === undefined && !manifest.has('index.html/')) {
     problems.push('dist/ has no index.html');
