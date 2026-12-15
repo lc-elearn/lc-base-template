@@ -150,6 +150,65 @@ describe('buildOutputProblems (review finding 6)', () => {
   });
 });
 
+describe('symbolic links in build output (Codex CP1 F6)', () => {
+  it('fails a dist/ whose index.html is a link, inside or outside the stage', () => {
+    const dist = tree({ 'real.html': 'hello' });
+    symlinkSync(join(dist, 'real.html'), join(dist, 'index.html'));
+    expect(buildOutputProblems(distManifest(dist))).toEqual([
+      'dist/ holds a symbolic link: index.html',
+      'dist/index.html is not a regular file',
+    ]);
+    const outside = tree({ 'course.json': '{}' });
+    const dist2 = tree({});
+    symlinkSync(join(outside, 'course.json'), join(dist2, 'index.html'));
+    expect(buildOutputProblems(distManifest(dist2))).toContain(
+      'dist/ holds a symbolic link: index.html',
+    );
+  });
+
+  it('fails a nested asset link, a folder link and a broken link', () => {
+    const dist = tree({ 'index.html': 'hello', 'assets/main.js': 'x' });
+    symlinkSync(join(dist, 'assets/main.js'), join(dist, 'assets/copy.js'));
+    symlinkSync(join(dist, 'assets'), join(dist, 'linked-assets'));
+    symlinkSync(join(dist, 'nowhere'), join(dist, 'broken.svg'));
+    expect(buildOutputProblems(distManifest(dist))).toEqual([
+      'dist/ holds a symbolic link: assets/copy.js',
+      'dist/ holds a symbolic link: broken.svg',
+      'dist/ holds a symbolic link: linked-assets',
+    ]);
+  });
+
+  it('fails an index.html that is a folder', () => {
+    const dist = tree({ 'index.html/inner.txt': 'x' });
+    expect(buildOutputProblems(distManifest(dist))).toEqual([
+      'dist/index.html is not a regular file',
+    ]);
+  });
+
+  it('refuses to serve once a linked index.html changes its target, link text unchanged', () => {
+    const outside = tree({ 'page.html': 'before' });
+    const variant = tree({ 'run-1/root/dist/.keep': '' });
+    const dist = join(variant, 'run-1/root/dist');
+    symlinkSync(join(outside, 'page.html'), join(dist, 'index.html'));
+    writeMarker(variant, 'run-1', distManifest(dist));
+    writeFileSync(join(outside, 'page.html'), 'after');
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([
+      'BUILD-OK manifest is not a build: dist/ holds a symbolic link: index.html',
+      'BUILD-OK manifest is not a build: dist/index.html is not a regular file',
+    ]);
+  });
+
+  it('passes regular output, and still fails missing and empty output', () => {
+    expect(buildOutputProblems(distManifest(tree({ 'index.html': 'x', 'a/b.js': 'y' })))).toEqual(
+      [],
+    );
+    expect(buildOutputProblems(distManifest('/no/such/dist'))).toEqual([
+      'dist/ is empty or missing',
+    ]);
+    expect(buildOutputProblems(distManifest(tree({})))).toEqual(['dist/ is empty or missing']);
+  });
+});
+
 describe('verifyServable', () => {
   const setUp = () => {
     const variant = tree({ 'run-1/root/dist/index.html': 'hello' });

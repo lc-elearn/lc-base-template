@@ -71,14 +71,31 @@ export function distManifest(distDir: string): Manifest {
   return hashTree(distDir, { withDirs: true });
 }
 
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+
 /**
- * Why a dist manifest is not a build: empty (a step that exits 0 and writes nothing) or
- * without `index.html`. A marker is never written for one, nor is it served (finding 6).
+ * Why a dist manifest is not a build: empty (a step that exits 0 and writes nothing),
+ * without a regular `index.html`, or holding any symbolic link. A marker is never
+ * written for one, nor is it served (CP1 review, finding 6).
+ *
+ * WHY NO LINKS AT ALL (Codex CP1, F6). A manifest records a link by its target text, so
+ * a linked file's served bytes could change with the manifest unchanged, and a link can
+ * point out of the stage. A Vite build writes no links, so the build output must hold
+ * regular files and folders only; then the manifest's hashes are the bytes served.
+ * Generic manifests (`treeManifest`, the root's state) keep recording links by target.
  */
 export function buildOutputProblems(manifest: Manifest): string[] {
   if (manifest.size === 0) return ['dist/ is empty or missing'];
-  if (!manifest.has('index.html')) return ['dist/ has no index.html'];
-  return [];
+  const problems = [...manifest]
+    .filter(([, digest]) => digest.startsWith('symlink:'))
+    .map(([file]) => `dist/ holds a symbolic link: ${file}`);
+  const index = manifest.get('index.html');
+  if (index === undefined && !manifest.has('index.html/')) {
+    problems.push('dist/ has no index.html');
+  } else if (index === undefined || !SHA256_HEX.test(index)) {
+    problems.push('dist/index.html is not a regular file');
+  }
+  return problems;
 }
 
 /** One manifest of several files or folders below `root`, each under its own path. */
