@@ -1489,17 +1489,22 @@ them". 10 tests cover the edges.
   withdraws it. `BUILD-OK` is only the run's own check. Reusing output needs
   `RUN-COMPLETE` as well, the positive record a run writes only once every step passed
   and its report is written, naming the exact `BUILD-OK` and the run's token; `RELEASED`,
-  the run's own lock, which a completed run's release moves into the variant in one
-  atomic, ownership-checked rename; and no lock of the variant at all. So a run that
+  the run's own lock, which a completed run's release moves into its own run folder in
+  one atomic, ownership-checked rename; `dist/` reached through no link, as the run's
+  own `root/dist`; and no lock of the variant at all. So a run that
   fails, is killed, cannot even withdraw its marker, or whose lock goes missing before
   its release leaves nothing reusable. The run ends in a fixed order while it still owns
   the lock: the withdrawal of its own records if it failed, `report.json`,
   `RUN-COMPLETE` if it succeeded, then the release. A failed release fails the run,
-  withdraws both records and rewrites `report.json`. A release, and every update of the
+  withdraws both records and rewrites `report.json`, unless the lock had already been
+  moved: that move hands the variant over to whoever comes next, so after it the run
+  changes nothing anywhere and its failure is only in the report it returns. A release, and every update of the
   lock, require the run's whole identity (pid, run id, start and a random token), so a
   run never releases another's lock, even one with the same run id. The run records the
-  identity of its namespace, variant and run folders when it makes them and checks
-  them after each step and before every record, report, lock update and release: if a
+  identity of its namespace, variant and run folders, and of the stage's `root/` (every
+  step's working folder), `tmp/` (its `TMPDIR`) and `logs/`, when it makes them, and
+  checks them before each step starts, after it ends, before `dist/` is read and before
+  every record, report, lock update and release: if a
   step or anything else replaced one, by a link or another folder, the run fails and
   nothing is written, withdrawn or released through it. `report.json` and the step logs are written only into the run's own
   real folders, through exclusively created files, so a link a step planted is refused,
