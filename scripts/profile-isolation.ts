@@ -55,6 +55,7 @@ import {
   type SyntheticProfileSpec,
 } from '../src/build/profile-isolation';
 import {
+  DEFERRED_CHECKS,
   cleanupVerdict,
   concurrentVerdict,
   dependencyWritesVerdict,
@@ -68,6 +69,7 @@ import {
   leakageVerdict,
   nextRunVerdict,
   ordinaryReproducibleVerdict,
+  overallVerdict,
   parallelVerdict,
   rootUnchangedVerdict,
   sharedSourceVerdict,
@@ -587,16 +589,17 @@ async function main(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 1100));
   writeFileSync(sentinel, '');
 
-  // Equivalence: two clean staged builds, one per dependency copy method.
-  const auto = await stage(ltrEs, 'ltr-es-auto');
+  // Equivalence: two clean staged builds, one with the automatic copy method (a clone
+  // where the file system has one, else a full copy) and one forced to a full copy.
+  const auto = await stage(ltrEs, 'ltr-es-automatic');
   const autoShared = sharedSourceManifest(auto.report.stageRoot!);
   const autoMap = readFileSync(langMapOf(auto.report.stageRoot!), 'utf8');
   const autoRegenerated = expectedLangMapText(auto.report.stageRoot!);
-  const full = await stage(ltrEs, 'ltr-es-full', { dependencyCopy: 'full-copy' });
+  const full = await stage(ltrEs, 'ltr-es-forced-full-copy', { dependencyCopy: 'full-copy' });
   const equivalence = equivalenceVerdict({
     ordinary: o1.manifest,
-    clone: auto.dist,
-    fullCopy: full.dist,
+    automatic: auto.dist,
+    forcedFullCopy: full.dist,
   });
   record('equivalence', {
     ok: equivalence.ok,
@@ -606,22 +609,18 @@ async function main(): Promise<void> {
         ? {}
         : { diagnosis: compareDist(o1.copy, path.join(full.report.stageRoot!, 'dist')) }),
       timings: {
-        clone: auto.report.timings,
-        fullCopy: full.report.timings,
+        automatic: auto.report.timings,
+        forcedFullCopy: full.report.timings,
         ordinary: [o1.seconds, o2.seconds],
       },
     },
   });
-  const layout = layoutVerdict(
-    [auto, full].map(({ report }) => ({
-      method: report.dependencies?.method,
-      problems: report.layoutProblems,
-    })),
+  const evidence = ({ report }: Staged) =>
+    report.dependencies ? { ...report.dependencies, problems: report.layoutProblems } : undefined;
+  record(
+    'dependency-layout',
+    layoutVerdict({ automatic: evidence(auto), forcedFullCopy: evidence(full) }),
   );
-  record('dependency-layout', {
-    ok: layout.ok,
-    details: { ...layout.details, dependencies: [auto, full].map((s) => s.report.dependencies) },
-  });
   record(
     'shared-source',
     sharedSourceVerdict(sharedSourceManifest(checkoutRoot), [
@@ -673,8 +672,11 @@ try {
   log(`ERROR ${failure}`);
 }
 const parentEnv = process.env as Record<string, string | undefined>;
+// Every expected check exactly once and passed; an empty or partial list fails (F10).
+const overall = overallVerdict(results);
 const report = {
-  ok: failure === undefined && results.every((result) => result.ok),
+  ok: failure === undefined && overall.ok,
+  inventory: overall.details,
   mode: {
     debug: isDebugRequested(parentEnv),
     base: buildBase(parentEnv),
@@ -682,7 +684,7 @@ const report = {
   },
   seconds: seconds(started),
   ...(failure ? { error: failure } : {}),
-  deferredToCp2: ['alternating ltr → rtl → ltr', 'real profiles: file sets'],
+  deferred: DEFERRED_CHECKS,
   checks: results,
 };
 if (reportFile) {

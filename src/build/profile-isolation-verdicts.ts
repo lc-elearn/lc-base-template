@@ -15,6 +15,62 @@ export interface Verdict {
   details: Record<string, unknown>;
 }
 
+/** Every check CP1 runs, each expected exactly once in a report (Codex CP1, F10). */
+export const ISOLATION_CHECKS: readonly string[] = [
+  'ordinary-reproducible',
+  'equivalence',
+  'dependency-layout',
+  'shared-source',
+  'generated-data',
+  'concurrent-identical-variant',
+  'interrupted-build',
+  'stale-lock',
+  'next-run-after-interruption',
+  'killed-runner',
+  'leakage-alternating',
+  'leakage-parallel',
+  'generated-data-profile',
+  'parallel-variants',
+  'failed-build',
+  'tailwind',
+  'root-unchanged',
+  'dependency-writes',
+  'cleanup-scope',
+];
+
+/** Plan §3.7 rows this checkpoint does not run, and the checkpoint that does. */
+export const DEFERRED_CHECKS: readonly { name: string; until: string; why: string }[] = [
+  { name: 'alternating-ltr-rtl-ltr', until: 'CP2', why: 'needs the real rtl-ar profile' },
+  { name: 'real-profile-file-sets', until: 'CP2', why: 'needs the real rtl-ar profile' },
+  {
+    name: 'parallel-browser-variants',
+    until: 'CP5',
+    why: 'distinct browser ports need E2E_PORT in the browser config',
+  },
+];
+
+/**
+ * The report's overall result: every expected check present exactly once, nothing
+ * unexpected, every one passed. An empty or incomplete list cannot pass (F10).
+ */
+export function overallVerdict(
+  results: readonly { name: string; ok: boolean }[],
+  expected: readonly string[] = ISOLATION_CHECKS,
+): Verdict {
+  const names = results.map((result) => result.name);
+  const missing = expected.filter((name) => !names.includes(name));
+  const duplicates = [...new Set(names.filter((name, i) => names.indexOf(name) !== i))];
+  const unexpected = names.filter((name) => !expected.includes(name));
+  const failed = results.filter((result) => !result.ok).map((result) => result.name);
+  const ok =
+    results.length > 0 &&
+    missing.length === 0 &&
+    duplicates.length === 0 &&
+    unexpected.length === 0 &&
+    failed.length === 0;
+  return { ok, details: { missing, duplicates, unexpected, failed, checks: names.length } };
+}
+
 /** Equal and non-empty: two missing builds are not a match. */
 export function isSameNonEmpty(a: Manifest, b: Manifest): boolean {
   return a.size > 0 && b.size > 0 && diffManifests(a, b).identical;
@@ -33,31 +89,101 @@ export function ordinaryReproducibleVerdict(first: Manifest, second: Manifest): 
 
 export function equivalenceVerdict(input: {
   ordinary: Manifest;
-  clone: Manifest;
-  fullCopy: Manifest;
+  /** The stage built with the automatic copy method (whatever it turned out to be). */
+  automatic: Manifest;
+  /** The stage built with a forced full copy. */
+  forcedFullCopy: Manifest;
 }): Verdict {
   return {
     ok:
-      isSameNonEmpty(input.ordinary, input.clone) && isSameNonEmpty(input.ordinary, input.fullCopy),
+      isSameNonEmpty(input.ordinary, input.automatic) &&
+      isSameNonEmpty(input.ordinary, input.forcedFullCopy),
     details: {
-      stagedCloneVsOrdinary: compared(input.ordinary, input.clone),
-      stagedFullCopyVsOrdinary: compared(input.ordinary, input.fullCopy),
+      automaticVsOrdinary: compared(input.ordinary, input.automatic),
+      forcedFullCopyVsOrdinary: compared(input.ordinary, input.forcedFullCopy),
     },
   };
 }
 
-export interface LayoutRun {
+/** What one staged run recorded about its dependency copy and the checks after it. */
+export interface CopyEvidence {
   method?: string;
+  command?: string;
+  cloneError?: string;
+  note?: string;
+  seconds?: number;
+  diskUsedMb?: number;
   problems?: string[];
 }
 
-/** Every run checked and clean; the last one, forced to a full copy, really was one. */
-export function layoutVerdict(runs: readonly LayoutRun[]): Verdict {
+interface CompleteEvidence extends CopyEvidence {
+  method: string;
+  command: string;
+  seconds: number;
+  diskUsedMb: number;
+  problems: string[];
+}
+
+const COPY_METHODS = ['clone', 'clone-unverified', 'full-copy'];
+
+function isComplete(run: CopyEvidence | undefined): run is CompleteEvidence {
+  return (
+    run !== undefined &&
+    COPY_METHODS.includes(run.method ?? '') &&
+    typeof run.command === 'string' &&
+    typeof run.seconds === 'number' &&
+    typeof run.diskUsedMb === 'number' &&
+    Array.isArray(run.problems)
+  );
+}
+
+function labelled(requested: string, run: CopyEvidence | undefined): Record<string, unknown> {
+  if (!run) return { requested, missing: true };
+  return {
+    requested,
+    method: run.method,
+    command: run.command,
+    ...(run.cloneError ? { fallbackReason: run.cloneError } : {}),
+    ...(run.note ? { note: run.note } : {}),
+    seconds: run.seconds,
+    diskUsedMb: run.diskUsedMb,
+    problems: run.problems,
+  };
+}
+
+const COVERAGE: Record<string, string> = {
+  clone: 'a copy-on-write clone was made (the copy command fails rather than copy)',
+  'clone-unverified': 'cp -c reported success; a clone is not verifiable, see diskUsedMb',
+  'full-copy': 'no copy-on-write clone was made in this run',
+};
+
+/**
+ * The dependency layout of the two staged runs (Codex CP1, F10). They are named by how
+ * they were asked for, "automatic" and "forced full copy", and each records the method
+ * actually used, so an automatic run that fell back to a full copy is never reported as
+ * a clone. Both need complete evidence and no layout problem, and the forced run must
+ * have been a full copy. A clone is not required: where the file system has none, the
+ * report says so instead.
+ */
+export function layoutVerdict(input: {
+  automatic: CopyEvidence | undefined;
+  forcedFullCopy: CopyEvidence | undefined;
+}): Verdict {
+  const { automatic, forcedFullCopy } = input;
   const ok =
-    runs.length > 0 &&
-    runs.every((run) => run.method !== undefined && run.problems?.length === 0) &&
-    runs[runs.length - 1].method === 'full-copy';
-  return { ok, details: { runs } };
+    isComplete(automatic) &&
+    isComplete(forcedFullCopy) &&
+    automatic.problems.length === 0 &&
+    forcedFullCopy.problems.length === 0 &&
+    forcedFullCopy.method === 'full-copy';
+  return {
+    ok,
+    details: {
+      automatic: labelled('automatic', automatic),
+      forcedFullCopy: labelled('forced full copy', forcedFullCopy),
+      coverage: COVERAGE[automatic?.method ?? ''] ?? 'automatic run has no recorded method',
+    },
+  };
 }
 
 export function sharedSourceVerdict(root: Manifest, stages: readonly Manifest[]): Verdict {

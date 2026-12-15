@@ -4,6 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  DEFERRED_CHECKS,
+  ISOLATION_CHECKS,
   cleanupVerdict,
   concurrentVerdict,
   dependencyWritesVerdict,
@@ -18,6 +20,7 @@ import {
   leakageVerdict,
   nextRunVerdict,
   ordinaryReproducibleVerdict,
+  overallVerdict,
   parallelVerdict,
   rootUnchangedVerdict,
   sharedSourceVerdict,
@@ -48,24 +51,117 @@ describe('ordinaryReproducibleVerdict', () => {
 
 describe('equivalenceVerdict', () => {
   it('passes when both staged builds equal the ordinary one, and fails otherwise', () => {
-    expect(equivalenceVerdict({ ordinary: A, clone: m(...A), fullCopy: m(...A) }).ok).toBe(true);
-    expect(equivalenceVerdict({ ordinary: A, clone: m(...A), fullCopy: B }).ok).toBe(false);
-    expect(equivalenceVerdict({ ordinary: A, clone: B, fullCopy: m(...A) }).ok).toBe(false);
-    expect(equivalenceVerdict({ ordinary: EMPTY, clone: EMPTY, fullCopy: EMPTY }).ok).toBe(false);
+    const verdict = (automatic: typeof A, forcedFullCopy: typeof A, ordinary = A) =>
+      equivalenceVerdict({ ordinary, automatic, forcedFullCopy });
+    expect(verdict(m(...A), m(...A)).ok).toBe(true);
+    expect(verdict(m(...A), B).ok).toBe(false);
+    expect(verdict(B, m(...A)).ok).toBe(false);
+    expect(verdict(EMPTY, EMPTY, EMPTY).ok).toBe(false);
+  });
+
+  it('labels the runs by how they were asked for, not by a method they may not have used (Codex CP1 F10)', () => {
+    expect(
+      Object.keys(equivalenceVerdict({ ordinary: A, automatic: A, forcedFullCopy: A }).details),
+    ).toEqual(['automaticVsOrdinary', 'forcedFullCopyVsOrdinary']);
   });
 });
 
-describe('layoutVerdict', () => {
-  const clone = { method: 'clone-unverified', problems: [] };
-  const full = { method: 'full-copy', problems: [] };
-  it('passes when every run has no problem and the forced run really was a full copy', () => {
-    expect(layoutVerdict([clone, full]).ok).toBe(true);
+describe('layoutVerdict (Codex CP1 F10)', () => {
+  const run = (method: string, extra: Record<string, unknown> = {}) => ({
+    method,
+    command: method === 'full-copy' ? 'cp -R' : 'cp -Rc',
+    seconds: 6.1,
+    diskUsedMb: 16,
+    problems: [],
+    ...extra,
   });
-  it('fails on any problem, on a missing check, or a forced run that was not a full copy', () => {
-    expect(layoutVerdict([{ ...clone, problems: ['link outside'] }, full]).ok).toBe(false);
-    expect(layoutVerdict([{ method: 'clone' }, full]).ok).toBe(false);
-    expect(layoutVerdict([clone, { ...full, method: 'clone' }]).ok).toBe(false);
-    expect(layoutVerdict([]).ok).toBe(false);
+
+  it('passes a macOS automatic run recorded as clone-unverified and a forced full copy', () => {
+    const verdict = layoutVerdict({
+      automatic: run('clone-unverified'),
+      forcedFullCopy: run('full-copy'),
+    });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.details).toMatchObject({
+      automatic: { requested: 'automatic', method: 'clone-unverified' },
+      forcedFullCopy: { requested: 'forced full copy', method: 'full-copy' },
+    });
+  });
+
+  it('passes a genuine clone where the file system has one (Linux reflink)', () => {
+    expect(layoutVerdict({ automatic: run('clone'), forcedFullCopy: run('full-copy') }).ok).toBe(
+      true,
+    );
+  });
+
+  it('passes an automatic run that fell back to a full copy, recording it as one with its reason', () => {
+    const verdict = layoutVerdict({
+      automatic: run('full-copy', { cloneError: 'Operation not supported' }),
+      forcedFullCopy: run('full-copy'),
+    });
+    expect(verdict.ok).toBe(true);
+    expect(verdict.details).toMatchObject({
+      automatic: {
+        requested: 'automatic',
+        method: 'full-copy',
+        fallbackReason: 'Operation not supported',
+      },
+      coverage: 'no copy-on-write clone was made in this run',
+    });
+  });
+
+  it('fails a forced full copy that was not one, a problem, or missing evidence', () => {
+    expect(layoutVerdict({ automatic: run('clone'), forcedFullCopy: run('clone') }).ok).toBe(false);
+    expect(
+      layoutVerdict({
+        automatic: run('clone', { problems: ['link outside'] }),
+        forcedFullCopy: run('full-copy'),
+      }).ok,
+    ).toBe(false);
+    expect(
+      layoutVerdict({ automatic: { method: 'clone' }, forcedFullCopy: run('full-copy') }).ok,
+    ).toBe(false);
+    expect(layoutVerdict({ automatic: undefined, forcedFullCopy: run('full-copy') }).ok).toBe(
+      false,
+    );
+    expect(layoutVerdict({ automatic: run('clone'), forcedFullCopy: undefined }).ok).toBe(false);
+    expect(layoutVerdict({ automatic: run('teleport'), forcedFullCopy: run('full-copy') }).ok).toBe(
+      false,
+    );
+  });
+});
+
+describe('overallVerdict (Codex CP1 F10)', () => {
+  const everyCheck = () => ISOLATION_CHECKS.map((name) => ({ name, ok: true }));
+
+  it('passes when every expected check is there exactly once and passed', () => {
+    expect(overallVerdict(everyCheck()).ok).toBe(true);
+  });
+
+  it('fails an empty list, a missing check, a duplicate, an unexpected one, and one failure', () => {
+    const all = everyCheck();
+    expect(overallVerdict([]).ok).toBe(false);
+    expect(overallVerdict(all.slice(1))).toMatchObject({
+      ok: false,
+      details: { missing: [ISOLATION_CHECKS[0]] },
+    });
+    expect(overallVerdict([...all, all[0]])).toMatchObject({
+      ok: false,
+      details: { duplicates: [ISOLATION_CHECKS[0]] },
+    });
+    expect(overallVerdict([...all, { name: 'made-up', ok: true }])).toMatchObject({
+      ok: false,
+      details: { unexpected: ['made-up'] },
+    });
+    expect(overallVerdict(all.map((check, i) => ({ ...check, ok: i !== 3 })))).toMatchObject({
+      ok: false,
+      details: { failed: [ISOLATION_CHECKS[3]] },
+    });
+  });
+
+  it('names what this checkpoint defers, and expects none of it', () => {
+    expect(DEFERRED_CHECKS.map((check) => check.until)).toEqual(['CP2', 'CP2', 'CP5']);
+    for (const { name } of DEFERRED_CHECKS) expect(ISOLATION_CHECKS).not.toContain(name);
   });
 });
 
