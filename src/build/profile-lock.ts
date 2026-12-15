@@ -247,17 +247,30 @@ export function acquireLock(
   reclaim(lockPath, holder, info, liveness);
 }
 
+/**
+ * Whether `holder` is the same run as `info`: pid, run id, start and token, the parts
+ * that never change while a run holds its lock (`pgid` and `unregisteredChild` do). Two
+ * runs with the same run id differ by their token (Codex CP1 corrective-2, D3).
+ */
+export function sameOwner(holder: LockInfo, info: LockInfo): boolean {
+  return (
+    holder.pid === info.pid &&
+    holder.runId === info.runId &&
+    holder.startedAt === info.startedAt &&
+    holder.token === info.token
+  );
+}
+
+function describeOther(holder: LockInfo, info: LockInfo): string {
+  return holder.runId === info.runId
+    ? `another run with the same run id ${holder.runId} (pid ${holder.pid}, a different token)`
+    : `${holder.runId}, not ${info.runId}`;
+}
+
 /** Rewrites this run's own lock (to record or clear its build's process group). */
 export function updateLock(lockPath: string, info: LockInfo): void {
   const holder = readLock(lockPath);
-  // The run's identity, not only its id: pid, run id, start and token (review of C1).
-  if (
-    !holder ||
-    holder.pid !== info.pid ||
-    holder.runId !== info.runId ||
-    holder.startedAt !== info.startedAt ||
-    holder.token !== info.token
-  ) {
+  if (!holder || !sameOwner(holder, info)) {
     throw new Error(`Profile lock ${lockPath} is not held by ${info.runId}`);
   }
   const temporary = temporaryNear(lockPath);
@@ -269,12 +282,12 @@ export function updateLock(lockPath: string, info: LockInfo): void {
  * Releases this run's lock, or explains why it could not: gone already, held by another
  * run, or unreadable. A lock that is not this run's is never touched (Codex CP1, F7).
  */
-export function releaseOwnLock(lockPath: string, runId: string): string | null {
+export function releaseOwnLock(lockPath: string, info: LockInfo): string | null {
   const prefix = `Profile lock ${lockPath} was not released:`;
   try {
     const holder = readLock(lockPath);
     if (!holder) return `${prefix} it was already gone`;
-    if (holder.runId !== runId) return `${prefix} it is held by ${holder.runId}, not ${runId}`;
+    if (!sameOwner(holder, info)) return `${prefix} it is held by ${describeOther(holder, info)}`;
     unlinkSync(lockPath);
     return null;
   } catch (error) {
@@ -282,15 +295,15 @@ export function releaseOwnLock(lockPath: string, runId: string): string | null {
   }
 }
 
-/** Removes the lock if it is this run's. True when it was removed. */
-export function releaseLock(lockPath: string, runId: string): boolean {
+/** Removes the lock if it is this run's (`sameOwner`). True when it was removed. */
+export function releaseLock(lockPath: string, info: LockInfo): boolean {
   let holder: LockInfo | null;
   try {
     holder = readLock(lockPath);
   } catch {
     return false;
   }
-  if (!holder || holder.runId !== runId) return false;
+  if (!holder || !sameOwner(holder, info)) return false;
   unlinkSync(lockPath);
   return true;
 }

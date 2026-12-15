@@ -213,22 +213,33 @@ describe('releaseOwnLock (Codex CP1 F7)', () => {
   it("removes this run's lock and reports nothing", () => {
     const lock = lockIn();
     acquireLock(lock, info(11), { isAlive: alive });
-    expect(releaseOwnLock(lock, 'run-11')).toBeNull();
+    expect(releaseOwnLock(lock, info(11))).toBeNull();
     expect(existsSync(lock)).toBe(false);
+  });
+
+  it('refuses a lock with the same run id and another token, touching it not (D3)', () => {
+    const lock = lockIn();
+    acquireLock(lock, { ...info(11), token: 'theirs' }, { isAlive: alive });
+    expect(releaseOwnLock(lock, { ...info(11), token: 'mine' })).toBe(
+      `Profile lock ${lock} was not released: it is held by another run with the same run id run-11 (pid 11, a different token)`,
+    );
+    expect(readLock(lock)).toEqual({ ...info(11), token: 'theirs' });
+    expect(releaseLock(lock, { ...info(11), token: 'mine' })).toBe(false);
+    expect(readLock(lock)).toEqual({ ...info(11), token: 'theirs' });
   });
 
   it('explains a missing lock, another owner, and an unreadable lock, touching none', () => {
     const lock = lockIn();
-    expect(releaseOwnLock(lock, 'run-11')).toBe(
+    expect(releaseOwnLock(lock, info(11))).toBe(
       `Profile lock ${lock} was not released: it was already gone`,
     );
     acquireLock(lock, info(12), { isAlive: alive });
-    expect(releaseOwnLock(lock, 'run-11')).toBe(
+    expect(releaseOwnLock(lock, info(11))).toBe(
       `Profile lock ${lock} was not released: it is held by run-12, not run-11`,
     );
     expect(readLock(lock)).toEqual(info(12));
     writeFileSync(lock, 'garbage');
-    expect(releaseOwnLock(lock, 'run-11')).toContain(
+    expect(releaseOwnLock(lock, info(11))).toContain(
       `Profile lock ${lock} was not released: Profile lock ${lock} is unreadable`,
     );
     expect(readFileSync(lock, 'utf8')).toBe('garbage');
@@ -239,11 +250,11 @@ describe('releaseLock', () => {
   it("removes the lock only when it is this run's", () => {
     const lock = lockIn();
     acquireLock(lock, info(11), { isAlive: alive });
-    expect(releaseLock(lock, 'run-99')).toBe(false);
+    expect(releaseLock(lock, info(99, 'run-99'))).toBe(false);
     expect(existsSync(lock)).toBe(true);
-    expect(releaseLock(lock, 'run-11')).toBe(true);
+    expect(releaseLock(lock, info(11))).toBe(true);
     expect(existsSync(lock)).toBe(false);
-    expect(releaseLock(lock, 'run-11')).toBe(false);
+    expect(releaseLock(lock, info(11))).toBe(false);
   });
 });
 

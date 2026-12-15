@@ -381,6 +381,58 @@ describe("a run admitted between the clean's last scan and its rename (Codex CP1
   });
 });
 
+describe('a displaced runner with the same run id as its successor (Codex CP1 corrective-2 D3)', () => {
+  it("never releases the successor's lock: release checks the whole identity", async () => {
+    const options = setUp();
+    await runProfile(options);
+    const { lockPath, variantDir } = namespaceFor(options);
+    const release = join(temp('race-release-'), 'go');
+    // Same timestamp and same process: the two runs get the same run id, different tokens.
+    const sameTime = () => new Date('2026-12-15T12:00:00.000Z');
+    let resumeA!: () => void;
+    let a: Promise<RunReport> | undefined;
+    clean(options, {
+      onPhase: (phase) => {
+        if (phase !== 'checked') return;
+        a = runProfile({
+          ...options,
+          now: sameTime,
+          afterLockAcquired: () => new Promise<void>((resolve) => (resumeA = resolve)),
+        });
+      },
+    });
+    let bStarted!: () => void;
+    const bRunning = new Promise<void>((resolve) => (bStarted = resolve));
+    const b = runProfile({
+      ...options,
+      now: sameTime,
+      steps: [
+        [
+          NODE,
+          '-e',
+          "const fs=require('fs');fs.mkdirSync('dist',{recursive:true});" +
+            "fs.writeFileSync('dist/index.html','<html>');" +
+            `const t=setInterval(()=>{if(fs.existsSync(${JSON.stringify(release)}))clearInterval(t)},10)`,
+        ],
+      ],
+      onStepStart: () => bStarted(),
+    });
+    await bRunning;
+    const bLock = readLock(lockPath)!;
+    resumeA();
+    const reportA = await a!;
+    const lockAfterA = readLock(lockPath);
+    writeFileSync(release, '');
+    const reportB = await b;
+    expect(lockAfterA).toEqual(bLock); // B still owns its lock after A has finished
+    expect(reportB.ok).toBe(true);
+    expect(reportB.error).toBeUndefined();
+    expect(existsSync(join(variantDir, bLock.runId, 'root', 'dist', 'index.html'))).toBe(true);
+    expect(reportA.ok).toBe(false);
+    expect(reportA.error).toContain('no longer holds'); // A stopped before staging anything
+  });
+});
+
 /** Waits for a condition the test itself brings about; no fixed delays. */
 async function waitFor(condition: () => boolean): Promise<void> {
   while (!condition()) await new Promise((resolve) => setTimeout(resolve, 5));

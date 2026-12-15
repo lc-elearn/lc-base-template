@@ -560,7 +560,7 @@ function finalise(
   try {
     options.onFinalise?.();
   } finally {
-    const released = releaseOwnLock(where.lockPath, lock.runId);
+    const released = releaseOwnLock(where.lockPath, lock);
     if (released) {
       fail(report, released);
       settle();
