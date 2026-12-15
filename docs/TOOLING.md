@@ -1463,7 +1463,9 @@ them". 10 tests cover the edges.
   folder of this user's, not a link and not reached through one, and must neither sit in
   the checkout nor contain it; every removal is checked to be a real path strictly
   inside it (`src/build/profile-namespace.ts`). No tree that holds an entry named `.git`
-  (a folder, a worktree's file or a link) is ever removed, by a run or by a clean. That
+  (a folder, a worktree's file or a link) is ever removed: not by a run, a clean, the
+  fallback from a failed clone (it stops instead), nor by `profile:isolation`'s
+  clean-up of the checkout's build output or of its work folder. That
   includes a stage's copied `node_modules/`: should a package ever ship a `.git`, the
   variant's next run and `profile:clean` refuse, naming it, and a person removes that
   stage by hand. None does today. The tool is POSIX-only (process groups, `/bin/sh`).
@@ -1486,12 +1488,20 @@ them". 10 tests cover the edges.
   re-checked before each browser step; a failed, interrupted or unverified later step
   withdraws it. `BUILD-OK` is only the run's own check. Reusing output needs
   `RUN-COMPLETE` as well, the positive record a run writes only once every step passed
-  and its report is written, naming the exact `BUILD-OK`, and no lock of the variant at
-  all; so a run that fails, is killed, or cannot even withdraw its marker leaves nothing
-  reusable. The run ends in a fixed order while it still owns the lock: the withdrawal of
-  its own records if it failed, `report.json`, `RUN-COMPLETE` if it succeeded, then the
-  release. A failed release fails the run, withdraws both records and rewrites
-  `report.json`. `report.json` and the step logs are written only into the run's own
+  and its report is written, naming the exact `BUILD-OK` and the run's token; `RELEASED`,
+  the run's own lock, which a completed run's release moves into the variant in one
+  atomic, ownership-checked rename; and no lock of the variant at all. So a run that
+  fails, is killed, cannot even withdraw its marker, or whose lock goes missing before
+  its release leaves nothing reusable. The run ends in a fixed order while it still owns
+  the lock: the withdrawal of its own records if it failed, `report.json`,
+  `RUN-COMPLETE` if it succeeded, then the release. A failed release fails the run,
+  withdraws both records and rewrites `report.json`. A release, and every update of the
+  lock, require the run's whole identity (pid, run id, start and a random token), so a
+  run never releases another's lock, even one with the same run id. The run records the
+  identity of its namespace, variant and run folders when it makes them and checks
+  them after each step and before every record, report, lock update and release: if a
+  step or anything else replaced one, by a link or another folder, the run fails and
+  nothing is written, withdrawn or released through it. `report.json` and the step logs are written only into the run's own
   real folders, through exclusively created files, so a link a step planted is refused,
   never followed. SIGINT,
   SIGTERM and SIGHUP kill the running step's process group (`src/build/profile-lock.ts`,
@@ -1525,7 +1535,7 @@ them". 10 tests cover the edges.
   the checkout twice (after checking that `node_modules/` and its caches are the
   checkout's own) and leaves `dist/` as that build, and nothing else: it always runs the
   final clean, even after a failure or SIGINT, and removes its work folder only if that
-  clean succeeded. With `--report <file>`, the report target is checked first, and the
+  clean succeeded and kept nothing, and no repository is in it. With `--report <file>`, the report target is checked first, and the
   manifests it compared are kept in a fresh folder of this run's own inside
   `<file>.manifests/`, a folder it creates with an exact ownership marker; nothing in it
   is ever deleted, and one it did not make is refused, untouched
