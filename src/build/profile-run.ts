@@ -54,6 +54,7 @@ import {
   copyDependencies,
   findRepositoryAbove,
   type CopyDependenciesResult,
+  type ResolverInfo,
 } from './profile-deps';
 import { stageEnv } from './profile-env';
 import { acquireLock, releaseOwnLock, updateLock, type LockInfo } from './profile-lock';
@@ -125,6 +126,8 @@ export interface RunReport {
   stageRoot?: string;
   files?: { shared: number; overlay: number };
   dependencies?: CopyDependenciesResult;
+  /** The Node that resolved the required packages (review R3). */
+  resolver?: ResolverInfo;
   layoutProblems?: string[];
   /** Seconds per phase. */
   timings: Record<string, number>;
@@ -513,6 +516,8 @@ async function stageAndBuild(
   report.layoutProblems = checkDependencyLayout({
     stageRoot,
     checkoutNodeModules: path.join(where.checkoutReal, 'node_modules'),
+    checkoutRoot: where.checkoutReal,
+    onResolver: (info) => (report.resolver = info),
   });
   report.timings.dependencies = seconds(phase);
   log(`dependencies: ${report.dependencies.method} (${report.dependencies.command})`);

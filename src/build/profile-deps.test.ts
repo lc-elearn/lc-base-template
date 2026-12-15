@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   linkSync,
@@ -19,9 +20,11 @@ import {
   copyDependencies,
   dependencyEntries,
   findRepositoryAbove,
+  findNode,
   removePartialTarget,
   resolveFromStage,
   type Exec,
+  type ResolverInfo,
 } from './profile-deps';
 import { REQUIRED_PACKAGE_ENTRIES, requiredPackageFiles } from './profile-deps.fixture';
 
@@ -524,6 +527,72 @@ describe('required packages resolve for real, inside the stage (Codex CP1 F4)', 
           realpathSync(file).startsWith(realpathSync(join(project, 'node_modules'))),
       ]),
     ).toEqual(REQUIRED_PACKAGES.map((name) => [name, true]));
+  });
+});
+
+describe('the resolver is Node itself (review R3)', () => {
+  const staged = () => {
+    const checkout = fakeCheckout();
+    const { runDir, stageRoot } = fakeRun();
+    copyDependencies({
+      from: join(checkout, 'node_modules'),
+      to: join(stageRoot, 'node_modules'),
+      runDir,
+      method: 'full-copy',
+    });
+    return { checkout, stageRoot, checkoutNodeModules: join(checkout, 'node_modules') };
+  };
+  /** A folder whose `node` is really Bun, as `bun run` can put first on PATH. */
+  function bunShim(): string {
+    const dir = temp('profile-deps-shim-');
+    const bun = execFileSync('/bin/sh', ['-c', 'command -v bun'], { encoding: 'utf8' }).trim();
+    symlinkSync(bun, join(dir, 'node'));
+    return dir;
+  }
+
+  it('fails the layout when the `node` it finds is Bun', () => {
+    const { checkout, stageRoot, checkoutNodeModules } = staged();
+    const problems = checkDependencyLayout({
+      stageRoot,
+      checkoutNodeModules,
+      checkoutRoot: checkout,
+      pathValue: bunShim(),
+    });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(
+      /^the package resolver is not Node: .*node reports Bun \d+\.\d+\.\d+$/,
+    );
+  });
+
+  it('records the resolver: its real path and Node version, and no Bun', () => {
+    const { checkout, stageRoot, checkoutNodeModules } = staged();
+    let seen: ResolverInfo | undefined;
+    expect(
+      checkDependencyLayout({
+        stageRoot,
+        checkoutNodeModules,
+        checkoutRoot: checkout,
+        pathValue: process.env.PATH,
+        onResolver: (info) => (seen = info),
+      }),
+    ).toEqual([]);
+    expect(seen?.node).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(seen?.bun).toBeUndefined();
+    expect(seen?.binary).toBe(realpathSync(seen!.binary));
+  });
+
+  it('finds node on a PATH without the checkout or any node_modules/.bin', () => {
+    const checkout = temp('profile-deps-checkout-path-');
+    const fake = join(checkout, 'node_modules/.bin');
+    const tool = join(checkout, 'tools');
+    const elsewhere = temp('profile-deps-elsewhere-bin-');
+    for (const dir of [fake, tool]) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'node'), '#!/bin/sh\nexit 9\n', { mode: 0o755 });
+    }
+    writeFileSync(join(elsewhere, 'node'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    expect(findNode([fake, tool, elsewhere].join(':'), checkout)).toBe(join(elsewhere, 'node'));
+    expect(findNode([fake, tool].join(':'), checkout)).toBeNull();
   });
 });
 

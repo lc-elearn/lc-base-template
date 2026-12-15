@@ -46,6 +46,8 @@
  */
 import { spawnSync } from 'node:child_process';
 import {
+  accessSync,
+  constants as fsConstants,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -281,8 +283,78 @@ for (const name of JSON.parse(process.argv[1])) {
   try { out.push({ name, url: import.meta.resolve(name) }); }
   catch (error) { out.push({ name, error: error.code || error.message }); }
 }
-process.stdout.write(JSON.stringify(out));
+const versions = { node: process.versions.node, bun: process.versions.bun };
+process.stdout.write(JSON.stringify({ versions, out }));
 `;
+
+/** The program that resolved the packages, as it describes itself (review R3). */
+export interface ResolverInfo {
+  /** The binary's real path. */
+  binary: string;
+  /** `process.versions.node` as the binary reports it. */
+  node?: string;
+  /** `process.versions.bun`: set when the binary is Bun, which also reports a Node version. */
+  bun?: string;
+}
+
+/**
+ * The first executable `node` on `pathValue` that is neither inside the checkout nor in a
+ * `node_modules/.bin` folder, or null (review R3). `bun run` puts the checkout's
+ * `node_modules/.bin` first, and where Node is not installed it adds a `node` that is Bun;
+ * the same filtering as the stage's own `PATH` (`profile-env.ts`) keeps both out, comparing
+ * real paths as well as the paths as written.
+ */
+export function findNode(pathValue: string | undefined, checkoutRoot: string): string | null {
+  const checkoutReal = realOr(checkoutRoot);
+  for (const entry of (pathValue ?? '').split(path.delimiter)) {
+    if (entry === '' || !path.isAbsolute(entry)) continue;
+    if (/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(entry)) continue;
+    if (isInside(entry, checkoutRoot) || isInside(realOr(entry), checkoutReal)) continue;
+    const candidate = path.join(entry, 'node');
+    try {
+      accessSync(candidate, fsConstants.X_OK);
+      if (statSync(candidate).isFile()) return candidate;
+    } catch {
+      // not here
+    }
+  }
+  return null;
+}
+
+/**
+ * What `node` says it is: `process.versions.node` and, if it is Bun, `process.versions.bun`.
+ * A probe of its own, before any resolution, so a resolver that fails in the stage is still
+ * identified; `failure` says why it could not even report that.
+ */
+export function probeResolver(node: string): ResolverInfo & { failure?: string } {
+  const result = spawnSync(
+    node,
+    [
+      '-e',
+      'process.stdout.write(JSON.stringify({ node: process.versions.node, bun: process.versions.bun }))',
+    ],
+    { env: { PATH: process.env.PATH ?? '' }, encoding: 'utf8' },
+  );
+  const binary = realOr(node);
+  if (result.status !== 0) {
+    const why = (result.stderr || String(result.error ?? `exit ${result.status}`)).trim();
+    return { binary, failure: why };
+  }
+  try {
+    const versions = JSON.parse(result.stdout) as { node?: string; bun?: string };
+    return { binary, node: versions.node, bun: versions.bun };
+  } catch {
+    return { binary, failure: `unreadable version report: ${result.stdout.slice(0, 200)}` };
+  }
+}
+
+function realOr(dir: string): string {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return dir;
+  }
+}
 
 /**
  * Resolves `names` the way the build loads them (Codex CP1, F4): Node's own ESM resolver
@@ -297,6 +369,15 @@ export function resolveFromStage(
   names: readonly string[],
   node = 'node',
 ): ResolvedPackage[] {
+  return resolveWithInfo(stageRoot, names, node).packages;
+}
+
+/** `resolveFromStage`, plus what the resolving program reports about itself. */
+export function resolveWithInfo(
+  stageRoot: string,
+  names: readonly string[],
+  node: string,
+): { packages: ResolvedPackage[]; versions?: { node?: string; bun?: string } } {
   const result = spawnSync(
     node,
     ['--input-type=module', '-e', RESOLVE_SCRIPT, JSON.stringify(names)],
@@ -308,14 +389,18 @@ export function resolveFromStage(
   );
   if (result.status !== 0) {
     const why = `could not run ${node}: ${(result.stderr || String(result.error ?? `exit ${result.status}`)).trim()}`;
-    return names.map((name) => ({ name, error: why }));
+    return { packages: names.map((name) => ({ name, error: why })) };
   }
-  const resolved = JSON.parse(result.stdout) as { name: string; url?: string; error?: string }[];
-  return resolved.map(({ name, url, error }) =>
+  const { versions, out } = JSON.parse(result.stdout) as {
+    versions: { node?: string; bun?: string };
+    out: { name: string; url?: string; error?: string }[];
+  };
+  const packages = out.map(({ name, url, error }) =>
     url?.startsWith('file:')
       ? { name, file: fileURLToPath(url) }
       : { name, error: error ?? `not a file: ${url}` },
   );
+  return { packages, versions };
 }
 
 /** Why one resolved package is not a real entry inside the stage, or null. */
@@ -375,15 +460,39 @@ export interface LayoutCheckInput {
   stageRoot: string;
   /** The checkout's `node_modules/`, for the inode comparison. */
   checkoutNodeModules: string;
-  /** The Node binary that resolves the required packages (default `node` on PATH). */
-  node?: string;
+  /**
+   * The checkout's root: `node` is looked up on `pathValue` outside it and outside every
+   * `node_modules/.bin` (review R3). Without it, `node` is taken from `pathValue` as is.
+   */
+  checkoutRoot?: string;
+  /** The `PATH` to find `node` on; default the runner's own. */
+  pathValue?: string;
+  /** Receives what resolved the packages, for the run's report. */
+  onResolver?: (info: ResolverInfo) => void;
+}
+
+/** The resolver's own problem, or null: it must be found, run, and be Node, not Bun. */
+function resolverProblem(
+  info: (ResolverInfo & { failure?: string }) | undefined,
+  found: string | null,
+): string | null {
+  if (found === null) return 'no Node found on PATH outside the checkout and node_modules/.bin';
+  if (info?.failure !== undefined)
+    return `the package resolver could not run: ${found}: ${info.failure}`;
+  if (info?.bun !== undefined)
+    return `the package resolver is not Node: ${info.binary} is Bun; its node reports Bun ${info.bun}`;
+  if (info?.node === undefined)
+    return `the package resolver did not report a Node version: ${found}`;
+  return null;
 }
 
 /** Every reason the stage's dependencies are not its own; [] when they are. */
 export function checkDependencyLayout({
   stageRoot,
   checkoutNodeModules,
-  node,
+  checkoutRoot,
+  pathValue = process.env.PATH,
+  onResolver,
 }: LayoutCheckInput): string[] {
   const problems: string[] = [];
   const stageReal = realpathSync(stageRoot);
@@ -418,7 +527,19 @@ export function checkDependencyLayout({
     },
   );
   problems.push(...hardLinkProblems(linked, checkoutNodeModules));
-  for (const resolved of resolveFromStage(stageRoot, REQUIRED_PACKAGES, node)) {
+  const found = findNode(pathValue, checkoutRoot ?? path.dirname(checkoutNodeModules));
+  const probed = found === null ? undefined : probeResolver(found);
+  if (probed) onResolver?.({ binary: probed.binary, node: probed.node, bun: probed.bun });
+  const notNode = resolverProblem(probed, found);
+  // A resolver that is not Node proves nothing about Node's resolution: report that alone.
+  if (notNode || found === null) return [...problems, ...(notNode ? [notNode] : [])];
+  const { packages, versions } = resolveWithInfo(stageRoot, REQUIRED_PACKAGES, found);
+  if (versions?.bun !== undefined || versions?.node !== probed?.node) {
+    problems.push(
+      `the package resolver changed between probe and resolution: ${JSON.stringify(versions)}`,
+    );
+  }
+  for (const resolved of packages) {
     const problem = resolutionProblem(resolved, stageReal);
     if (problem) problems.push(problem);
   }
