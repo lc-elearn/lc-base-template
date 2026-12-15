@@ -1463,7 +1463,10 @@ them". 10 tests cover the edges.
   folder of this user's, not a link and not reached through one, and must neither sit in
   the checkout nor contain it; every removal is checked to be a real path strictly
   inside it (`src/build/profile-namespace.ts`). No tree that holds an entry named `.git`
-  (a folder, a worktree's file or a link) is ever removed, by a run or by a clean.
+  (a folder, a worktree's file or a link) is ever removed, by a run or by a clean. That
+  includes a stage's copied `node_modules/`: should a package ever ship a `.git`, the
+  variant's next run and `profile:clean` refuse, naming it, and a person removes that
+  stage by hand. None does today. The tool is POSIX-only (process groups, `/bin/sh`).
 - **Lifecycle:** one lock per variant, created atomically and held to the end of the
   run. After checking for a clean, and before changing anything, a run checks that the
   lock is still exactly its own (a clean that renamed the namespace away took it along).
