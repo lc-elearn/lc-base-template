@@ -330,6 +330,14 @@ const RUN_MODULE = join(__dirname, 'profile-run.ts');
  * source of an object literal) mixed in. Resolves when the runner process has exited.
  */
 function runnerProcess(options: RunProfileOptions, seams: string): Promise<number | null> {
+  return startRunner(options, seams).exited;
+}
+
+/** As `runnerProcess`, also giving the runner's process, so the test can kill it itself. */
+function startRunner(
+  options: RunProfileOptions,
+  seams: string,
+): { child: ReturnType<typeof spawn>; exited: Promise<number | null> } {
   const dir = temp('lifecycle-runner-');
   const script = join(dir, 'runner.ts');
   const plain = { ...options, log: undefined };
@@ -347,7 +355,7 @@ await runProfile({ ...options, ...(${seams}) });
     stdio: 'ignore',
     env: gitEnvFree(process.env),
   });
-  return new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+  return { child, exited: new Promise((resolve) => child.on('exit', (code) => resolve(code))) };
 }
 
 describe('a runner killed outright (Codex CP1 corrective C7)', () => {
@@ -420,13 +428,21 @@ describe('a runner killed outright (Codex CP1 corrective C7)', () => {
     const release = join(temp('lifecycle-release-'), 'go');
     releases.push(release);
     const pgidFile = join(temp('lifecycle-pgid-'), 'pgid');
+    const started = join(temp('lifecycle-started-'), 'started');
     const hold = step(
-      `const t=setInterval(()=>{if(fs.existsSync(${JSON.stringify(release)}))clearInterval(t)},10)`,
+      `fs.writeFileSync(${JSON.stringify(started)}, 'running');` +
+        `const t=setInterval(()=>{if(fs.existsSync(${JSON.stringify(release)}))clearInterval(t)},10)`,
     );
-    await runnerProcess(
+    // The runner is killed once the step is really running. (Killing it from the seam,
+    // straight after it lets the step go, raced the asynchronous write of that go: under
+    // load the step sometimes never started, which is safe but not what this tests.)
+    const runner = startRunner(
       { ...options, afterBuild: [hold] },
-      `{ onStepStart: (kind, _i, pgid) => { if (kind === 'after') { writeFileSync(${JSON.stringify(pgidFile)}, String(pgid)); process.kill(process.pid, 'SIGKILL'); } } }`,
+      `{ onStepStart: (kind, _i, pgid) => { if (kind === 'after') writeFileSync(${JSON.stringify(pgidFile)}, String(pgid)); } }`,
     );
+    await waitFor(() => existsSync(started));
+    runner.child.kill('SIGKILL');
+    await runner.exited;
     const pgid = Number(readFileSync(pgidFile, 'utf8'));
     const { lockPath, variantDir } = namespaceFor(options);
     const dist = () => join(variantDir, readLock(lockPath)!.runId, 'root', 'dist');
