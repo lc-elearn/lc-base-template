@@ -282,8 +282,25 @@ describe('verifyServable: reuse needs a completed run (Codex CP1 corrective C3)'
     const variant = tree({ 'run-1/root/dist/index.html': 'hello' });
     const dist = join(variant, 'run-1/root/dist');
     writeMarker(variant, 'run-1', distManifest(dist));
+    // What a release that succeeded leaves: the run's own lock, moved here (D1).
+    writeFileSync(join(variant, 'RELEASED'), JSON.stringify({ runId: 'run-1', token: 't1' }));
     return { variant, dist };
   };
+
+  it('refuses a completed run whose lock was not released into RELEASED (D1)', () => {
+    const { variant, dist } = setUp();
+    writeCompletion(variant, 'run-1', 't1');
+    rmSync(join(variant, 'RELEASED'));
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([
+      "no RELEASED: the run's lock was not released by the run",
+    ]);
+    writeFileSync(join(variant, 'RELEASED'), JSON.stringify({ runId: 'run-1', token: 't2' }));
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([
+      "RUN-COMPLETE is not this run's completion of this BUILD-OK",
+    ]);
+    writeFileSync(join(variant, 'RELEASED'), JSON.stringify({ runId: 'run-2', token: 't1' }));
+    expect(verifyServable(variant, 'run-1', dist)).toEqual(["RELEASED is not this run's lock"]);
+  });
 
   it('refuses a verified build without RUN-COMPLETE', () => {
     const { variant, dist } = setUp();
@@ -295,7 +312,7 @@ describe('verifyServable: reuse needs a completed run (Codex CP1 corrective C3)'
 
   it('accepts a completed run with no lock, and refuses it while any lock exists', () => {
     const { variant, dist } = setUp();
-    writeCompletion(variant, 'run-1');
+    writeCompletion(variant, 'run-1', 't1');
     expect(verifyServable(variant, 'run-1', dist)).toEqual([]);
     writeFileSync(`${variant}.lock`, '{}');
     expect(verifyServable(variant, 'run-1', dist)).toEqual([
@@ -305,14 +322,14 @@ describe('verifyServable: reuse needs a completed run (Codex CP1 corrective C3)'
 
   it('refuses a completion recorded for another marker or another run', () => {
     const { variant, dist } = setUp();
-    writeCompletion(variant, 'run-1');
+    writeCompletion(variant, 'run-1', 't1');
     writeMarker(variant, 'run-1', distManifest(dist)); // same bytes: still this marker
     expect(verifyServable(variant, 'run-1', dist)).toEqual([]);
     writeFileSync(join(variant, 'RUN-COMPLETE'), 'RUN-COMPLETE\nrun run-1\nmarker 00\n');
     expect(verifyServable(variant, 'run-1', dist)).toEqual([
       "RUN-COMPLETE is not this run's completion of this BUILD-OK",
     ]);
-    writeCompletion(variant, 'run-1');
+    writeCompletion(variant, 'run-1', 't1');
     expect(withdrawCompletion(variant, 'run-2')).toBeNull();
     expect(verifyServable(variant, 'run-1', dist)).toEqual([]);
     expect(withdrawCompletion(variant, 'run-1')).toBeNull();

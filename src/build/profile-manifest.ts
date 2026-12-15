@@ -49,6 +49,8 @@ export const MARKER_FILE = 'BUILD-OK';
 const MARKER_HEADER = 'BUILD-OK';
 /** The positive record that a run completed and released its lock cleanly (C3). */
 export const COMPLETION_FILE = 'RUN-COMPLETE';
+/** The run's own lock, moved here by the release that ended a completed run (D1). */
+export const RELEASE_FILE = 'RELEASED';
 const COMPLETION_HEADER = 'RUN-COMPLETE';
 
 export interface HashTreeOptions {
@@ -266,14 +268,31 @@ function markerDigest(variantDir: string): string {
     .digest('hex');
 }
 
+function completionText(runId: string, token: string, digest: string): string {
+  return `${COMPLETION_HEADER}\nrun ${runId}\ntoken ${token}\nmarker ${digest}\n`;
+}
+
+/** The `runId` and `token` named by the variant's `RELEASED`, or null if there is none. */
+function readRelease(variantDir: string): { runId?: unknown; token?: unknown } | null {
+  const file = path.join(variantDir, RELEASE_FILE);
+  if (!existsSync(file) || lstatSync(file).isSymbolicLink() || !lstatSync(file).isFile()) {
+    return null;
+  }
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as { runId?: unknown; token?: unknown };
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Writes `<variantDir>/RUN-COMPLETE` for `runId`, naming the exact `BUILD-OK` it
  * completed; exclusive temporary file, then a rename. Only `finalise` calls it.
  */
-export function writeCompletion(variantDir: string, runId: string): void {
+export function writeCompletion(variantDir: string, runId: string, token: string): void {
   const target = path.join(variantDir, COMPLETION_FILE);
   const temporary = `${target}.${randomBytes(8).toString('hex')}.tmp`;
-  const text = `${COMPLETION_HEADER}\nrun ${runId}\nmarker ${markerDigest(variantDir)}\n`;
+  const text = completionText(runId, token, markerDigest(variantDir));
   writeFileSync(temporary, text, { flag: 'wx' });
   renameSync(temporary, target);
 }
@@ -296,8 +315,10 @@ export function withdrawCompletion(variantDir: string, runId: string): string | 
 /**
  * Why the output of `runId` may not be reused, or [] when it may (C3): everything
  * `verifyBuilt` requires, plus a `RUN-COMPLETE` for this run naming this very marker,
- * and no lock of the variant (`<variantDir>.lock`) at all, live or stale. Reads only
- * the disk, so any process judges it alike.
+ * no lock of the variant (`<variantDir>.lock`) at all, live or stale, and `RELEASED`:
+ * this run's own lock, which only a release that succeeded moves there (D1). So a run
+ * whose lock went missing, or whose release failed, is never reused, even when nothing
+ * could be withdrawn. Reads only the disk, so any process judges it alike.
  */
 export function verifyServable(variantDir: string, runId: string, distDir: string): string[] {
   const built = verifyBuilt(variantDir, runId, distDir);
@@ -306,7 +327,12 @@ export function verifyServable(variantDir: string, runId: string, distDir: strin
   if (existsSync(lock) || isLink(lock)) return [`${lock} exists: a run holds or held the variant`];
   const completion = path.join(variantDir, COMPLETION_FILE);
   if (!existsSync(completion)) return [`no ${COMPLETION_FILE}: the run did not complete`];
-  const expected = `${COMPLETION_HEADER}\nrun ${runId}\nmarker ${markerDigest(variantDir)}\n`;
+  const released = readRelease(variantDir);
+  if (!released) return [`no ${RELEASE_FILE}: the run's lock was not released by the run`];
+  if (released.runId !== runId || typeof released.token !== 'string') {
+    return [`${RELEASE_FILE} is not this run's lock`];
+  }
+  const expected = completionText(runId, released.token, markerDigest(variantDir));
   if (lstatSync(completion).isSymbolicLink() || readFileSync(completion, 'utf8') !== expected) {
     return [`${COMPLETION_FILE} is not this run's completion of this ${MARKER_FILE}`];
   }

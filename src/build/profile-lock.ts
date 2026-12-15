@@ -295,6 +295,35 @@ export function releaseOwnLock(lockPath: string, info: LockInfo): string | null 
   }
 }
 
+/**
+ * Releases this run's lock by moving it, in one atomic rename, to `proof` (the variant's
+ * `RELEASED`), after checking it is this run's own; the moved file is read again and
+ * must still be this run's, else it is put back and the release fails. Only a run that
+ * finished everything releases this way, so `RELEASED` exists only after a release
+ * that succeeded: a lock that went missing, or a rename that failed, leaves none
+ * (Codex CP1 corrective-2, D1). Returns why it could not, else null.
+ */
+export function releaseInto(lockPath: string, info: LockInfo, proof: string): string | null {
+  const prefix = `Profile lock ${lockPath} was not released:`;
+  try {
+    const holder = readLock(lockPath);
+    if (!holder) return `${prefix} it was already gone`;
+    if (!sameOwner(holder, info)) return `${prefix} it is held by ${describeOther(holder, info)}`;
+    renameSync(lockPath, proof);
+  } catch (error) {
+    return `${prefix} ${(error as Error).message}`;
+  }
+  const moved = readLock(proof);
+  if (moved && sameOwner(moved, info)) return null;
+  // Another run's lock replaced ours in between: give it back, and fail.
+  try {
+    linkSync(proof, lockPath);
+  } finally {
+    unlinkSync(proof);
+  }
+  return `${prefix} it was replaced by ${moved?.runId ?? 'an unreadable lock'} during the release`;
+}
+
 /** Removes the lock if it is this run's (`sameOwner`). True when it was removed. */
 export function releaseLock(lockPath: string, info: LockInfo): boolean {
   let holder: LockInfo | null;

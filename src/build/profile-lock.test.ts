@@ -10,6 +10,7 @@ import {
   processGroupIsAlive,
   processIsAlive,
   readLock,
+  releaseInto,
   releaseLock,
   releaseOwnLock,
   updateLock,
@@ -290,5 +291,28 @@ describe('review follow-ups to Codex CP1 corrective C1 and C7', () => {
     expect(message).not.toContain('--reclaim-stale');
     expect(message).toContain('remove');
     expect(message).toContain('by hand');
+  });
+});
+
+describe('releaseInto: a completed run releases its lock as its proof (Codex CP1 corrective-2 D1)', () => {
+  it("moves this run's lock to the proof, and nothing else", () => {
+    const lock = lockIn();
+    const proof = join(lock, '..', 'RELEASED');
+    acquireLock(lock, { ...info(11), token: 't' }, { isAlive: alive });
+    expect(releaseInto(lock, { ...info(11), token: 't' }, proof)).toBeNull();
+    expect(existsSync(lock)).toBe(false);
+    expect(readLock(proof)).toEqual({ ...info(11), token: 't' });
+  });
+
+  it("leaves no proof when the lock is gone, or is another run's", () => {
+    const lock = lockIn();
+    const proof = join(lock, '..', 'RELEASED');
+    expect(releaseInto(lock, info(11), proof)).toContain('it was already gone');
+    acquireLock(lock, { ...info(11), token: 'theirs' }, { isAlive: alive });
+    expect(releaseInto(lock, { ...info(11), token: 'mine' }, proof)).toContain(
+      'another run with the same run id',
+    );
+    expect(existsSync(proof)).toBe(false);
+    expect(readLock(lock)).toEqual({ ...info(11), token: 'theirs' });
   });
 });

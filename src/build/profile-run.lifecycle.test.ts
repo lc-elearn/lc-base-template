@@ -11,9 +11,10 @@
  * Every interleaving is forced by the runner itself at a seam, or by a file the test
  * writes; the only waits are for conditions the test brings about.
  */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -113,6 +114,47 @@ describe('only a completed run is servable (Codex CP1 corrective C3)', () => {
     expect(
       verifyServable(report.variantDir, report.runId!, join(report.stageRoot!, 'dist')),
     ).toEqual([]);
+  });
+});
+
+describe('a failed finalisation never authorises reuse (Codex CP1 corrective-2 D1)', () => {
+  /** verifyServable as a new process sees it. */
+  function freshReader(variantDir: string, runId: string, dist: string): string[] {
+    const module = join(__dirname, 'profile-manifest.ts');
+    const script =
+      `import { verifyServable } from ${JSON.stringify(module)};` +
+      `console.log(JSON.stringify(verifyServable(...JSON.parse(process.argv[1]))));`;
+    const out = execFileSync('bun', ['-e', script, JSON.stringify([variantDir, runId, dist])], {
+      encoding: 'utf8',
+      env: gitEnvFree(process.env),
+    });
+    return JSON.parse(out) as string[];
+  }
+
+  it('lock gone and variant read-only after RUN-COMPLETE: the run fails and is not servable', async () => {
+    const options = setUp();
+    const { lockPath, variantDir } = namespaceFor(options);
+    const report = await runProfile({
+      ...options,
+      onFinalise: () => {
+        rmSync(lockPath);
+        chmodSync(variantDir, 0o500);
+      },
+    });
+    chmodSync(variantDir, 0o700);
+    const dist = join(report.stageRoot!, 'dist');
+    expect(verifyServable(variantDir, report.runId!, dist)).not.toEqual([]);
+    expect(freshReader(variantDir, report.runId!, dist)).not.toEqual([]);
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('already gone');
+  });
+
+  it('control: the same run without the fault is servable, in-process and afresh', async () => {
+    const report = await runProfile(setUp());
+    const dist = join(report.stageRoot!, 'dist');
+    expect(report.ok).toBe(true);
+    expect(verifyServable(report.variantDir, report.runId!, dist)).toEqual([]);
+    expect(freshReader(report.variantDir, report.runId!, dist)).toEqual([]);
   });
 });
 

@@ -71,6 +71,7 @@ import { stageEnv } from './profile-env';
 import {
   acquireLock,
   assertOwnLock,
+  releaseInto,
   releaseOwnLock,
   updateLock,
   type LockInfo,
@@ -79,6 +80,7 @@ import { writeFileThroughTemporary } from './profile-isolation-safety';
 import {
   buildOutputProblems,
   distManifest,
+  RELEASE_FILE,
   verifyBuilt,
   withdrawCompletion,
   withdrawMarker,
@@ -511,9 +513,12 @@ function writeRunReport(runDir: string, namespace: string, report: RunReport): v
  *   3. A run that is still ok writes RUN-COMPLETE, the positive record reuse needs; if it
  *      cannot, the run fails. Nothing else ever makes output reusable, so a failure that
  *      cannot even remove the marker still leaves nothing to reuse.
- *   4. The lock is released. A release that fails (the lock gone, or another run's)
- *      makes the run fail, so both records are withdrawn again (only this run's own) and
- *      its report rewritten.
+ *   4. The lock is released. A completed run releases it by moving it, atomically and
+ *      only if it is still this run's, to `RELEASED` in the variant: the last proof reuse
+ *      needs, which a missing lock or a failed rename never leaves (Codex CP1
+ *      corrective-2, D1). A failed run's lock is removed. A release that fails makes the
+ *      run fail, so both records are withdrawn again (only this run's own) and its report
+ *      rewritten; even where nothing can be withdrawn, there is no `RELEASED`.
  *
  * Each step runs whatever the one before it did, so a report that cannot be written
  * never keeps the lock.
@@ -550,7 +555,7 @@ function finalise(
   if (!writeReport()) settle();
   if (report.ok && report.runId) {
     try {
-      writeCompletion(where.variantDir, report.runId);
+      writeCompletion(where.variantDir, report.runId, lock.token ?? '');
     } catch (error) {
       fail(report, `could not record the run as complete: ${(error as Error).message}`);
       settle();
@@ -560,7 +565,11 @@ function finalise(
   try {
     options.onFinalise?.();
   } finally {
-    const released = releaseOwnLock(where.lockPath, lock);
+    // A completed run's release is its proof (D1); a failed run's lock is just removed.
+    const released =
+      report.ok && report.runId
+        ? releaseInto(where.lockPath, lock, path.join(where.variantDir, RELEASE_FILE))
+        : releaseOwnLock(where.lockPath, lock);
     if (released) {
       fail(report, released);
       settle();
