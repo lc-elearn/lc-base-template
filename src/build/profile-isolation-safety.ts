@@ -15,8 +15,10 @@
  *   - the ordinary build's clean-up targets are checked first: `node_modules/` must be
  *     the checkout's own real folder, and no target may be a link;
  *   - the lifecycle always runs the final clean, even after a failure or an interruption,
- *     and removes the work folder only when that clean succeeded. Otherwise it keeps
- *     everything for diagnosis and the command fails.
+ *     and removes the work folder only when that clean succeeded, kept nothing, and no
+ *     repository is in it (Codex CP1 corrective-2, D4). Otherwise it keeps everything
+ *     for diagnosis and the command fails;
+ *   - no ordinary clean-up target is removed if any of them holds a repository (D4).
  */
 import { randomBytes } from 'node:crypto';
 import {
@@ -29,6 +31,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { repositoriesIn } from './profile-namespace';
 
 /** The marker that says this tool made an evidence folder. */
 export const EVIDENCE_OWNER_FILE = '.profile-isolation-evidence';
@@ -159,6 +162,13 @@ export function ordinaryCleanupTargets(checkoutRoot: string): string[] {
   for (const target of targets) {
     if (isLink(target)) throw new Error(`${target} is a symbolic link`);
   }
+  // All checked before the first is removed: none may hold a repository (D4).
+  const repositories = targets.flatMap((target) => repositoriesIn(target));
+  if (repositories.length > 0) {
+    throw new Error(
+      `Refusing to clean the checkout's build output: it holds a repository (${repositories.join(', ')})`,
+    );
+  }
   return targets;
 }
 
@@ -197,6 +207,21 @@ export async function runIsolationLifecycle({
     return {
       failure,
       cleanupProblem: `profile:clean exited ${cleaned.exit} (${cleaned.stderr.trim()}); the stages and the work folder ${work} are kept`,
+    };
+  }
+  // What the clean kept, and any repository, survive the work folder's removal (D4).
+  const kept = cleaned.stderr.split('\n').filter((line) => line.includes('profile:clean — kept '));
+  if (kept.length > 0) {
+    return {
+      failure,
+      cleanupProblem: `profile:clean kept something (${kept.join('; ')}); the work folder ${work} is kept`,
+    };
+  }
+  const repositories = repositoriesIn(work);
+  if (repositories.length > 0) {
+    return {
+      failure,
+      cleanupProblem: `the work folder ${work} holds a repository (${repositories.join(', ')}); it is kept`,
     };
   }
   try {

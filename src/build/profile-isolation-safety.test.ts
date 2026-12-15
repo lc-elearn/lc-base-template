@@ -191,6 +191,56 @@ describe('ordinaryCleanupTargets (Codex CP1 F5)', () => {
   });
 });
 
+describe('no repository is removed by the isolation command (Codex CP1 corrective-2 D4)', () => {
+  function checkoutWith(plant: (dist: string) => void): string {
+    const checkout = temp('ordinary-d4-');
+    mkdirSync(join(checkout, 'node_modules', '.vite'), { recursive: true });
+    mkdirSync(join(checkout, 'dist'));
+    writeFileSync(join(checkout, 'dist', 'index.html'), '<html>');
+    plant(join(checkout, 'dist'));
+    return checkout;
+  }
+
+  it.each([
+    ['a folder', (dist: string) => mkdirSync(join(dist, '.git'))],
+    ['a file', (dist: string) => writeFileSync(join(dist, '.git'), 'gitdir: /x\n')],
+    ['a link', (dist: string) => symlinkSync(temp('ordinary-d4-repo-'), join(dist, '.git'))],
+  ])('refuses every ordinary target when one holds .git as %s', (_kind, plant) => {
+    const checkout = checkoutWith(plant);
+    expect(() => ordinaryCleanupTargets(checkout)).toThrow('repository');
+  });
+
+  it('keeps the work folder when it holds a repository', async () => {
+    const work = temp('work-d4-');
+    mkdirSync(join(work, 'stages', 'x', '.git'), { recursive: true });
+    let removed = false;
+    const outcome = await runIsolationLifecycle({
+      main: async () => {},
+      clean: () => ({ exit: 0, stderr: '' }),
+      removeWork: () => void (removed = true),
+      work,
+    });
+    expect(removed).toBe(false);
+    expect(outcome.cleanupProblem).toContain('repository');
+  });
+
+  it('keeps the work folder when the clean kept something', async () => {
+    let removed = false;
+    const outcome = await runIsolationLifecycle({
+      main: async () => {},
+      clean: () => ({
+        exit: 0,
+        stderr:
+          'profile:clean — kept /w/stages/abc.removing-x: not provably left by profile:clean; check it by hand\n',
+      }),
+      removeWork: () => void (removed = true),
+      work: '/w',
+    });
+    expect(removed).toBe(false);
+    expect(outcome.cleanupProblem).toContain('kept');
+  });
+});
+
 describe('runIsolationLifecycle (Codex CP1 F5)', () => {
   function fakes(cleanExit: number, cleanStderr = '') {
     const calls: string[] = [];

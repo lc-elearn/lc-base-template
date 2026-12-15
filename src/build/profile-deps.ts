@@ -60,6 +60,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repositoriesIn } from './profile-namespace';
 import { isInside } from './profile-stage-paths';
 
 /** Packages that must resolve from the stage root to a path inside the stage. */
@@ -129,6 +130,13 @@ export function removePartialTarget(
   if (!isInside(real, realpathSync(runDir))) {
     throw new Error(
       `Refusing to remove ${target}: its real path ${real} is outside the run folder`,
+    );
+  }
+  // A repository in it is never removed: the run stops here, before any fallback (D4).
+  const repositories = repositoriesIn(target);
+  if (repositories.length > 0) {
+    throw new Error(
+      `Refusing to remove the partial dependency clone ${target}: it holds a repository (${repositories.join(', ')}); no fallback copy was started`,
     );
   }
   try {

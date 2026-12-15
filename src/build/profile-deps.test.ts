@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
+  lstatSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
@@ -267,6 +268,65 @@ describe('copyDependencies: interruption and what a clone may claim (review find
         exec: ok,
       }),
     ).toMatchObject({ method: 'clone', command: 'cp -R --reflink=always' });
+  });
+});
+
+describe('a partial clone holding a repository (Codex CP1 corrective-2 D4)', () => {
+  /** A clone that fails after writing a package with `.git` made by `plant`. */
+  function run(plant: (pkg: string) => void) {
+    const checkout = fakeCheckout();
+    const { runDir, stageRoot } = fakeRun();
+    const to = join(stageRoot, 'node_modules');
+    let fullCopies = 0;
+    const exec: Exec = (_command, args) => {
+      if (args.includes('-Rc')) {
+        const pkg = join(to, 'pkg');
+        mkdirSync(pkg, { recursive: true });
+        plant(pkg);
+        return { status: 1, stderr: 'clonefile failed' };
+      }
+      fullCopies += 1;
+      return { status: 0, stderr: '' };
+    };
+    let error: unknown;
+    try {
+      copyDependencies({
+        from: join(checkout, 'node_modules'),
+        to,
+        runDir,
+        platform: 'darwin',
+        exec,
+      });
+    } catch (caught) {
+      error = caught;
+    }
+    return { to, error, fullCopies: () => fullCopies };
+  }
+
+  it.each([
+    [
+      'a folder',
+      (pkg: string) => {
+        mkdirSync(join(pkg, '.git'));
+        writeFileSync(join(pkg, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+      },
+    ],
+    ['a file', (pkg: string) => writeFileSync(join(pkg, '.git'), 'gitdir: /elsewhere\n')],
+    ['a link', (pkg: string) => symlinkSync(temp('profile-deps-d4-repo-'), join(pkg, '.git'))],
+  ])('stops before the fallback, keeping the partial copy, when .git is %s', (_kind, plant) => {
+    const { to, error, fullCopies } = run(plant);
+    expect(
+      existsSync(join(to, 'pkg', '.git')) || lstatSync(join(to, 'pkg', '.git')).isSymbolicLink(),
+    ).toBe(true);
+    expect(fullCopies()).toBe(0);
+    expect(String(error)).toContain('repository');
+  });
+
+  it('control: a failed clone without one is removed and copied in full', () => {
+    const { to, error, fullCopies } = run((pkg) => writeFileSync(join(pkg, 'index.js'), ''));
+    expect(error).toBeUndefined();
+    expect(fullCopies()).toBe(1);
+    expect(existsSync(join(to, 'pkg'))).toBe(false);
   });
 });
 
