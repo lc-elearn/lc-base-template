@@ -54,6 +54,43 @@ export function realOrResolved(target: string): string {
   return path.join(realpathSync(existing), ...missing);
 }
 
+/** The folder holding the `.git` (folder or file) at or above `dir`, else null. */
+function repositoryContaining(dir: string): string | null {
+  let current = path.resolve(dir);
+  for (;;) {
+    if (existsSync(path.join(current, '.git'))) return current;
+    const parent = path.dirname(current);
+    if (parent === current) return null;
+    current = parent;
+  }
+}
+
+/**
+ * Every reason `base` may not hold stages, decided before anything is created in it or
+ * removed from it (Codex CP1, F2): it must be outside the checkout (and not contain it)
+ * and inside no repository at all, judged on both the path as written and its real path
+ * (the nearest existing ancestor resolved, the rest appended), so a symlinked parent
+ * cannot lead into a repository. A `.git` file (a linked worktree) counts.
+ */
+export function stagingLocationProblems(base: string, checkoutReal: string): string[] {
+  const problems = new Set<string>();
+  for (const candidate of new Set([path.resolve(base), realOrResolved(base)])) {
+    if (isInside(candidate, checkoutReal) || isInside(checkoutReal, candidate)) {
+      problems.add(`The staging folder ${base} must be outside the checkout ${checkoutReal}`);
+    }
+    const repository = repositoryContaining(candidate);
+    if (repository)
+      problems.add(`The staging folder ${base} is inside the repository ${repository}`);
+  }
+  return [...problems];
+}
+
+/** Throws, naming every problem, unless `base` may hold stages. Creates nothing. */
+export function assertStagingLocation(base: string, checkoutReal: string): void {
+  const problems = stagingLocationProblems(base, checkoutReal);
+  if (problems.length > 0) throw new Error(problems.join('; '));
+}
+
 export interface NamespaceCheckOptions {
   /** The user the namespace must belong to; default this process's. */
   uid?: number;
@@ -183,7 +220,9 @@ export function cleanNamespace({
   ...liveness
 }: CleanOptions): { removed: string | null } {
   const checkoutReal = realpathSync(checkoutRoot);
-  const base = realOrResolved(profileBuildBase(env, systemTmp));
+  const lexicalBase = profileBuildBase(env, systemTmp);
+  assertStagingLocation(lexicalBase, checkoutReal);
+  const base = realOrResolved(lexicalBase);
   const namespace = path.join(base, checkoutId(checkoutReal));
   try {
     lstatSync(namespace);

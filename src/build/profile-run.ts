@@ -66,6 +66,7 @@ import {
 } from './profile-manifest';
 import {
   assertRemovable,
+  assertStagingLocation,
   cleaningInProgress,
   ensureNamespace,
   realOrResolved,
@@ -193,6 +194,8 @@ export function registryProfileSource(
 
 export interface NamespaceInfo {
   checkoutReal: string;
+  /** PROFILE_BUILD_DIR or `<TMPDIR>/lc-profile-build`, as written. */
+  lexicalBase: string;
   base: string;
   namespace: string;
   variant: string;
@@ -208,11 +211,13 @@ export function namespaceFor({
   systemTmp = tmpdir(),
 }: Pick<RunProfileOptions, 'checkoutRoot' | 'profile' | 'env' | 'systemTmp'>): NamespaceInfo {
   const checkoutReal = realpathSync(checkoutRoot);
-  const base = realOrResolved(profileBuildBase(env, systemTmp));
+  const lexicalBase = profileBuildBase(env, systemTmp);
+  const base = realOrResolved(lexicalBase);
   const namespace = path.join(base, checkoutId(checkoutReal));
   const variant = variantId(profile.id, env);
   return {
     checkoutReal,
+    lexicalBase,
     base,
     namespace,
     variant,
@@ -360,6 +365,8 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
     startedAt: started.toISOString(),
   };
   try {
+    // Before anything is created or removed (Codex CP1, F2).
+    assertStagingLocation(where.lexicalBase, where.checkoutReal);
     ensureNamespace(where.base, path.basename(where.namespace), where.checkoutReal);
     acquireLock(where.lockPath, lock, { reclaimStale: options.reclaimStale });
   } catch (error) {

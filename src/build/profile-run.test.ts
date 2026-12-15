@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { REQUIRED_PACKAGES } from './profile-deps';
 import { processGroupIsAlive, readLock } from './profile-lock';
-import { readMarker, verifyServable } from './profile-manifest';
+import { hashTree, readMarker, verifyServable } from './profile-manifest';
 import { CLEANING_GUARD, cleanNamespace } from './profile-namespace';
 import {
   gitEnvFree,
@@ -255,7 +255,9 @@ describe('runProfile', () => {
       ...options,
       env: { ...options.env, PROFILE_BUILD_DIR: repoBase },
     });
-    expect(inRepo.error).toContain(`a repository above the stage: ${join(repoBase, '.git')}`);
+    expect(inRepo.error).toContain(
+      `The staging folder ${repoBase} is inside the repository ${repoBase}`,
+    );
     const inCheckout = await runProfile({
       ...options,
       env: { ...options.env, PROFILE_BUILD_DIR: join(options.checkoutRoot, 'stages') },
@@ -495,6 +497,104 @@ describe('lock ownership through the end of a run (Codex CP1 F7)', () => {
     expect(report.ok).toBe(false);
     expect(report.error).toContain(`could not write ${join(report.runDir!, 'report.json')}`);
     expect(readLock(report.lockPath)).toBeNull();
+  });
+});
+
+describe('the staging location is checked before anything is created or removed (Codex CP1 F2)', () => {
+  /** A base whose namespace already holds a variant with a sentinel, as a previous run left it. */
+  function seeded(options: RunProfileOptions, base: string): { tree: string; sentinel: string } {
+    const env = { ...options.env, PROFILE_BUILD_DIR: base };
+    const { variantDir } = namespaceFor({ ...options, env });
+    mkdirSync(join(variantDir, 'run-old'), { recursive: true });
+    const sentinel = join(variantDir, 'run-old', 'sentinel.txt');
+    writeFileSync(sentinel, 'keep');
+    return { tree: base, sentinel };
+  }
+
+  async function expectRefusedUnchanged(
+    options: RunProfileOptions,
+    base: string,
+    watch: string,
+    reason: string,
+  ) {
+    const before = hashTree(watch, { withDirs: true });
+    const report = await runProfile({
+      ...options,
+      env: { ...options.env, PROFILE_BUILD_DIR: base },
+    });
+    // Unchanged first: the defect is what was destroyed, not the wording.
+    expect(hashTree(watch, { withDirs: true })).toEqual(before);
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain(reason);
+  }
+
+  it('refuses a base inside another repository (.git folder), leaving an older variant intact', async () => {
+    const options = setUp();
+    const repo = temp('profile-run-repo-');
+    mkdirSync(join(repo, '.git'));
+    const { sentinel } = seeded(options, join(repo, 'stages'));
+    await expectRefusedUnchanged(
+      options,
+      join(repo, 'stages'),
+      repo,
+      `inside the repository ${repo}`,
+    );
+    expect(readFileSync(sentinel, 'utf8')).toBe('keep');
+  });
+
+  it('refuses a base inside a linked worktree (.git file)', async () => {
+    const options = setUp();
+    const repo = temp('profile-run-worktree-');
+    writeFileSync(join(repo, '.git'), 'gitdir: /elsewhere/.git/worktrees/x\n');
+    seeded(options, join(repo, 'stages'));
+    await expectRefusedUnchanged(
+      options,
+      join(repo, 'stages'),
+      repo,
+      `inside the repository ${repo}`,
+    );
+  });
+
+  it('refuses a base inside the checkout, creating nothing there', async () => {
+    const options = setUp();
+    await expectRefusedUnchanged(
+      options,
+      join(options.checkoutRoot, 'stages'),
+      options.checkoutRoot,
+      'must be outside the checkout',
+    );
+    expect(existsSync(join(options.checkoutRoot, 'stages'))).toBe(false);
+  });
+
+  it('refuses a base whose symlinked parent resolves into a repository', async () => {
+    const options = setUp();
+    const repo = temp('profile-run-repo-');
+    mkdirSync(join(repo, '.git'));
+    mkdirSync(join(repo, 'sub'));
+    const outside = temp('profile-run-link-');
+    symlinkSync(join(repo, 'sub'), join(outside, 'link'));
+    await expectRefusedUnchanged(
+      options,
+      join(outside, 'link', 'stages'),
+      repo,
+      `inside the repository ${repo}`,
+    );
+  });
+
+  it('profile:clean refuses an invalid location the same way, removing nothing', () => {
+    const options = setUp();
+    const repo = temp('profile-run-repo-');
+    mkdirSync(join(repo, '.git'));
+    const { sentinel } = seeded(options, join(repo, 'stages'));
+    const before = hashTree(repo, { withDirs: true });
+    expect(() =>
+      cleanNamespace({
+        checkoutRoot: options.checkoutRoot,
+        env: { ...options.env, PROFILE_BUILD_DIR: join(repo, 'stages') },
+      }),
+    ).toThrow(`inside the repository ${repo}`);
+    expect(hashTree(repo, { withDirs: true })).toEqual(before);
+    expect(readFileSync(sentinel, 'utf8')).toBe('keep');
   });
 });
 
