@@ -283,22 +283,31 @@ describe('verifyServable: reuse needs a completed run (Codex CP1 corrective C3)'
     const dist = join(variant, 'run-1/root/dist');
     writeMarker(variant, 'run-1', distManifest(dist));
     // What a release that succeeded leaves: the run's own lock, moved here (D1).
-    writeFileSync(join(variant, 'RELEASED'), JSON.stringify({ runId: 'run-1', token: 't1' }));
+    writeFileSync(
+      join(variant, 'run-1', 'RELEASED'),
+      JSON.stringify({ runId: 'run-1', token: 't1' }),
+    );
     return { variant, dist };
   };
 
   it('refuses a completed run whose lock was not released into RELEASED (D1)', () => {
     const { variant, dist } = setUp();
     writeCompletion(variant, 'run-1', 't1');
-    rmSync(join(variant, 'RELEASED'));
+    rmSync(join(variant, 'run-1', 'RELEASED'));
     expect(verifyServable(variant, 'run-1', dist)).toEqual([
       "no RELEASED: the run's lock was not released by the run",
     ]);
-    writeFileSync(join(variant, 'RELEASED'), JSON.stringify({ runId: 'run-1', token: 't2' }));
+    writeFileSync(
+      join(variant, 'run-1', 'RELEASED'),
+      JSON.stringify({ runId: 'run-1', token: 't2' }),
+    );
     expect(verifyServable(variant, 'run-1', dist)).toEqual([
       "RUN-COMPLETE is not this run's completion of this BUILD-OK",
     ]);
-    writeFileSync(join(variant, 'RELEASED'), JSON.stringify({ runId: 'run-2', token: 't1' }));
+    writeFileSync(
+      join(variant, 'run-1', 'RELEASED'),
+      JSON.stringify({ runId: 'run-2', token: 't1' }),
+    );
     expect(verifyServable(variant, 'run-1', dist)).toEqual(["RELEASED is not this run's lock"]);
   });
 

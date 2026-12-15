@@ -20,6 +20,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -156,6 +157,102 @@ describe('a failed finalisation never authorises reuse (Codex CP1 corrective-2 D
     expect(report.ok).toBe(true);
     expect(verifyServable(report.variantDir, report.runId!, dist)).toEqual([]);
     expect(freshReader(report.variantDir, report.runId!, dist)).toEqual([]);
+  });
+});
+
+describe('a release hands the variant over once, and never touches it again (Codex CP1 corrective-3 E1)', () => {
+  /** Runs `runProfile` to completion in a separate, uninstrumented Bun process. */
+  function runElsewhere(options: RunProfileOptions): {
+    ok: boolean;
+    runId: string;
+    stageRoot: string;
+  } {
+    const dir = temp('lifecycle-e1-');
+    const script = join(dir, 'b.ts');
+    writeFileSync(
+      script,
+      `import { runProfile } from ${JSON.stringify(join(__dirname, 'profile-run.ts'))};\n` +
+        `const report = await runProfile(JSON.parse(process.argv[2]));\n` +
+        `process.stdout.write(JSON.stringify(report));\n`,
+    );
+    const out = execFileSync('bun', [script, JSON.stringify({ ...options, log: undefined })], {
+      encoding: 'utf8',
+      env: gitEnvFree(process.env),
+    });
+    return JSON.parse(out) as { ok: boolean; runId: string; stageRoot: string };
+  }
+
+  it('a next run that completes while the first is releasing keeps its proof and stays servable', async () => {
+    const options = setUp({ dependencyCopy: 'full-copy' });
+    const { lockPath, variantDir } = namespaceFor(options);
+    let b: { ok: boolean; runId: string; stageRoot: string } | undefined;
+    let proofOfB: Buffer[] = [];
+    const a = await runProfile({
+      ...options,
+      afterReleaseMove: () => {
+        b = runElsewhere(options); // B acquires normally and runs to completion meanwhile
+        proofOfB = readdirSync(variantDir, { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.name === 'RELEASED')
+          .map((entry) => readFileSync(join(entry.parentPath, entry.name)));
+      },
+    });
+    expect(b?.ok).toBe(true);
+    expect(proofOfB.length).toBe(1);
+    const after = readdirSync(variantDir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.name === 'RELEASED')
+      .map((entry) => readFileSync(join(entry.parentPath, entry.name)));
+    expect(after).toEqual(proofOfB); // byte-identical, and still the only one
+    expect(existsSync(lockPath)).toBe(false);
+    expect(verifyServable(variantDir, b!.runId, join(b!.stageRoot, 'dist'))).toEqual([]);
+    expect(a.error ?? '').not.toContain('replaced');
+  });
+
+  it('once its lock has been moved, a failing release changes nothing in the variant', async () => {
+    const options = setUp();
+    const { variantDir } = namespaceFor(options);
+    let before: [string, string][] = [];
+    const report = await runProfile({
+      ...options,
+      afterReleaseMove: () => {
+        // The moved file turns out to be another run's lock; the variant is no longer ours.
+        const proof = readdirSync(variantDir, { recursive: true, withFileTypes: true }).find(
+          (entry) => entry.name === 'RELEASED',
+        )!;
+        writeFileSync(
+          join(proof.parentPath, proof.name),
+          JSON.stringify({ pid: 1, runId: 'run-next', startedAt: 'now', token: 'next' }),
+        );
+        before = [...hashTree(variantDir, { withDirs: true })];
+      },
+    });
+    expect([...hashTree(variantDir, { withDirs: true })]).toEqual(before);
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain("was run-next's, not this run's");
+  });
+
+  it('a clean that succeeds while the first run is releasing leaves the namespace clean, with no exception', async () => {
+    const options = setUp({ dependencyCopy: 'full-copy' });
+    const { namespace, base } = namespaceFor(options);
+    let cleaned: unknown;
+    let outcome: unknown;
+    try {
+      await runProfile({
+        ...options,
+        afterReleaseMove: () => {
+          cleaned = cleanNamespace({
+            checkoutRoot: options.checkoutRoot,
+            env: options.env,
+          }).removed;
+        },
+      });
+      outcome = 'returned a report';
+    } catch (error) {
+      outcome = error;
+    }
+    expect(cleaned).toBe(namespace);
+    expect(outcome).toBe('returned a report');
+    expect(existsSync(namespace)).toBe(false);
+    expect(readdirSync(base)).toEqual([]);
   });
 });
 

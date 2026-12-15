@@ -182,7 +182,6 @@ describe('runProfile', () => {
     expect(existsSync(first.runDir!)).toBe(false);
     expect(readdirSync(second.variantDir).sort()).toEqual([
       'BUILD-OK',
-      'RELEASED',
       'RUN-COMPLETE',
       second.runId!,
     ]);

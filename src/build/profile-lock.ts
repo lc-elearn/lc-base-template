@@ -296,14 +296,25 @@ export function releaseOwnLock(lockPath: string, info: LockInfo): string | null 
 }
 
 /**
- * Releases this run's lock by moving it, in one atomic rename, to `proof` (the variant's
- * `RELEASED`), after checking it is this run's own; the moved file is read again and
- * must still be this run's, else it is put back and the release fails. Only a run that
- * finished everything releases this way, so `RELEASED` exists only after a release
- * that succeeded: a lock that went missing, or a rename that failed, leaves none
- * (Codex CP1 corrective-2, D1). Returns why it could not, else null.
+ * Releases this run's lock by moving it, in one atomic rename, to `proof`, after checking
+ * it is this run's own. `proof` is in the run's own folder (`<run>/RELEASED`), which no
+ * other run ever writes to (Codex CP1 corrective-2, D1).
+ *
+ * The rename is the whole hand-over (Codex CP1 corrective-3, E1). It frees the lock's name
+ * at once, so a next run or a clean may take the variant over straight away; from then on
+ * this function changes nothing anywhere. It reads its proof back once: if that is gone
+ * (a later run or clean already removed this run's folder) the release still happened;
+ * if it is not this run's lock (one replaced ours in the instant between the check and
+ * the rename) the release fails and the file is left where it is, never moved or deleted
+ * on the guess that it is this run's. Every failure comes back as a reason, never thrown.
  */
-export function releaseInto(lockPath: string, info: LockInfo, proof: string): string | null {
+export function releaseInto(
+  lockPath: string,
+  info: LockInfo,
+  proof: string,
+  /** Test seam: called right after the lock is moved, before anything else. */
+  afterMove: () => void = () => {},
+): string | null {
   const prefix = `Profile lock ${lockPath} was not released:`;
   try {
     const holder = readLock(lockPath);
@@ -313,15 +324,18 @@ export function releaseInto(lockPath: string, info: LockInfo, proof: string): st
   } catch (error) {
     return `${prefix} ${(error as Error).message}`;
   }
-  const moved = readLock(proof);
-  if (moved && sameOwner(moved, info)) return null;
-  // Another run's lock replaced ours in between: give it back, and fail.
+  afterMove();
+  let moved: LockInfo | null;
   try {
-    linkSync(proof, lockPath);
-  } finally {
-    unlinkSync(proof);
+    moved = readLock(proof);
+  } catch (error) {
+    return `${prefix} what it moved to ${proof} cannot be read: ${(error as Error).message}`;
   }
-  return `${prefix} it was replaced by ${moved?.runId ?? 'an unreadable lock'} during the release`;
+  if (moved === null || sameOwner(moved, info)) return null;
+  return (
+    `${prefix} the lock it moved to ${proof} was ${moved.runId}'s, not this run's: ` +
+    'it is left there; that run will fail when it next checks its lock'
+  );
 }
 
 /** Removes the lock if it is this run's (`sameOwner`). True when it was removed. */

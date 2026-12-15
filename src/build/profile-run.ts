@@ -139,6 +139,8 @@ export interface RunProfileOptions {
   lockUpdate?: (lockPath: string, info: LockInfo) => void;
   /** Test seam: called after report.json is written, before the lock is released. */
   onFinalise?: () => void;
+  /** Test seam: called inside a completed run's release, right after its lock is moved. */
+  afterReleaseMove?: () => void;
   /** Test seam: how the dependency copy command runs (default `spawnSync`). */
   dependencyExec?: Exec;
   /** Test seam: called once the lock is taken, before the run checks for a clean; awaited. */
@@ -555,9 +557,10 @@ function writeRunReport(runDir: string, namespace: string, report: RunReport): v
  *      cannot, the run fails. Nothing else ever makes output reusable, so a failure that
  *      cannot even remove the marker still leaves nothing to reuse.
  *   4. The lock is released. A completed run releases it by moving it, atomically and
- *      only if it is still this run's, to `RELEASED` in the variant: the last proof reuse
- *      needs, which a missing lock or a failed rename never leaves (Codex CP1
- *      corrective-2, D1). A failed run's lock is removed. A release that fails makes the
+ *      only if it is still this run's, to `RELEASED` in its own run folder: the last
+ *      proof reuse needs, which a missing lock or a failed rename never leaves (Codex
+ *      CP1 corrective-2, D1). That move hands the variant over: after it, the run changes
+ *      nothing anywhere, even if it then finds a problem (corrective-3, E1). A failed run's lock is removed. A release that fails makes the
  *      run fail, so both records are withdrawn again (only this run's own) and its report
  *      rewritten; even where nothing can be withdrawn, there is no `RELEASED`.
  *
@@ -621,15 +624,24 @@ function finalise(
     // written into the variant (D2).
     const allTrusted = trusted();
     const namespaceTrusted = replacedFolders(trust.folders.slice(0, 1)).length === 0;
+    // Set the moment the lock is moved: from then on the variant may be a next run's
+    // or a clean's, and this run changes nothing more anywhere (Codex CP1 corrective-3,
+    // E1). Its failure is then only in the report it returns.
+    let handedOver = false;
     const released = !namespaceTrusted
       ? null
       : allTrusted && report.ok && report.runId
-        ? releaseInto(where.lockPath, lock, path.join(where.variantDir, RELEASE_FILE))
+        ? releaseInto(where.lockPath, lock, path.join(report.runDir!, RELEASE_FILE), () => {
+            handedOver = true;
+            options.afterReleaseMove?.();
+          })
         : releaseOwnLock(where.lockPath, lock);
     if (released) {
       fail(report, released);
-      settle();
-      writeReport();
+      if (!handedOver) {
+        settle();
+        writeReport();
+      }
     }
   }
 }

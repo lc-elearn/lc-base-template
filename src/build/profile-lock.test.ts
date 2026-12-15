@@ -316,3 +316,29 @@ describe('releaseInto: a completed run releases its lock as its proof (Codex CP1
     expect(readLock(lock)).toEqual({ ...info(11), token: 'theirs' });
   });
 });
+
+describe('releaseInto after the move (Codex CP1 corrective-3 E1)', () => {
+  it("leaves a moved lock that turns out to be another run's where it is, and fails", () => {
+    const lock = lockIn();
+    const proof = join(lock, '..', 'RELEASED');
+    const theirs = JSON.stringify({ ...info(12), token: 'theirs' });
+    acquireLock(lock, { ...info(11), token: 'mine' }, { isAlive: alive });
+    // As if another run's lock had replaced ours in the instant before the rename.
+    const result = releaseInto(lock, { ...info(11), token: 'mine' }, proof, () =>
+      writeFileSync(proof, theirs),
+    );
+    expect(result).toContain("was run-12's, not this run's");
+    expect(readFileSync(proof, 'utf8')).toBe(theirs);
+    expect(existsSync(lock)).toBe(false);
+  });
+
+  it('counts a proof removed by a later run or clean as a release that happened, and throws nothing', () => {
+    const lock = lockIn();
+    const proof = join(lock, '..', 'RELEASED');
+    acquireLock(lock, { ...info(11), token: 'mine' }, { isAlive: alive });
+    expect(
+      releaseInto(lock, { ...info(11), token: 'mine' }, proof, () => rmSync(proof)),
+    ).toBeNull();
+    expect(existsSync(lock)).toBe(false);
+  });
+});

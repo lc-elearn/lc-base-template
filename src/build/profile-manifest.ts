@@ -49,7 +49,11 @@ export const MARKER_FILE = 'BUILD-OK';
 const MARKER_HEADER = 'BUILD-OK';
 /** The positive record that a run completed and released its lock cleanly (C3). */
 export const COMPLETION_FILE = 'RUN-COMPLETE';
-/** The run's own lock, moved here by the release that ended a completed run (D1). */
+/**
+ * The run's own lock, moved into its own run folder (`<variant>/<run>/RELEASED`) by the
+ * release that ended a completed run (D1, E1). In the run's folder, not the variant's:
+ * no other run writes there, and a next run's invalidation removes it with the rest.
+ */
 export const RELEASE_FILE = 'RELEASED';
 const COMPLETION_HEADER = 'RUN-COMPLETE';
 
@@ -272,9 +276,12 @@ function completionText(runId: string, token: string, digest: string): string {
   return `${COMPLETION_HEADER}\nrun ${runId}\ntoken ${token}\nmarker ${digest}\n`;
 }
 
-/** The `runId` and `token` named by the variant's `RELEASED`, or null if there is none. */
-function readRelease(variantDir: string): { runId?: unknown; token?: unknown } | null {
-  const file = path.join(variantDir, RELEASE_FILE);
+/** The `runId` and `token` named by the run's `RELEASED`, or null if there is none. */
+function readRelease(
+  variantDir: string,
+  runId: string,
+): { runId?: unknown; token?: unknown } | null {
+  const file = path.join(variantDir, runId, RELEASE_FILE);
   if (!existsSync(file) || lstatSync(file).isSymbolicLink() || !lstatSync(file).isFile()) {
     return null;
   }
@@ -327,7 +334,7 @@ export function verifyServable(variantDir: string, runId: string, distDir: strin
   if (existsSync(lock) || isLink(lock)) return [`${lock} exists: a run holds or held the variant`];
   const completion = path.join(variantDir, COMPLETION_FILE);
   if (!existsSync(completion)) return [`no ${COMPLETION_FILE}: the run did not complete`];
-  const released = readRelease(variantDir);
+  const released = readRelease(variantDir, runId);
   if (!released) return [`no ${RELEASE_FILE}: the run's lock was not released by the run`];
   if (released.runId !== runId || typeof released.token !== 'string') {
     return [`${RELEASE_FILE} is not this run's lock`];
