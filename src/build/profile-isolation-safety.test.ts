@@ -15,7 +15,9 @@ import {
   EVIDENCE_OWNER_FILE,
   ordinaryCleanupTargets,
   prepareEvidenceDir,
+  deliverReport,
   runIsolationLifecycle,
+  writeEvidenceFile,
   writeReportFile,
 } from './profile-isolation-safety';
 
@@ -165,5 +167,73 @@ describe('runIsolationLifecycle (Codex CP1 F5)', () => {
     });
     expect(f.calls).toEqual(['clean', 'remove-work']);
     expect(outcome.failure).toBe('SIGINT');
+  });
+});
+
+describe('writing through temporary files never follows a planted link (review R9)', () => {
+  it('writeReportFile leaves a file linked at the old predictable temporary name alone', () => {
+    const dir = temp('report-');
+    const victim = join(temp('victim-'), 'precious.txt');
+    writeFileSync(victim, 'precious');
+    const report = join(dir, 'report.json');
+    symlinkSync(victim, `${report}.${process.pid}.tmp`);
+    writeReportFile(report, '{"ok":true}\n');
+    expect(readFileSync(victim, 'utf8')).toBe('precious');
+    expect(readFileSync(report, 'utf8')).toBe('{"ok":true}\n');
+  });
+
+  it('writeEvidenceFile refuses a link at its name and a name with a folder in it', () => {
+    const evidence = prepareEvidenceDir(join(temp('evidence-'), 'report.json'));
+    const victim = join(temp('victim-'), 'precious.txt');
+    writeFileSync(victim, 'precious');
+    symlinkSync(victim, join(evidence, 'root-before.txt'));
+    expect(() => writeEvidenceFile(evidence, 'root-before.txt', 'x')).toThrow('is a symbolic link');
+    expect(() => writeEvidenceFile(evidence, '../escape.txt', 'x')).toThrow(
+      'not a plain file name',
+    );
+    expect(readFileSync(victim, 'utf8')).toBe('precious');
+    writeEvidenceFile(evidence, 'equivalence.txt', 'manifest');
+    expect(readFileSync(join(evidence, 'equivalence.txt'), 'utf8')).toBe('manifest');
+  });
+});
+
+describe('a report folder reached through a link (review R10)', () => {
+  it('is refused, and the error names the real path to give instead', () => {
+    const real = temp('report-real-');
+    const parent = temp('report-parent-');
+    symlinkSync(real, join(parent, 'linked'));
+    expect(() => writeReportFile(join(parent, 'linked', 'report.json'), '{}')).toThrow(
+      `give its real path instead: ${real}`,
+    );
+  });
+});
+
+describe('the report survives a failing clean-up or file write (review R8)', () => {
+  it('a work folder that cannot be removed becomes a clean-up problem, not a crash', async () => {
+    const outcome = await runIsolationLifecycle({
+      main: async () => {},
+      clean: () => ({ exit: 0, stderr: '' }),
+      removeWork: () => {
+        throw new Error('EACCES: permission denied');
+      },
+      work: '/work',
+    });
+    expect(outcome.cleanupProblem).toBe(
+      'could not remove the work folder /work: EACCES: permission denied',
+    );
+  });
+
+  it('prints the report before writing it, and reports a write failure instead of throwing', () => {
+    const order: string[] = [];
+    const error = deliverReport('{"ok":true}', '/report.json', {
+      print: () => order.push('print'),
+      write: () => {
+        order.push('write');
+        throw new Error('EROFS: read-only file system');
+      },
+    });
+    expect(order).toEqual(['print', 'write']);
+    expect(error).toBe('could not write the report /report.json: EROFS: read-only file system');
+    expect(deliverReport('{}', undefined, { print: () => {}, write: () => {} })).toBeUndefined();
   });
 });

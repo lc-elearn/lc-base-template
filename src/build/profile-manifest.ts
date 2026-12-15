@@ -16,7 +16,7 @@
  * Symbolic links are recorded by their target and never followed, so a manifest of a
  * folder can never read through a link into somewhere else.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   existsSync,
   lstatSync,
@@ -167,8 +167,11 @@ export function diffManifests(before: Manifest, after: Manifest): ManifestDiff {
  */
 export function writeMarker(variantDir: string, runId: string, manifest: Manifest): void {
   const target = path.join(variantDir, MARKER_FILE);
-  const temporary = `${target}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${MARKER_HEADER}\nrun ${runId}\n${formatManifest(manifest)}`);
+  // A random name, created exclusively: a link at a predictable one is never followed (R9).
+  const temporary = `${target}.${randomBytes(8).toString('hex')}.tmp`;
+  writeFileSync(temporary, `${MARKER_HEADER}\nrun ${runId}\n${formatManifest(manifest)}`, {
+    flag: 'wx',
+  });
   renameSync(temporary, target);
 }
 

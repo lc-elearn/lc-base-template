@@ -401,7 +401,13 @@ describe('dependencyWritesVerdict', () => {
 });
 
 describe('cleanupVerdict', () => {
-  const pass = { exit: 0, ownExists: false, otherBefore: A, otherAfter: m(...A) };
+  const pass = {
+    exit: 0,
+    ownExists: false,
+    otherBefore: A,
+    otherAfter: m(...A),
+    ownLeftovers: [] as string[],
+  };
   it('passes when only this namespace went', () => {
     expect(cleanupVerdict(pass).ok).toBe(true);
   });
@@ -409,5 +415,12 @@ describe('cleanupVerdict', () => {
     expect(cleanupVerdict({ ...pass, exit: 1 }).ok).toBe(false);
     expect(cleanupVerdict({ ...pass, ownExists: true }).ok).toBe(false);
     expect(cleanupVerdict({ ...pass, otherAfter: EMPTY }).ok).toBe(false);
+  });
+  it("fails when the clean's own guard, recovery guard or an aside copy is left (review R11)", () => {
+    for (const left of ['abc.clean', 'abc.clean.recover', 'abc.removing-1234']) {
+      const verdict = cleanupVerdict({ ...pass, ownLeftovers: [left] });
+      expect(verdict.ok).toBe(false);
+      expect(verdict.details.ownLeftovers).toEqual([left]);
+    }
   });
 });

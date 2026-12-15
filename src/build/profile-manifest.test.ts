@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -269,5 +269,23 @@ describe('verifyServable', () => {
     expect(verifyServable(variant, 'run-1', dist)).toEqual([
       'dist/ no longer matches its BUILD-OK manifest: changed index.html; added new.js',
     ]);
+  });
+});
+
+describe('writeMarker never follows a link at a temporary name (review R9)', () => {
+  it('leaves a file linked at the old predictable temporary name alone', () => {
+    const variant = mkdtempSync(join(tmpdir(), 'marker-r9-'));
+    const victimDir = mkdtempSync(join(tmpdir(), 'marker-victim-'));
+    try {
+      const victim = join(victimDir, 'precious.txt');
+      writeFileSync(victim, 'precious');
+      symlinkSync(victim, join(variant, `${MARKER_FILE}.${process.pid}.tmp`));
+      writeMarker(variant, 'run-1', new Map([['index.html', 'sha256:abc']]));
+      expect(readFileSync(victim, 'utf8')).toBe('precious');
+      expect(readMarker(variant)?.runId).toBe('run-1');
+    } finally {
+      rmSync(variant, { recursive: true, force: true });
+      rmSync(victimDir, { recursive: true, force: true });
+    }
   });
 });

@@ -45,8 +45,10 @@ import { collectLangTags } from '../src/build/lang-collect';
 import { stageEnv } from '../src/build/profile-env';
 import {
   ordinaryCleanupTargets,
+  deliverReport,
   prepareEvidenceDir,
   runIsolationLifecycle,
+  writeEvidenceFile,
   writeReportFile,
 } from '../src/build/profile-isolation-safety';
 import {
@@ -155,7 +157,8 @@ function seconds(since: number): number {
 
 /** Keeps a compared manifest in the evidence folder (written as it is taken, so nothing is lost on failure). */
 function save(name: string, manifest: Manifest): void {
-  if (evidenceDir) writeFileSync(path.join(evidenceDir, `${name}.txt`), formatManifest(manifest));
+  // Through writeEvidenceFile: no link in the evidence folder is followed (review R9).
+  if (evidenceDir) writeEvidenceFile(evidenceDir, `${name}.txt`, formatManifest(manifest));
 }
 
 function ordinaryBuild(label: string): { manifest: Manifest; seconds: number; copy: string } {
@@ -570,6 +573,13 @@ async function cleanupCheck(): Promise<void> {
     cleanupVerdict({
       exit: cleaned.code,
       ownExists: existsSync(own),
+      // The clean's guard, recovery guard and aside copies must be gone too (review R11).
+      ownLeftovers: readdirSync(stagesBase).filter(
+        (name) =>
+          name === `${path.basename(own)}.clean` ||
+          name === `${path.basename(own)}.clean.recover` ||
+          name.startsWith(`${path.basename(own)}.removing-`),
+      ),
       otherBefore,
       otherAfter: hashTree(other, { withDirs: true }),
     }),
@@ -713,6 +723,10 @@ const report = {
   ...(evidenceDir ? { manifests: evidenceDir } : {}),
 };
 const text = `${JSON.stringify(report, null, 2)}\n`;
-if (reportFile) writeReportFile(reportFile, text);
-console.log(text);
-process.exit(report.ok ? 0 : 1);
+// Printed first, then written: a failing write loses nothing and still fails (review R8).
+const writeProblem = deliverReport(text, reportFile, {
+  print: (out) => console.log(out),
+  write: writeReportFile,
+});
+if (writeProblem) log(`ERROR ${writeProblem}`);
+process.exit(report.ok && writeProblem === undefined ? 0 : 1);

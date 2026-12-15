@@ -431,12 +431,19 @@ export function cleanupVerdict(input: {
   ownExists: boolean;
   otherBefore: Manifest;
   otherAfter: Manifest;
+  /** This checkout's `<id>.clean`, `<id>.clean.recover` and `<id>.removing-*` left in the base (R11). */
+  ownLeftovers: readonly string[];
 }): Verdict {
   return {
-    ok: input.exit === 0 && !input.ownExists && isSameNonEmpty(input.otherBefore, input.otherAfter),
+    ok:
+      input.exit === 0 &&
+      !input.ownExists &&
+      input.ownLeftovers.length === 0 &&
+      isSameNonEmpty(input.otherBefore, input.otherAfter),
     details: {
       exit: input.exit,
       ownNamespaceRemoved: !input.ownExists,
+      ownLeftovers: input.ownLeftovers,
       otherNamespaceUntouched: compared(input.otherBefore, input.otherAfter),
     },
   };
