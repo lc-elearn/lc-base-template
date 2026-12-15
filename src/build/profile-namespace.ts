@@ -12,36 +12,15 @@
  * `assertRemovable` is called before every removal: the target must be a real folder
  * strictly inside the namespace, by its real path.
  *
- * CLEANING VERSUS A RUN. `profile:clean` must not delete a stage a run is starting to
- * use. Both sides write their own marker before checking the other's: a run takes its
- * variant lock, then refuses if a live clean's guard (`.cleaning`) exists; a clean takes
- * the guard, then refuses if any live lock (or reclaim guard) exists. Whatever the
- * interleaving, one of the two sees the other and stops.
+ * `stagingLocationProblems` is checked before anything is created or removed at all
+ * (Codex CP1, F2). Removing the namespace, against runs and other cleans, is
+ * `profile-clean.ts`.
  */
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  realpathSync,
-  rmSync,
-  unlinkSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
-import {
-  createExclusive,
-  lockIsLive,
-  processIsAlive,
-  readLock,
-  type Liveness,
-} from './profile-lock';
-import { checkoutId, isInside, profileBuildBase } from './profile-stage-paths';
+import { isInside } from './profile-stage-paths';
 
 export const NAMESPACE_NAME_PATTERN = /^[0-9a-f]{12}$/;
-/** The guard a running `profile:clean` holds in the namespace. */
-export const CLEANING_GUARD = '.cleaning';
 
 /** `target` with its existing part resolved to a real path and the rest appended. */
 export function realOrResolved(target: string): string {
@@ -159,85 +138,4 @@ export function assertRemovable(target: string, namespace: string): void {
   if (real !== resolved || !isInside(real, realpathSync(namespace))) {
     throw new Error(`Refusing to remove ${target}: it resolves to ${real}`);
   }
-}
-
-/** The pid of a live `profile:clean` in `namespace`, -1 for an unreadable guard, else null. */
-export function cleaningInProgress(
-  namespace: string,
-  isAlive: (pid: number) => boolean = processIsAlive,
-): number | null {
-  let text: string;
-  try {
-    text = readFileSync(path.join(namespace, CLEANING_GUARD), 'utf8');
-  } catch {
-    return null;
-  }
-  try {
-    const { pid } = JSON.parse(text) as { pid: number };
-    return Number.isInteger(pid) && isAlive(pid) ? pid : null;
-  } catch {
-    return -1;
-  }
-}
-
-function takeCleaningGuard(namespace: string, isAlive: (pid: number) => boolean): string {
-  const guard = path.join(namespace, CLEANING_GUARD);
-  const content = JSON.stringify({ pid: process.pid });
-  if (createExclusive(guard, content)) return guard;
-  const holder = cleaningInProgress(namespace, isAlive);
-  if (holder !== null) throw new Error(`${namespace} is being cleaned by pid ${holder}`);
-  unlinkSync(guard); // a dead clean's guard
-  if (!createExclusive(guard, content))
-    throw new Error(`${namespace} is being cleaned by another run`);
-  return guard;
-}
-
-/** Throws if any lock or reclaim guard in `namespace` belongs to a live run. */
-function assertNoLiveRun(namespace: string, liveness: Liveness): void {
-  for (const name of readdirSync(namespace)) {
-    if (!name.endsWith('.lock') && !name.endsWith('.lock.reclaim')) continue;
-    const lockPath = path.join(namespace, name);
-    const holder = readLock(lockPath);
-    if (holder && lockIsLive(holder, liveness)) {
-      throw new Error(
-        `${namespace} is in use: profile lock ${lockPath} is held by pid ${holder.pid} (run ${holder.runId})`,
-      );
-    }
-  }
-}
-
-export interface CleanOptions extends Liveness {
-  checkoutRoot: string;
-  env: Record<string, string | undefined>;
-  systemTmp?: string;
-}
-
-/** Removes this checkout's namespace, and nothing else. Refuses while a run is live. */
-export function cleanNamespace({
-  checkoutRoot,
-  env,
-  systemTmp = tmpdir(),
-  ...liveness
-}: CleanOptions): { removed: string | null } {
-  const checkoutReal = realpathSync(checkoutRoot);
-  const lexicalBase = profileBuildBase(env, systemTmp);
-  assertStagingLocation(lexicalBase, checkoutReal);
-  const base = realOrResolved(lexicalBase);
-  const namespace = path.join(base, checkoutId(checkoutReal));
-  try {
-    lstatSync(namespace);
-  } catch {
-    return { removed: null };
-  }
-  const problems = namespaceProblems(namespace, checkoutReal);
-  if (problems.length > 0) throw new Error(`Refusing to clean: ${problems.join('; ')}`);
-  const guard = takeCleaningGuard(namespace, liveness.isAlive ?? processIsAlive);
-  try {
-    assertNoLiveRun(namespace, liveness);
-  } catch (error) {
-    unlinkSync(guard);
-    throw error;
-  }
-  rmSync(namespace, { recursive: true, force: true });
-  return { removed: namespace };
 }

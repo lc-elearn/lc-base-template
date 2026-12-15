@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { REQUIRED_PACKAGES } from './profile-deps';
 import { processGroupIsAlive, readLock } from './profile-lock';
 import { hashTree, readMarker, verifyServable } from './profile-manifest';
-import { CLEANING_GUARD, cleanNamespace } from './profile-namespace';
+import { cleanNamespace, cleaningGuardPath } from './profile-clean';
 import {
   gitEnvFree,
   listCheckoutFiles,
@@ -295,7 +295,7 @@ describe('runProfile', () => {
     const options = setUp();
     const { namespace, lockPath } = namespaceFor(options);
     mkdirSync(namespace, { recursive: true });
-    writeFileSync(join(namespace, CLEANING_GUARD), JSON.stringify({ pid: process.pid }));
+    writeFileSync(cleaningGuardPath(namespace), JSON.stringify({ pid: process.pid }));
     const report = await runProfile(options);
     expect(report.ok).toBe(false);
     expect(report.error).toBe(`${namespace} is being cleaned by pid ${process.pid}`);

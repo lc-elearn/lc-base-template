@@ -5,7 +5,7 @@
  *
  * A thin entry point: the logic and its tests are in `src/build/profile-run.ts`.
  */
-import { cleanNamespace } from '../src/build/profile-namespace';
+import { cleanNamespace } from '../src/build/profile-clean';
 
 try {
   const { removed } = cleanNamespace({ checkoutRoot: process.cwd(), env: process.env });

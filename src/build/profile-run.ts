@@ -64,10 +64,10 @@ import {
   withdrawMarker,
   writeMarker,
 } from './profile-manifest';
+import { cleaningInProgress } from './profile-clean';
 import {
   assertRemovable,
   assertStagingLocation,
-  cleaningInProgress,
   ensureNamespace,
   realOrResolved,
 } from './profile-namespace';
@@ -109,6 +109,8 @@ export interface RunProfileOptions {
   lockUpdate?: (lockPath: string, info: LockInfo) => void;
   /** Test seam: called after report.json is written, before the lock is released. */
   onFinalise?: () => void;
+  /** Test seam: called once the lock is taken, before the run checks for a clean. */
+  afterLockAcquired?: () => void;
 }
 
 export interface RunReport {
@@ -374,6 +376,7 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
     return report;
   }
   try {
+    options.afterLockAcquired?.();
     const cleaner = cleaningInProgress(where.namespace);
     if (cleaner !== null) throw new Error(`${where.namespace} is being cleaned by pid ${cleaner}`);
     await stageAndBuild(options, where, lock, report, log);
