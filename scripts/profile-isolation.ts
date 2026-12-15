@@ -27,7 +27,6 @@
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -44,6 +43,12 @@ import { isDebugRequested } from '../src/build/build-entries';
 import { compareDist } from '../src/build/dist-compare';
 import { collectLangTags } from '../src/build/lang-collect';
 import { stageEnv } from '../src/build/profile-env';
+import {
+  ordinaryCleanupTargets,
+  prepareEvidenceDir,
+  runIsolationLifecycle,
+  writeReportFile,
+} from '../src/build/profile-isolation-safety';
 import {
   expectedLangMapText,
   findNeedles,
@@ -111,6 +116,14 @@ interface Staged {
 const checkoutRoot = realpathSync(process.cwd());
 const reportArg = process.argv.indexOf('--report');
 const reportFile = reportArg >= 0 ? process.argv[reportArg + 1] : undefined;
+// Checked before any work: a folder this tool did not make is never touched (F5).
+let evidenceDir: string | undefined;
+try {
+  evidenceDir = reportFile ? prepareEvidenceDir(reportFile) : undefined;
+} catch (error) {
+  console.error(`profile:isolation: ${(error as Error).message}`);
+  process.exit(2);
+}
 const work = realpathSync(mkdtempSync(path.join(tmpdir(), 'lc-profile-isolation-')));
 const stagesBase = path.join(work, 'stages');
 const env: Record<string, string | undefined> = { ...process.env, PROFILE_BUILD_DIR: stagesBase };
@@ -140,14 +153,15 @@ function seconds(since: number): number {
   return Math.round((performance.now() - since) / 100) / 10;
 }
 
+/** Keeps a compared manifest in the evidence folder (written as it is taken, so nothing is lost on failure). */
 function save(name: string, manifest: Manifest): void {
-  mkdirSync(path.join(work, 'manifests'), { recursive: true });
-  writeFileSync(path.join(work, 'manifests', `${name}.txt`), formatManifest(manifest));
+  if (evidenceDir) writeFileSync(path.join(evidenceDir, `${name}.txt`), formatManifest(manifest));
 }
 
 function ordinaryBuild(label: string): { manifest: Manifest; seconds: number; copy: string } {
-  for (const entry of ['dist', 'node_modules/.vite', 'node_modules/.tmp']) {
-    rmSync(path.join(checkoutRoot, entry), { recursive: true, force: true });
+  // Each target is checked first: node_modules/ must be the checkout's own folder (F5).
+  for (const target of ordinaryCleanupTargets(checkoutRoot)) {
+    rmSync(target, { recursive: true, force: true });
   }
   const t = performance.now();
   const result = spawnSync('bun', ['run', 'build'], {
@@ -664,18 +678,27 @@ async function main(): Promise<void> {
   await cleanupCheck();
 }
 
-let failure: string | undefined;
-try {
-  await main();
-} catch (error) {
-  failure = (error as Error).stack ?? String(error);
-  log(`ERROR ${failure}`);
-}
+const outcome = await runIsolationLifecycle({
+  main,
+  // Stages first, through the stage tool's own clean (it refuses while a run is live).
+  clean: () => {
+    const cleaned = spawnSync('bun', ['scripts/profile-clean.ts'], {
+      cwd: checkoutRoot,
+      env,
+      encoding: 'utf8',
+    });
+    return { exit: cleaned.status, stderr: cleaned.stderr ?? String(cleaned.error ?? '') };
+  },
+  removeWork: () => rmSync(work, { recursive: true, force: true }),
+  work,
+});
+if (outcome.failure) log(`ERROR ${outcome.failure}`);
+if (outcome.cleanupProblem) log(`ERROR ${outcome.cleanupProblem}`);
 const parentEnv = process.env as Record<string, string | undefined>;
 // Every expected check exactly once and passed; an empty or partial list fails (F10).
 const overall = overallVerdict(results);
 const report = {
-  ok: failure === undefined && overall.ok,
+  ok: outcome.failure === undefined && outcome.cleanupProblem === undefined && overall.ok,
   inventory: overall.details,
   mode: {
     debug: isDebugRequested(parentEnv),
@@ -683,19 +706,13 @@ const report = {
     platform: process.platform,
   },
   seconds: seconds(started),
-  ...(failure ? { error: failure } : {}),
+  ...(outcome.failure ? { error: outcome.failure } : {}),
+  ...(outcome.cleanupProblem ? { cleanupProblem: outcome.cleanupProblem } : {}),
   deferred: DEFERRED_CHECKS,
   checks: results,
+  ...(evidenceDir ? { manifests: evidenceDir } : {}),
 };
-if (reportFile) {
-  const manifests = `${reportFile}.manifests`;
-  rmSync(manifests, { recursive: true, force: true });
-  if (existsSync(path.join(work, 'manifests')))
-    cpSync(path.join(work, 'manifests'), manifests, { recursive: true });
-  writeFileSync(reportFile, `${JSON.stringify({ ...report, manifests }, null, 2)}\n`);
-}
-// Stages first, through the stage tool's own clean (it refuses while a run is live).
-spawnSync('bun', ['scripts/profile-clean.ts'], { cwd: checkoutRoot, env });
-rmSync(work, { recursive: true, force: true });
-console.log(`${JSON.stringify(report, null, 2)}\n`);
+const text = `${JSON.stringify(report, null, 2)}\n`;
+if (reportFile) writeReportFile(reportFile, text);
+console.log(text);
 process.exit(report.ok ? 0 : 1);
