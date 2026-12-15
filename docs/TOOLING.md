@@ -1440,9 +1440,11 @@ them". 10 tests cover the edges.
 - **Its own dependencies, never links:** a copy-on-write clone (`cp -Rc` on macOS,
   `cp -R --reflink=always` on Linux), else a full `cp -R`; only `.bin` and non-dot
   entries, so every cache starts empty. Before the build: every link resolves inside
-  the stage, no file shares an inode with the checkout, and `vite`, `react`,
-  `react-dom`, `tailwindcss` and `@tailwindcss/vite` resolve inside it
-  (`src/build/profile-deps.ts`). Linked packages reordered debug `<link>` tags and let
+  the stage; a multiply linked file is accepted only if every one of its links is in the
+  stage; and `vite`, `react`, `react-dom`, `tailwindcss` and `@tailwindcss/vite`, put
+  through Node's own resolver from the stage root, select an entry that exists, is a
+  regular file and is inside the stage (`src/build/profile-deps.ts`, whose header says
+  what that does not cover). Linked packages reordered debug `<link>` tags and let
   `vite build` write into the checkout (plan, CP0 evidence). A macOS clone is recorded
   as `clone-unverified`, with the free space it used as the evidence: `cp -c` copies
   instead wherever it cannot clone, without failing. A copy killed by a signal, or a run
@@ -1451,33 +1453,51 @@ them". 10 tests cover the edges.
   `tmp/`, `E2E_DIST_DIR` is the stage's own `dist/`, `DEBUG` is explicit, `SHOWCASE` is
   dropped, and `PATH` loses every `node_modules/.bin` and every entry inside the
   checkout.
-- **Namespace:** `<base>/<checkout-id>/` (mode 0700) must be a real folder of this
-  user's, not a link and not reached through one, and must neither sit in the checkout
-  nor contain it; every removal is checked to be a real path strictly inside it
-  (`src/build/profile-namespace.ts`).
+- **Location and namespace:** before anything is created or removed, the staging base
+  must be outside the checkout and inside no repository (a `.git` folder or file), on its
+  path as written and its real path. `<base>/<checkout-id>/` (mode 0700) must be a real
+  folder of this user's, not a link and not reached through one, and must neither sit in
+  the checkout nor contain it; every removal is checked to be a real path strictly
+  inside it (`src/build/profile-namespace.ts`).
 - **Lifecycle:** one lock per variant, created atomically and held to the end of the
   run. Each build step runs in its own process group, whose id the lock records while
   it runs, so a lock stays live while its runner or its build is alive: a runner killed
   outright cannot have its still-running build replaced or cleaned. A stale lock is
   replaced only with `--reclaim-stale`, inside an exclusive `<lock>.reclaim` guard,
-  never by renaming it aside. The previous run and its `BUILD-OK` are deleted before
-  anything else; `BUILD-OK` (run id + SHA-256 manifest of `dist/`, folders included) is
-  written only after every build step passed and only for a `dist/` with `index.html`,
-  and re-checked before the browser run. SIGINT, SIGTERM and SIGHUP kill the running
-  step's process group and release the lock. `profile:clean` and a run each write their
-  own marker (a `.cleaning` guard, a lock) before checking the other's, so a clean never
-  removes a stage a run has started to use (`src/build/profile-lock.ts`).
+  never by renaming it aside. A step whose process group cannot be recorded is stopped
+  and the run fails. The previous run and its `BUILD-OK` are deleted before anything
+  else; `BUILD-OK` (run id + SHA-256 manifest of `dist/`, folders included) is written
+  only after every build step passed and only for a `dist/` of regular files with an
+  `index.html` (a symbolic link anywhere in it fails), and re-checked before each
+  browser step; a failed, interrupted or unverified later step withdraws it. The run
+  ends in a fixed order while it still owns the lock: `report.json`, the withdrawal of
+  its own marker if it failed, then the release, whose failure is reported. SIGINT,
+  SIGTERM and SIGHUP kill the running step's process group (`src/build/profile-lock.ts`,
+  `src/build/profile-run.ts`).
+- **Cleaning:** `profile:clean` holds `<base>/<checkout-id>.clean`, beside the namespace
+  and never inside it, for its whole duration: it refuses while any run, build process
+  group or reclaim is live, renames the namespace aside in one step and deletes the copy,
+  then releases the guard if it is still its own. A run takes its lock and then refuses
+  while a live guard exists, so whatever the order, one of them stops. A dead clean's
+  guard is recovered only inside a second guard and only if unchanged. Other checkouts
+  and parallel variants are not serialised (`src/build/profile-clean.ts`).
 - **Proof:** `bun run profile:isolation` runs the plan's §3.7 checks with real builds in
   the current mode and base and prints a JSON report (equivalence with an ordinary build,
-  byte for byte, for both copy methods; dependency layout; shared sources; generated
+  byte for byte, for the automatic and a forced full copy, each recording the method it
+  actually used; dependency layout; shared sources; generated
   language map; lock, interruption, stale lock, a runner killed outright, failed build;
   leakage between two synthetic profiles, alternately and in parallel; the root's state
   and `find node_modules -newer`; Tailwind; cleanup scope). It takes minutes, so it is a
   command, not part of `bun run test`. Each check's pass/fail decision is a function in
-  `src/build/profile-isolation-verdicts.ts`, tested failing as well as passing. It runs
-  `bun run build` in the checkout twice and leaves `dist/` as that build, and nothing
-  else: its stages and work folder are removed at the end, and with `--report <file>`
-  the manifests it compared are kept in `<file>.manifests/`.
+  `src/build/profile-isolation-verdicts.ts`, tested failing as well as passing, and the
+  report passes only with every one of the expected checks present exactly once and
+  passed; the rows deferred to later checkpoints are listed. It runs `bun run build` in
+  the checkout twice (after checking that `node_modules/` and its caches are the
+  checkout's own) and leaves `dist/` as that build, and nothing else: it always runs the
+  final clean, even after a failure or SIGINT, and removes its work folder only if that
+  clean succeeded. With `--report <file>`, the manifests it compared are kept in
+  `<file>.manifests/`, a folder it creates with an ownership marker; one it did not make
+  is refused, untouched (`src/build/profile-isolation-safety.ts`).
 - **Tailwind:** `src/index.css` and `src/debug.css` carry `@source not "../profiles";`,
   so a profile's lesson text never changes the Spanish CSS (pinned by
   `src/build/profile-css.test.ts`; the isolation command proves it with a build and a
