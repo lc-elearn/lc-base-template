@@ -48,6 +48,7 @@ import path from 'node:path';
 import {
   createExclusive,
   lockIsLive,
+  needsManualRecovery,
   processIsAlive,
   readLock,
   type Liveness,
@@ -182,6 +183,8 @@ function assertNoLiveRun(namespace: string, liveness: Liveness): void {
         `${namespace} is in use: profile lock ${lockPath} is held by pid ${holder.pid} (run ${holder.runId})`,
       );
     }
+    const manual = holder ? needsManualRecovery(lockPath, holder) : null;
+    if (manual) throw new Error(`${namespace} is in use: ${manual}`);
   }
 }
 

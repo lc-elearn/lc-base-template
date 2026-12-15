@@ -13,7 +13,10 @@ import {
   parseManifest,
   readMarker,
   treeManifest,
+  verifyBuilt,
   verifyServable,
+  withdrawCompletion,
+  writeCompletion,
   writeMarker,
 } from './profile-manifest';
 
@@ -227,7 +230,8 @@ describe('withdrawMarker (Codex CP1 F3)', () => {
   });
 });
 
-describe('verifyServable', () => {
+// The run's own check of its build (it was verifyServable before Codex CP1 corrective C3).
+describe('verifyBuilt', () => {
   const setUp = () => {
     const variant = tree({ 'run-1/root/dist/index.html': 'hello' });
     const dist = join(variant, 'run-1/root/dist');
@@ -238,7 +242,7 @@ describe('verifyServable', () => {
   it('refuses a marker whose manifest is no build: empty, or without index.html (review finding 6)', () => {
     const variant = tree({ 'run-1/root/dist/.keep': '' });
     writeMarker(variant, 'run-1', new Map());
-    expect(verifyServable(variant, 'run-1', join(variant, 'run-1/root/dist-missing'))).toEqual([
+    expect(verifyBuilt(variant, 'run-1', join(variant, 'run-1/root/dist-missing'))).toEqual([
       'BUILD-OK manifest is not a build: dist/ is empty or missing',
     ]);
   });
@@ -246,28 +250,73 @@ describe('verifyServable', () => {
   it('sees a folder added to dist/ since the marker (review finding 11)', () => {
     const { variant, dist } = setUp();
     mkdirSync(join(dist, 'empty'));
-    expect(verifyServable(variant, 'run-1', dist)).toEqual([
+    expect(verifyBuilt(variant, 'run-1', dist)).toEqual([
       'dist/ no longer matches its BUILD-OK manifest: added empty/',
     ]);
   });
 
   it('accepts a marker for this run whose manifest matches dist/', () => {
     const { variant, dist } = setUp();
-    expect(verifyServable(variant, 'run-1', dist)).toEqual([]);
+    expect(verifyBuilt(variant, 'run-1', dist)).toEqual([]);
   });
 
   it("refuses a stage with no marker, another run's marker, or a changed dist/", () => {
     const { variant, dist } = setUp();
-    expect(verifyServable(tree({}), 'run-1', dist)).toEqual([
+    expect(verifyBuilt(tree({}), 'run-1', dist)).toEqual([
       'no BUILD-OK marker: the build did not finish',
     ]);
-    expect(verifyServable(variant, 'run-2', dist)).toEqual([
+    expect(verifyBuilt(variant, 'run-2', dist)).toEqual([
       'BUILD-OK marker is for run-1, not run-2',
     ]);
     writeFileSync(join(dist, 'index.html'), 'changed');
     writeFileSync(join(dist, 'new.js'), 'x');
-    expect(verifyServable(variant, 'run-1', dist)).toEqual([
+    expect(verifyBuilt(variant, 'run-1', dist)).toEqual([
       'dist/ no longer matches its BUILD-OK manifest: changed index.html; added new.js',
+    ]);
+  });
+});
+
+describe('verifyServable: reuse needs a completed run (Codex CP1 corrective C3)', () => {
+  const setUp = () => {
+    const variant = tree({ 'run-1/root/dist/index.html': 'hello' });
+    const dist = join(variant, 'run-1/root/dist');
+    writeMarker(variant, 'run-1', distManifest(dist));
+    return { variant, dist };
+  };
+
+  it('refuses a verified build without RUN-COMPLETE', () => {
+    const { variant, dist } = setUp();
+    expect(verifyBuilt(variant, 'run-1', dist)).toEqual([]);
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([
+      'no RUN-COMPLETE: the run did not complete',
+    ]);
+  });
+
+  it('accepts a completed run with no lock, and refuses it while any lock exists', () => {
+    const { variant, dist } = setUp();
+    writeCompletion(variant, 'run-1');
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([]);
+    writeFileSync(`${variant}.lock`, '{}');
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([
+      `${variant}.lock exists: a run holds or held the variant`,
+    ]);
+  });
+
+  it('refuses a completion recorded for another marker or another run', () => {
+    const { variant, dist } = setUp();
+    writeCompletion(variant, 'run-1');
+    writeMarker(variant, 'run-1', distManifest(dist)); // same bytes: still this marker
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([]);
+    writeFileSync(join(variant, 'RUN-COMPLETE'), 'RUN-COMPLETE\nrun run-1\nmarker 00\n');
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([
+      "RUN-COMPLETE is not this run's completion of this BUILD-OK",
+    ]);
+    writeCompletion(variant, 'run-1');
+    expect(withdrawCompletion(variant, 'run-2')).toBeNull();
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([]);
+    expect(withdrawCompletion(variant, 'run-1')).toBeNull();
+    expect(verifyServable(variant, 'run-1', dist)).toEqual([
+      'no RUN-COMPLETE: the run did not complete',
     ]);
   });
 });

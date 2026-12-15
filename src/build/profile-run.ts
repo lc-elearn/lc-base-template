@@ -21,11 +21,20 @@
  *   6. the build steps, cwd = stage, with the allow-listed environment, each in its own
  *      process group, whose id is recorded in the lock while it runs;
  *   7. `BUILD-OK` with the run id and the dist manifest, only after every step passed
- *      and only for a real build (a `dist/` with `index.html`);
+ *      and only for a real build (a `dist/` with `index.html`): the run's own check
+ *      before its browser step (`verifyBuilt`);
  *   8. optional steps after the build (the browser run), only once the marker is
  *      verified for this run and `dist/` still matches it. If any of them fails, is
  *      interrupted or fails that verification, this run's `BUILD-OK` is withdrawn
- *      before the lock is released, so a failed run is never servable (Codex CP1, F3).
+ *      before the lock is released, so a failed run is never servable (Codex CP1, F3);
+ *   9. `RUN-COMPLETE`, written by `finalise` only for a run that finished everything and
+ *      wrote its report, before it releases the lock. Reuse requires it (`verifyServable`),
+ *      so a run that fails, is killed, or cannot withdraw its marker is never reused
+ *      (Codex CP1 corrective, C3 and C7).
+ *
+ * No child runs unregistered: each step is held at a gate until its process group is in
+ * the lock, and while the synchronous dependency copy runs the lock says so, so a dead
+ * runner's lock is then left for a person, not recovered automatically (C7).
  *
  * The lock is released in a `finally`. An abort (the command line turns SIGINT, SIGTERM
  * and SIGHUP into one) kills the running step's whole process group. If the runner is
@@ -46,7 +55,6 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -56,6 +64,7 @@ import {
   copyDependencies,
   findRepositoryAbove,
   type CopyDependenciesResult,
+  type Exec,
   type ResolverInfo,
 } from './profile-deps';
 import { stageEnv } from './profile-env';
@@ -66,11 +75,14 @@ import {
   updateLock,
   type LockInfo,
 } from './profile-lock';
+import { writeFileThroughTemporary } from './profile-isolation-safety';
 import {
   buildOutputProblems,
   distManifest,
-  verifyServable,
+  verifyBuilt,
+  withdrawCompletion,
   withdrawMarker,
+  writeCompletion,
   writeMarker,
 } from './profile-manifest';
 import { cleaningInProgress } from './profile-clean';
@@ -81,7 +93,13 @@ import {
   ensureNamespace,
   realOrResolved,
 } from './profile-namespace';
-import { checkoutId, profileBuildBase, runDirName, variantId } from './profile-stage-paths';
+import {
+  checkoutId,
+  isInside,
+  profileBuildBase,
+  runDirName,
+  variantId,
+} from './profile-stage-paths';
 import type { ProfileDefinition } from './profiles';
 
 type Env = Record<string, string | undefined>;
@@ -113,12 +131,14 @@ export interface RunProfileOptions {
   signal?: AbortSignal;
   log?: (line: string) => void;
   now?: () => Date;
-  /** Test seam: called once a step's process group exists ('build' or 'after' step). */
+  /** Test seam: called once a step is registered and let go ('build' or 'after' step). */
   onStepStart?: (kind: 'build' | 'after', index: number, pgid: number) => void;
   /** Test seam: how the lock is rewritten (default `updateLock`). */
   lockUpdate?: (lockPath: string, info: LockInfo) => void;
   /** Test seam: called after report.json is written, before the lock is released. */
   onFinalise?: () => void;
+  /** Test seam: how the dependency copy command runs (default `spawnSync`). */
+  dependencyExec?: Exec;
   /** Test seam: called once the lock is taken, before the run checks for a clean; awaited. */
   afterLockAcquired?: () => void | Promise<void>;
 }
@@ -254,10 +274,40 @@ function tail(file: string): string {
 }
 
 interface StepHooks {
-  /** Called with the step's process group id once it is running. */
+  /** Registers the step's process group; the step is held until this returns. */
   onStart: (pgid: number) => void;
+  /** Called once the step has been let go (test seam). */
+  afterStart?: (pgid: number) => void;
   /** Called once the step and its group are gone. */
   onEnd: () => void;
+}
+
+/**
+ * The shell that holds a step back until its runner has registered it (Codex CP1
+ * corrective, C7). It reads one line from the runner; only `go` lets it `exec` the step
+ * (same pid, same process group). A runner that dies before registering the group closes
+ * the pipe, the read fails, and the step never starts: no child the lock does not know
+ * of can write into the stage.
+ */
+const GATE = 'IFS= read -r go || exit 97; [ "$go" = go ] || exit 97; exec "$0" "$@" </dev/null';
+export const GATE_EXIT = 97;
+
+/**
+ * Opens a step's log for writing: a new file, created exclusively (a link planted at its
+ * name is refused, not followed), in a logs folder that is a real folder inside the run
+ * folder (C4).
+ */
+function openLog(logFile: string, runDir: string): number {
+  const logs = path.dirname(logFile);
+  const stat = lstatSync(logs);
+  if (
+    stat.isSymbolicLink() ||
+    !stat.isDirectory() ||
+    realpathSync(logs) !== path.join(runDir, 'logs')
+  ) {
+    throw new Error(`Refusing to write ${logFile}: ${logs} is not the run's own logs folder`);
+  }
+  return openSync(logFile, 'wx');
 }
 
 /** Runs one command in its own process group, logging to `logFile`; kills it on abort. */
@@ -270,15 +320,16 @@ function runStep(
   hooks: StepHooks,
 ): Promise<void> {
   signal?.throwIfAborted();
+  const fd = openLog(logFile, path.dirname(path.dirname(logFile)));
   return new Promise((resolve, reject) => {
-    const fd = openSync(logFile, 'a');
-    const child = spawn(command[0], command.slice(1), {
+    const child = spawn('/bin/sh', ['-c', GATE, ...command], {
       cwd,
       env,
       detached: true,
-      stdio: ['ignore', fd, fd],
+      stdio: ['pipe', fd, fd],
     });
     closeSync(fd);
+    child.stdin?.on('error', () => {}); // a step that is already gone cannot read its go
     let killTimer: NodeJS.Timeout | undefined;
     const kill = (sig: NodeJS.Signals) => {
       try {
@@ -298,11 +349,14 @@ function runStep(
     let startError: Error | undefined;
     try {
       if (child.pid) hooks.onStart(child.pid);
+      child.stdin?.end('go\n'); // registered: only now may the step start
     } catch (error) {
-      // Its process group cannot be protected: stop it now, fail when it is gone.
+      // Its process group cannot be protected: it never starts; fail when it is gone.
       startError = error as Error;
+      child.stdin?.destroy();
       kill('SIGKILL');
     }
+    if (!startError && child.pid) hooks.afterStart?.(child.pid);
     if (signal?.aborted) onAbort();
     child.on('error', (error) => reject(new Error(`${command.join(' ')}: ${error.message}`)));
     child.on('close', (code, sig) => {
@@ -418,18 +472,46 @@ function fail(report: RunReport, message: string): void {
 }
 
 /**
- * The end of every run that took the lock (Codex CP1, F3 and F7; review R1 and R2).
+ * Writes the run's report.json without following anything a step planted (Codex CP1
+ * corrective, C4): the run folder must be a real folder, reached through no link, inside
+ * the namespace; the report goes to an exclusively created temporary file that is then
+ * renamed over the name, and a link at the name is refused, so neither a symbolic nor a
+ * hard link at `report.json` carries the write anywhere else.
+ */
+function writeRunReport(runDir: string, namespace: string, report: RunReport): void {
+  const stat = lstatSync(runDir);
+  const real = realpathSync(runDir);
+  if (
+    stat.isSymbolicLink() ||
+    !stat.isDirectory() ||
+    real !== runDir ||
+    !isInside(real, realpathSync(namespace))
+  ) {
+    throw new Error(`${runDir} is not a real folder inside ${namespace}`);
+  }
+  writeFileThroughTemporary(
+    path.join(runDir, 'report.json'),
+    `${JSON.stringify(report, null, 2)}\n`,
+  );
+}
+
+/**
+ * The end of every run that took the lock (Codex CP1, F3 and F7; review R1 and R2;
+ * Codex CP1 corrective, C3 and C4).
  *
- *   1. A failed run withdraws its own BUILD-OK, while it still owns the variant.
- *   2. report.json is written, after the withdrawal, so it says what is on disk; if it
- *      cannot be written the run fails and the withdrawal is repeated.
- *   3. The lock is released. A release that fails (the lock gone, or another run's)
- *      makes the run fail, so its marker is withdrawn again (`withdrawMarker` touches
- *      only this run's own) and its report rewritten in its own run folder.
+ *   1. A failed run withdraws its own RUN-COMPLETE and BUILD-OK, while it still owns
+ *      the variant.
+ *   2. report.json is written (`writeRunReport`), after the withdrawal, so it says what
+ *      is on disk; if it cannot be written the run fails and the withdrawal is repeated.
+ *   3. A run that is still ok writes RUN-COMPLETE, the positive record reuse needs; if it
+ *      cannot, the run fails. Nothing else ever makes output reusable, so a failure that
+ *      cannot even remove the marker still leaves nothing to reuse.
+ *   4. The lock is released. A release that fails (the lock gone, or another run's)
+ *      makes the run fail, so both records are withdrawn again (only this run's own) and
+ *      its report rewritten.
  *
- * So no marker outlives a run that ends failed, for any reason, and the report on disk
- * matches the one returned. Each step runs whatever the one before it did, so a report
- * that cannot be written never keeps the lock.
+ * Each step runs whatever the one before it did, so a report that cannot be written
+ * never keeps the lock.
  */
 function finalise(
   options: RunProfileOptions,
@@ -439,22 +521,37 @@ function finalise(
 ): void {
   const settle = () => {
     if (report.ok || !report.runId) return;
-    const withdrawal = withdrawMarker(where.variantDir, report.runId);
-    if (withdrawal && !report.error?.includes(withdrawal)) fail(report, withdrawal);
+    for (const withdrawal of [
+      withdrawCompletion(where.variantDir, report.runId),
+      withdrawMarker(where.variantDir, report.runId),
+    ]) {
+      if (withdrawal && !report.error?.includes(withdrawal)) fail(report, withdrawal);
+    }
   };
   const writeReport = (): boolean => {
     if (!report.runDir || !existsSync(report.runDir)) return true;
-    const file = path.join(report.runDir, 'report.json');
     try {
-      writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`);
+      writeRunReport(report.runDir, where.namespace, report);
       return true;
     } catch (error) {
-      fail(report, `could not write ${file}: ${(error as Error).message}`);
+      fail(
+        report,
+        `could not write ${path.join(report.runDir, 'report.json')}: ${(error as Error).message}`,
+      );
       return false;
     }
   };
   settle();
   if (!writeReport()) settle();
+  if (report.ok && report.runId) {
+    try {
+      writeCompletion(where.variantDir, report.runId);
+    } catch (error) {
+      fail(report, `could not record the run as complete: ${(error as Error).message}`);
+      settle();
+      writeReport();
+    }
+  }
   try {
     options.onFinalise?.();
   } finally {
@@ -482,6 +579,30 @@ function lockHooks(
     onStart: (pgid) => lockUpdate(lockPath, { ...lock, pgid }),
     onEnd: () => lockUpdate(lockPath, lock),
   };
+}
+
+/** The stage's dependencies: copied, then checked (`profile-deps.ts`). */
+function copyAndCheckDependencies(
+  options: RunProfileOptions,
+  where: NamespaceInfo,
+  report: RunReport,
+  runDir: string,
+  stageRoot: string,
+): void {
+  report.dependencies = copyDependencies({
+    from: path.join(where.checkoutReal, 'node_modules'),
+    to: path.join(stageRoot, 'node_modules'),
+    runDir,
+    method: options.dependencyCopy,
+    signal: options.signal,
+    ...(options.dependencyExec ? { exec: options.dependencyExec } : {}),
+  });
+  report.layoutProblems = checkDependencyLayout({
+    stageRoot,
+    checkoutNodeModules: path.join(where.checkoutReal, 'node_modules'),
+    checkoutRoot: where.checkoutReal,
+    onResolver: (info) => (report.resolver = info),
+  });
 }
 
 async function stageAndBuild(
@@ -524,24 +645,20 @@ async function stageAndBuild(
 
   signal?.throwIfAborted();
   phase = performance.now();
-  report.dependencies = copyDependencies({
-    from: path.join(where.checkoutReal, 'node_modules'),
-    to: path.join(stageRoot, 'node_modules'),
-    runDir,
-    method: options.dependencyCopy,
-    signal,
-  });
-  report.layoutProblems = checkDependencyLayout({
-    stageRoot,
-    checkoutNodeModules: path.join(where.checkoutReal, 'node_modules'),
-    checkoutRoot: where.checkoutReal,
-    onResolver: (info) => (report.resolver = info),
-  });
+  const lockUpdate = options.lockUpdate ?? updateLock;
+  // The copy's children run synchronously and cannot be registered: until they are done,
+  // a dead runner's lock may not be recovered automatically (Codex CP1 corrective, C7).
+  lockUpdate(where.lockPath, { ...lock, unregisteredChild: 'the dependency copy' });
+  try {
+    copyAndCheckDependencies(options, where, report, runDir, stageRoot);
+  } finally {
+    lockUpdate(where.lockPath, lock);
+  }
   report.timings.dependencies = seconds(phase);
-  log(`dependencies: ${report.dependencies.method} (${report.dependencies.command})`);
-  if (report.layoutProblems.length > 0) {
+  log(`dependencies: ${report.dependencies!.method} (${report.dependencies!.command})`);
+  if (report.layoutProblems!.length > 0) {
     throw new Error(
-      `Stage dependencies are not the stage's own:\n  ${report.layoutProblems.join('\n  ')}`,
+      `Stage dependencies are not the stage's own:\n  ${report.layoutProblems!.join('\n  ')}`,
     );
   }
 
@@ -552,12 +669,10 @@ async function stageAndBuild(
     distDir,
     checkoutRoot: where.checkoutReal,
   });
-  const hooks = lockHooks(where.lockPath, lock, options.lockUpdate ?? updateLock);
+  const hooks = lockHooks(where.lockPath, lock, lockUpdate);
   const withSeam = (base: StepHooks, kind: 'build' | 'after', index: number): StepHooks => ({
-    onStart: (pgid) => {
-      base.onStart(pgid);
-      options.onStepStart?.(kind, index, pgid);
-    },
+    onStart: base.onStart,
+    afterStart: (pgid) => options.onStepStart?.(kind, index, pgid),
     onEnd: base.onEnd,
   });
   phase = performance.now();
@@ -576,7 +691,7 @@ async function stageAndBuild(
 
   phase = performance.now();
   for (const [index, step] of (options.afterBuild ?? []).entries()) {
-    const problems = verifyServable(where.variantDir, runId, distDir);
+    const problems = verifyBuilt(where.variantDir, runId, distDir);
     if (problems.length > 0)
       throw new Error(`Refusing to serve ${stageRoot}: ${problems.join('; ')}`);
     log(`after build: ${step.join(' ')}`);

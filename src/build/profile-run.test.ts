@@ -89,6 +89,19 @@ const CHECKOUT_FILES = [
   'src/main.tsx',
 ];
 
+/** verifyServable as a new process sees it: nothing carried over from this one. */
+function freshReader(variantDir: string, runId: string, dist: string): string[] {
+  const module = join(__dirname, 'profile-manifest.ts');
+  const script =
+    `import { verifyServable } from ${JSON.stringify(module)};` +
+    `console.log(JSON.stringify(verifyServable(...JSON.parse(process.argv[1]))));`;
+  const out = execFileSync('bun', ['-e', script, JSON.stringify([variantDir, runId, dist])], {
+    encoding: 'utf8',
+    env: gitEnvFree(process.env),
+  });
+  return JSON.parse(out) as string[];
+}
+
 function setUp(overrides: Partial<RunProfileOptions> = {}): RunProfileOptions {
   const checkoutRoot = fakeCheckout();
   const base = temp('profile-run-base-');
@@ -167,7 +180,11 @@ describe('runProfile', () => {
     const second = await runProfile({ ...options, now: () => new Date(Date.now() + 1000) });
     expect(second.ok).toBe(true);
     expect(existsSync(first.runDir!)).toBe(false);
-    expect(readdirSync(second.variantDir).sort()).toEqual(['BUILD-OK', second.runId!]);
+    expect(readdirSync(second.variantDir).sort()).toEqual([
+      'BUILD-OK',
+      'RUN-COMPLETE',
+      second.runId!,
+    ]);
   });
 
   it('leaves no marker and no servable older output when the build fails', async () => {
@@ -393,6 +410,11 @@ describe('a failed step after the build leaves nothing servable (Codex CP1 F3)',
     ];
     const report = await runProfile({ ...options, afterBuild: [lockDown] });
     chmodSync(variantDir, 0o700);
+    // Not servable although the marker could not be withdrawn (Codex CP1 corrective C3):
+    // reuse needs positive evidence that the run completed, read afresh by a new process.
+    const dist = join(report.stageRoot!, 'dist');
+    expect(verifyServable(report.variantDir, report.runId!, dist)).not.toEqual([]);
+    expect(freshReader(report.variantDir, report.runId!, dist)).not.toEqual([]);
     expect(report.ok).toBe(false);
     expect(report.error).toContain('exited with code 1');
     expect(report.error).toContain(`could not withdraw ${join(variantDir, 'BUILD-OK')}`);

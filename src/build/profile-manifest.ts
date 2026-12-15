@@ -11,7 +11,17 @@
  * before the prerender finished leaves a plausible folder behind. `BUILD-OK` is written
  * only after every build step succeeded, names the run it belongs to, and lists every
  * output file's hash, so a browser step refuses another run's output or one edited
- * since (`verifyServable`).
+ * since (`verifyBuilt`).
+ *
+ * WHY A SECOND RECORD TO REUSE OUTPUT (Codex CP1 corrective, C3 and C7). `BUILD-OK` lets
+ * the run that owns the variant check its own build before its browser step. It is not
+ * enough to reuse that output later: a run can fail after writing it and then fail to
+ * withdraw it (a step that made the folder read-only), or be killed outright during its
+ * browser step. So reuse (`verifyServable`) also needs `RUN-COMPLETE`, written only by a
+ * run that finished every step and wrote its report while still holding its lock, and
+ * naming the exact marker it completed; and no lock for the variant may exist at all.
+ * A failure that cannot remove anything still cannot make output servable, because the
+ * positive record was never written.
  *
  * Symbolic links are recorded by their target and never followed, so a manifest of a
  * folder can never read through a link into somewhere else.
@@ -34,6 +44,9 @@ export type Manifest = Map<string, string>;
 
 export const MARKER_FILE = 'BUILD-OK';
 const MARKER_HEADER = 'BUILD-OK';
+/** The positive record that a run completed and released its lock cleanly (C3). */
+export const COMPLETION_FILE = 'RUN-COMPLETE';
+const COMPLETION_HEADER = 'RUN-COMPLETE';
 
 export interface HashTreeOptions {
   /** Also record each folder as `<path>/` → `dir`. */
@@ -207,10 +220,11 @@ export function readMarker(variantDir: string): Marker | null {
 }
 
 /**
- * Why the output of `runId` may not be served, or [] when it may: the marker exists,
- * names this run, and `distDir` still matches its manifest byte for byte.
+ * Why the owner of `runId` may not use its build, or [] when it may: the marker exists,
+ * names this run, and `distDir` still matches its manifest byte for byte. Used by the
+ * run itself, holding its lock, before each step after the build.
  */
-export function verifyServable(variantDir: string, runId: string, distDir: string): string[] {
+export function verifyBuilt(variantDir: string, runId: string, distDir: string): string[] {
   const marker = readMarker(variantDir);
   if (!marker) return [`no ${MARKER_FILE} marker: the build did not finish`];
   if (marker.runId !== runId) return [`${MARKER_FILE} marker is for ${marker.runId}, not ${runId}`];
@@ -225,4 +239,57 @@ export function verifyServable(variantDir: string, runId: string, distDir: strin
     ...diff.added.map((file) => `added ${file}`),
   ];
   return [`dist/ no longer matches its ${MARKER_FILE} manifest: ${parts.join('; ')}`];
+}
+
+function markerDigest(variantDir: string): string {
+  return createHash('sha256')
+    .update(readFileSync(path.join(variantDir, MARKER_FILE)))
+    .digest('hex');
+}
+
+/**
+ * Writes `<variantDir>/RUN-COMPLETE` for `runId`, naming the exact `BUILD-OK` it
+ * completed; exclusive temporary file, then a rename. Only `finalise` calls it.
+ */
+export function writeCompletion(variantDir: string, runId: string): void {
+  const target = path.join(variantDir, COMPLETION_FILE);
+  const temporary = `${target}.${randomBytes(8).toString('hex')}.tmp`;
+  const text = `${COMPLETION_HEADER}\nrun ${runId}\nmarker ${markerDigest(variantDir)}\n`;
+  writeFileSync(temporary, text, { flag: 'wx' });
+  renameSync(temporary, target);
+}
+
+/** Removes `RUN-COMPLETE` if it is `runId`'s; returns why it could not, else null. */
+export function withdrawCompletion(variantDir: string, runId: string): string | null {
+  const target = path.join(variantDir, COMPLETION_FILE);
+  try {
+    if (!existsSync(target)) return null;
+    if (!readFileSync(target, 'utf8').startsWith(`${COMPLETION_HEADER}\nrun ${runId}\n`)) {
+      return null;
+    }
+    unlinkSync(target);
+    return null;
+  } catch (error) {
+    return `could not withdraw ${target}: ${(error as Error).message}`;
+  }
+}
+
+/**
+ * Why the output of `runId` may not be reused, or [] when it may (C3): everything
+ * `verifyBuilt` requires, plus a `RUN-COMPLETE` for this run naming this very marker,
+ * and no lock of the variant (`<variantDir>.lock`) at all, live or stale. Reads only
+ * the disk, so any process judges it alike.
+ */
+export function verifyServable(variantDir: string, runId: string, distDir: string): string[] {
+  const built = verifyBuilt(variantDir, runId, distDir);
+  if (built.length > 0) return built;
+  const lock = `${variantDir}.lock`;
+  if (existsSync(lock) || isLink(lock)) return [`${lock} exists: a run holds or held the variant`];
+  const completion = path.join(variantDir, COMPLETION_FILE);
+  if (!existsSync(completion)) return [`no ${COMPLETION_FILE}: the run did not complete`];
+  const expected = `${COMPLETION_HEADER}\nrun ${runId}\nmarker ${markerDigest(variantDir)}\n`;
+  if (lstatSync(completion).isSymbolicLink() || readFileSync(completion, 'utf8') !== expected) {
+    return [`${COMPLETION_FILE} is not this run's completion of this ${MARKER_FILE}`];
+  }
+  return [];
 }

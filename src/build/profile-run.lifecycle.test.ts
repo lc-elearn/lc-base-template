@@ -1,0 +1,307 @@
+/**
+ * profile-run.lifecycle.test.ts — what a run leaves behind when it ends badly (Codex CP1
+ * corrective C3, C4 and C7).
+ *
+ * C3: only a run that completed is servable, even when its marker could not be withdrawn.
+ * C4: the run's own report and logs are never written through a link a step planted.
+ * C7: a runner that dies (SIGKILL, in a real child process) never leaves a child it had
+ * not registered writing into the stage, never lets recovery displace a live writer, and
+ * never leaves output that can be reused.
+ *
+ * Every interleaving is forced by the runner itself at a seam, or by a file the test
+ * writes; the only waits are for conditions the test brings about.
+ */
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanNamespace } from './profile-clean';
+import { requiredPackageFiles } from './profile-deps.fixture';
+import { acquireLock, processGroupIsAlive, processIsAlive, readLock } from './profile-lock';
+import { readMarker, verifyServable } from './profile-manifest';
+import {
+  gitEnvFree,
+  namespaceFor,
+  registryProfileSource,
+  runProfile,
+  type RunProfileOptions,
+} from './profile-run';
+import { profileById } from './profiles';
+
+const NODE = process.execPath;
+const made: string[] = [];
+const releases: string[] = [];
+afterEach(() => {
+  for (const release of releases.splice(0)) writeFileSync(release, '');
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function temp(prefix: string): string {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  made.push(dir);
+  return dir;
+}
+
+function write(root: string, files: Record<string, string>): void {
+  for (const [path, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), body);
+  }
+}
+
+const FILES = ['course.json', 'lo-config/lo-00-example/lo.json', 'src/main.tsx'];
+const BUILD = [
+  NODE,
+  '-e',
+  "const fs=require('fs');fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/index.html','<html>')",
+];
+
+function setUp(overrides: Partial<RunProfileOptions> = {}): RunProfileOptions {
+  const checkoutRoot = temp('lifecycle-checkout-');
+  write(checkoutRoot, {
+    'course.json': '{"languageCode":"es"}',
+    'lo-config/lo-00-example/lo.json': '{}',
+    'src/main.tsx': 'export {};',
+    ...requiredPackageFiles(),
+  });
+  return {
+    checkoutRoot,
+    profile: registryProfileSource(checkoutRoot, FILES, profileById('ltr-es')),
+    env: { PROFILE_BUILD_DIR: temp('lifecycle-base-'), PATH: process.env.PATH },
+    checkoutFiles: FILES,
+    steps: [BUILD],
+    log: () => {},
+    ...overrides,
+  };
+}
+
+const sha = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
+
+/** A step, run in the stage, that does `body` with fs in scope. */
+const step = (body: string) => [NODE, '-e', `const fs=require('fs');${body}`];
+
+/** Waits for a condition the test itself brings about; no fixed delays. */
+async function waitFor(condition: () => boolean): Promise<void> {
+  while (!condition()) await new Promise((resolve) => setTimeout(resolve, 5));
+}
+
+describe('only a completed run is servable (Codex CP1 corrective C3)', () => {
+  it('a run whose report.json cannot be written is not servable', async () => {
+    const options = setUp({ afterBuild: [step("fs.mkdirSync('../report.json')")] });
+    const report = await runProfile(options);
+    expect(
+      verifyServable(report.variantDir, report.runId!, join(report.stageRoot!, 'dist')),
+    ).not.toEqual([]);
+    expect(report.ok).toBe(false);
+  });
+
+  it('a run that completed is servable, and stays so once its lock is gone', async () => {
+    const report = await runProfile(setUp());
+    expect(report.ok).toBe(true);
+    expect(readLock(report.lockPath)).toBeNull();
+    expect(
+      verifyServable(report.variantDir, report.runId!, join(report.stageRoot!, 'dist')),
+    ).toEqual([]);
+  });
+});
+
+describe("the run's report and logs never follow a planted link (Codex CP1 corrective C4)", () => {
+  it('a symbolic link at report.json into the checkout: checkout unchanged, run failed', async () => {
+    const options = setUp();
+    const course = join(options.checkoutRoot, 'course.json');
+    const before = sha(course);
+    const plant = step(`fs.symlinkSync(${JSON.stringify(course)}, '../report.json')`);
+    const report = await runProfile({ ...options, afterBuild: [plant] });
+    expect(sha(course)).toBe(before);
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('report.json');
+    expect(
+      verifyServable(report.variantDir, report.runId!, join(report.stageRoot!, 'dist')),
+    ).not.toEqual([]);
+  });
+
+  it('a hard link at report.json to a checkout file: checkout unchanged, report its own file', async () => {
+    const options = setUp();
+    const course = join(options.checkoutRoot, 'course.json');
+    const before = sha(course);
+    const plant = step(`fs.linkSync(${JSON.stringify(course)}, '../report.json')`);
+    const report = await runProfile({ ...options, afterBuild: [plant] });
+    expect(sha(course)).toBe(before);
+    const onDisk = join(report.runDir!, 'report.json');
+    expect(lstatSync(onDisk).nlink).toBe(1);
+    expect(JSON.parse(readFileSync(onDisk, 'utf8')).runId).toBe(report.runId);
+  });
+
+  it('a link at report.json and a replaced lock: neither write follows it', async () => {
+    const options = setUp();
+    const course = join(options.checkoutRoot, 'course.json');
+    const before = sha(course);
+    const plant = step(`fs.symlinkSync(${JSON.stringify(course)}, '../report.json')`);
+    const replacement = { pid: process.pid, runId: 'run-replacement', startedAt: 'now' };
+    const report = await runProfile({
+      ...options,
+      afterBuild: [plant],
+      onFinalise: () => writeFileSync(namespaceFor(options).lockPath, JSON.stringify(replacement)),
+    });
+    expect(sha(course)).toBe(before);
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('was not released');
+  });
+
+  it("a link at the next step's log file: checkout unchanged, run failed", async () => {
+    const options = setUp();
+    const course = join(options.checkoutRoot, 'course.json');
+    const before = sha(course);
+    const plant = step(`fs.symlinkSync(${JSON.stringify(course)}, '../logs/after-1.log')`);
+    const report = await runProfile({ ...options, afterBuild: [plant, step("console.log('x')")] });
+    expect(sha(course)).toBe(before);
+    expect(report.ok).toBe(false);
+  });
+
+  it('a logs folder replaced by a link into the checkout: nothing written there', async () => {
+    const options = setUp();
+    const swap = step(
+      `fs.rmSync('../logs',{recursive:true});fs.symlinkSync(${JSON.stringify(options.checkoutRoot)}, '../logs')`,
+    );
+    const report = await runProfile({ ...options, afterBuild: [swap, step("console.log('x')")] });
+    expect(existsSync(join(options.checkoutRoot, 'after-1.log'))).toBe(false);
+    expect(report.ok).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------
+// C7: a real runner, in its own process, killed outright at a chosen point.
+
+const RUN_MODULE = join(__dirname, 'profile-run.ts');
+
+/**
+ * Starts `runProfile` in a child Bun process with `options`, and `seams` (TypeScript
+ * source of an object literal) mixed in. Resolves when the runner process has exited.
+ */
+function runnerProcess(options: RunProfileOptions, seams: string): Promise<number | null> {
+  const dir = temp('lifecycle-runner-');
+  const script = join(dir, 'runner.ts');
+  const plain = { ...options, log: undefined };
+  writeFileSync(
+    script,
+    `import { spawnSync } from 'node:child_process';
+import { writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { runProfile } from ${JSON.stringify(RUN_MODULE)};
+const options = JSON.parse(process.argv[2]);
+void spawnSync; void writeFileSync; void existsSync; void mkdirSync;
+await runProfile({ ...options, ...(${seams}) });
+`,
+  );
+  const child = spawn('bun', [script, JSON.stringify(plain)], {
+    stdio: 'ignore',
+    env: gitEnvFree(process.env),
+  });
+  return new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+}
+
+describe('a runner killed outright (Codex CP1 corrective C7)', () => {
+  it('before its build step is registered: the step never runs, and recovery is safe', async () => {
+    const options = setUp();
+    const pgidFile = join(temp('lifecycle-pgid-'), 'pgid');
+    const sentinel = join(temp('lifecycle-sentinel-'), 'ran');
+    const steps = [step(`fs.writeFileSync(${JSON.stringify(sentinel)}, 'ran')`)];
+    // The runner dies at the very point it records the step's process group.
+    await runnerProcess(
+      { ...options, steps },
+      `{ lockUpdate: (_path, info) => { if (info.pgid) { writeFileSync(${JSON.stringify(pgidFile)}, String(info.pgid)); process.kill(process.pid, 'SIGKILL'); } } }`,
+    );
+    const pgid = Number(readFileSync(pgidFile, 'utf8'));
+    await waitFor(() => !processGroupIsAlive(pgid));
+    expect(existsSync(sentinel)).toBe(false);
+    const { lockPath } = namespaceFor(options);
+    const stale = readLock(lockPath)!;
+    expect(processIsAlive(stale.pid)).toBe(false);
+    expect(stale.pgid).toBeUndefined();
+    // Nothing of it can be running, so the ordinary reclaim may take the lock.
+    expect(() =>
+      acquireLock(
+        lockPath,
+        { pid: process.pid, runId: 'run-next', startedAt: 'now' },
+        {
+          reclaimStale: true,
+        },
+      ),
+    ).not.toThrow();
+  });
+
+  it('while its dependency copy runs: no recovery displaces the copy, and nothing is reusable', async () => {
+    const options = setUp();
+    const release = join(temp('lifecycle-release-'), 'go');
+    releases.push(release);
+    const orphan = join(temp('lifecycle-orphan-'), 'wrote');
+    // The copy kills its runner, then goes on writing into the stage until released.
+    const copy =
+      `kill -9 $PPID; while [ ! -e ${JSON.stringify(release)} ]; do sleep 0.02; done; ` +
+      `echo late > "$1/late.txt"; echo done > ${JSON.stringify(orphan)}`;
+    await runnerProcess(
+      options,
+      `{ dependencyExec: (_c, args) => { spawnSync('/bin/sh', ['-c', ${JSON.stringify(copy)}, 'sh', args[args.length - 1]]); return { status: 1, stderr: '' }; } }`,
+    );
+    const { lockPath, variantDir } = namespaceFor(options);
+    const holder = readLock(lockPath)!;
+    expect(processIsAlive(holder.pid)).toBe(false);
+    // The copy is still writing: neither a clean nor a reclaim may take its stage away.
+    expect(() =>
+      cleanNamespace({ checkoutRoot: options.checkoutRoot, env: options.env }),
+    ).toThrow();
+    expect(() =>
+      acquireLock(
+        lockPath,
+        { pid: process.pid, runId: 'run-next', startedAt: 'now' },
+        {
+          reclaimStale: true,
+        },
+      ),
+    ).toThrow();
+    expect(readLock(lockPath)).toEqual(holder);
+    writeFileSync(release, '');
+    await waitFor(() => existsSync(orphan));
+    expect(readMarker(variantDir)).toBeNull();
+  });
+
+  it('during a step after the build: the step keeps its lock, and its output is never reusable', async () => {
+    const options = setUp();
+    const release = join(temp('lifecycle-release-'), 'go');
+    releases.push(release);
+    const pgidFile = join(temp('lifecycle-pgid-'), 'pgid');
+    const hold = step(
+      `const t=setInterval(()=>{if(fs.existsSync(${JSON.stringify(release)}))clearInterval(t)},10)`,
+    );
+    await runnerProcess(
+      { ...options, afterBuild: [hold] },
+      `{ onStepStart: (kind, _i, pgid) => { if (kind === 'after') { writeFileSync(${JSON.stringify(pgidFile)}, String(pgid)); process.kill(process.pid, 'SIGKILL'); } } }`,
+    );
+    const pgid = Number(readFileSync(pgidFile, 'utf8'));
+    const { lockPath, variantDir } = namespaceFor(options);
+    const dist = () => join(variantDir, readLock(lockPath)!.runId, 'root', 'dist');
+    expect(readMarker(variantDir)).not.toBeNull(); // the build itself had finished
+    // The browser step still runs: its group keeps the lock live, so nothing displaces it.
+    expect(processGroupIsAlive(pgid)).toBe(true);
+    expect(() => cleanNamespace({ checkoutRoot: options.checkoutRoot, env: options.env })).toThrow(
+      'is in use',
+    );
+    const runId = readLock(lockPath)!.runId;
+    const distDir = dist();
+    expect(verifyServable(variantDir, runId, distDir)).not.toEqual([]);
+    writeFileSync(release, '');
+    await waitFor(() => !processGroupIsAlive(pgid));
+    // Its runner never finished it: a stale lock does not make it complete.
+    expect(verifyServable(variantDir, runId, distDir)).not.toEqual([]);
+  });
+});

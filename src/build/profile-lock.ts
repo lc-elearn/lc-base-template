@@ -24,6 +24,10 @@
  * and this run's created. The lock is never renamed aside, so a live lock is never
  * moved out of the way, and two reclaimers can never both win (CP1 review, finding 1).
  * A guard left by a crashed reclaimer is reported, naming it, for a person to remove.
+ *
+ * A lock whose runner died while waiting on a child it could not register (the
+ * dependency copy) is never reclaimed or cleaned automatically: `needsManualRecovery`.
+ * Build and browser steps cannot start before they are registered (`profile-run.ts`).
  */
 import { randomBytes } from 'node:crypto';
 import { linkSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -36,6 +40,12 @@ export interface LockInfo {
   token?: string;
   /** The running build step's process group, while one runs. */
   pgid?: number;
+  /**
+   * Set while the runner waits on a child it cannot register (the synchronous dependency
+   * copy): if the runner dies then, that child may still be writing and nothing records
+   * it, so the lock is never reclaimed or cleaned automatically (Codex CP1 corrective, C7).
+   */
+  unregisteredChild?: string;
 }
 
 export interface Liveness {
@@ -93,6 +103,8 @@ function isLockInfo(value: unknown): value is LockInfo {
     typeof candidate.runId === 'string' &&
     typeof candidate.startedAt === 'string' &&
     (candidate.token === undefined || typeof candidate.token === 'string') &&
+    (candidate.unregisteredChild === undefined ||
+      typeof candidate.unregisteredChild === 'string') &&
     (candidate.pgid === undefined || Number.isInteger(candidate.pgid))
   );
 }
@@ -124,7 +136,8 @@ function sameLock(a: LockInfo, b: LockInfo): boolean {
     a.runId === b.runId &&
     a.startedAt === b.startedAt &&
     a.token === b.token &&
-    a.pgid === b.pgid
+    a.pgid === b.pgid &&
+    a.unregisteredChild === b.unregisteredChild
   );
 }
 
@@ -160,6 +173,20 @@ export function createExclusive(target: string, content: string): boolean {
   } finally {
     unlinkSync(temporary);
   }
+}
+
+/**
+ * Why a lock that is not live still may not be recovered automatically, or null: its
+ * runner died while a child it could not register may still be writing (C7). A person
+ * checks that no such process runs, then removes the lock by hand.
+ */
+export function needsManualRecovery(lockPath: string, info: LockInfo): string | null {
+  if (info.unregisteredChild === undefined) return null;
+  return (
+    `Profile lock ${lockPath}: its runner, pid ${info.pid} (run ${info.runId}), died during ` +
+    `${info.unregisteredChild}, which may still be writing into its stage; check that no such ` +
+    `process runs, then remove ${lockPath} by hand`
+  );
 }
 
 /** Replaces a stale lock with this run's, inside the reclaim guard. */
@@ -213,6 +240,8 @@ export function acquireLock(
         'Run again with --reclaim-stale to reclaim it.',
     );
   }
+  const manual = needsManualRecovery(lockPath, holder);
+  if (manual) throw new Error(manual);
   beforeReclaim?.();
   reclaim(lockPath, holder, info, liveness);
 }
