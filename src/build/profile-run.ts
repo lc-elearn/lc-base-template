@@ -322,13 +322,18 @@ function runStep(
   signal?.throwIfAborted();
   const fd = openLog(logFile, path.dirname(path.dirname(logFile)));
   return new Promise((resolve, reject) => {
-    const child = spawn('/bin/sh', ['-c', GATE, ...command], {
-      cwd,
-      env,
-      detached: true,
-      stdio: ['pipe', fd, fd],
-    });
-    closeSync(fd);
+    let child: ReturnType<typeof spawn>;
+    try {
+      // POSIX only, like the process groups (`process.kill(-pgid)`) the tool relies on.
+      child = spawn('/bin/sh', ['-c', GATE, ...command], {
+        cwd,
+        env,
+        detached: true,
+        stdio: ['pipe', fd, fd],
+      });
+    } finally {
+      closeSync(fd);
+    }
     child.stdin?.on('error', () => {}); // a step that is already gone cannot read its go
     let killTimer: NodeJS.Timeout | undefined;
     const kill = (sig: NodeJS.Signals) => {
@@ -649,11 +654,20 @@ async function stageAndBuild(
   // The copy's children run synchronously and cannot be registered: until they are done,
   // a dead runner's lock may not be recovered automatically (Codex CP1 corrective, C7).
   lockUpdate(where.lockPath, { ...lock, unregisteredChild: 'the dependency copy' });
+  let copyError: unknown;
   try {
     copyAndCheckDependencies(options, where, report, runDir, stageRoot);
-  } finally {
-    lockUpdate(where.lockPath, lock);
+  } catch (error) {
+    copyError = error;
   }
+  try {
+    lockUpdate(where.lockPath, lock);
+  } catch (error) {
+    // Both are reported: the copy's failure is the cause, not the lock's (review of C7).
+    const cause = copyError ? `${(copyError as Error).message}\n` : '';
+    throw new Error(`${cause}${(error as Error).message}`, { cause: error });
+  }
+  if (copyError) throw copyError;
   report.timings.dependencies = seconds(phase);
   log(`dependencies: ${report.dependencies!.method} (${report.dependencies!.command})`);
   if (report.layoutProblems!.length > 0) {

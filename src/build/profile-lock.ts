@@ -234,14 +234,15 @@ export function acquireLock(
     const runnerAlive = (liveness.isAlive ?? processIsAlive)(holder.pid);
     throw new Error(`Profile lock ${lockPath} is held by ${describeHolder(holder, !runnerAlive)}`);
   }
+  // Before the advice to reclaim: such a lock is never reclaimed (review of C7).
+  const manual = needsManualRecovery(lockPath, holder);
+  if (manual) throw new Error(manual);
   if (!reclaimStale) {
     throw new Error(
       `Profile lock ${lockPath} is stale: ${describeHolder(holder)} is not running. ` +
         'Run again with --reclaim-stale to reclaim it.',
     );
   }
-  const manual = needsManualRecovery(lockPath, holder);
-  if (manual) throw new Error(manual);
   beforeReclaim?.();
   reclaim(lockPath, holder, info, liveness);
 }
@@ -249,7 +250,14 @@ export function acquireLock(
 /** Rewrites this run's own lock (to record or clear its build's process group). */
 export function updateLock(lockPath: string, info: LockInfo): void {
   const holder = readLock(lockPath);
-  if (!holder || holder.runId !== info.runId) {
+  // The run's identity, not only its id: pid, run id, start and token (review of C1).
+  if (
+    !holder ||
+    holder.pid !== info.pid ||
+    holder.runId !== info.runId ||
+    holder.startedAt !== info.startedAt ||
+    holder.token !== info.token
+  ) {
     throw new Error(`Profile lock ${lockPath} is not held by ${info.runId}`);
   }
   const temporary = temporaryNear(lockPath);

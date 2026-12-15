@@ -303,8 +303,9 @@ export interface ResolverInfo {
  * `node_modules/.bin` first, and where Node is not installed it adds a `node` that is Bun;
  * the same filtering as the stage's own `PATH` (`profile-env.ts`) keeps both out, comparing
  * real paths as well as the paths as written. The executable found is then judged by its
- * own real path, which is returned: a `node` linked into the checkout or into any
- * `node_modules` is passed over for the next folder (Codex CP1 corrective, C6).
+ * own real path: a `node` linked into the checkout or into any `node_modules` is passed
+ * over for the next folder (Codex CP1 corrective, C6). The path found is returned and
+ * run, so a shim that reads its own name still works; the probe records the real path.
  */
 export function findNode(pathValue: string | undefined, checkoutRoot: string): string | null {
   const checkoutReal = realOr(checkoutRoot);
@@ -324,7 +325,8 @@ export function findNode(pathValue: string | undefined, checkoutRoot: string): s
     // The binary itself, by its real path (Codex CP1 corrective, C6): a `node` that is a
     // link into the checkout, or to a package's executable (Bun ships one), is skipped.
     if (isInside(real, checkoutReal) || real.split(path.sep).includes('node_modules')) continue;
-    return real;
+    // Run under the name found, not the real path: a shim (Volta) reads its argv0.
+    return candidate;
   }
   return null;
 }

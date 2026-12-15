@@ -180,6 +180,24 @@ describe("the run's report and logs never follow a planted link (Codex CP1 corre
   });
 });
 
+describe('a failing dependency copy keeps its own error (review follow-up to C7)', () => {
+  it('reports why the copy failed even when the lock cannot be updated afterwards', async () => {
+    let calls = 0;
+    const report = await runProfile(
+      setUp({
+        dependencyExec: () => ({ status: 1, stderr: 'disk full' }),
+        lockUpdate: () => {
+          calls += 1;
+          if (calls > 1) throw new Error('lock vanished');
+        },
+      }),
+    );
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('Copying dependencies failed');
+    expect(report.error).toContain('lock vanished');
+  });
+});
+
 // ---------------------------------------------------------------------------------------
 // C7: a real runner, in its own process, killed outright at a chosen point.
 

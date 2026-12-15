@@ -253,3 +253,31 @@ describe('processIsAlive', () => {
     expect(processIsAlive(2 ** 22 + 12345)).toBe(false);
   });
 });
+
+describe('review follow-ups to Codex CP1 corrective C1 and C7', () => {
+  it('updateLock refuses a lock with the same run id but another token', () => {
+    const lock = lockIn();
+    acquireLock(lock, { ...info(11), token: 'aaaa' }, { isAlive: alive });
+    expect(() => updateLock(lock, { ...info(11), token: 'bbbb', pgid: 1 })).toThrow(
+      'is not held by',
+    );
+    expect(readLock(lock)).toEqual({ ...info(11), token: 'aaaa' });
+  });
+
+  it('a lock left during an unregistered copy says to recover it by hand, not with --reclaim-stale', () => {
+    const lock = lockIn();
+    writeFileSync(
+      lock,
+      JSON.stringify({ ...info(2 ** 22 + 9), unregisteredChild: 'the dependency copy' }),
+    );
+    let message = '';
+    try {
+      acquireLock(lock, info(12), { isAlive: (pid) => pid === 12 });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).not.toContain('--reclaim-stale');
+    expect(message).toContain('remove');
+    expect(message).toContain('by hand');
+  });
+});

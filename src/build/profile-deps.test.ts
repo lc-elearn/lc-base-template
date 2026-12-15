@@ -622,6 +622,15 @@ describe('findNode follows no link into the checkout or a package (Codex CP1 cor
     expect(findNode(outside, checkout)).toBeNull();
   });
 
+  it('returns a node linked to an outside binary under its own name, for shims that read argv0', () => {
+    const { checkout } = setUp();
+    const tool = temp('profile-deps-c6-tool-');
+    writeFileSync(join(tool, 'volta-shim'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const bin = temp('profile-deps-c6-bin-');
+    symlinkSync(join(tool, 'volta-shim'), join(bin, 'node'));
+    expect(findNode(bin, checkout)).toBe(join(bin, 'node'));
+  });
+
   it("skips an outside node that is a link into another project's packages", () => {
     const { checkout, real } = setUp();
     const project = temp('profile-deps-c6-project-');
