@@ -22,7 +22,9 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -414,6 +416,63 @@ describe('records are never written or withdrawn through a replaced folder (Code
     expect(snapshot(sibling.variantDir)).toEqual(before);
     expect(report.ok).toBe(false);
     expect(report.error).toContain('was replaced');
+  });
+});
+
+describe('a stage whose root or tmp is replaced is never used again (Codex CP1 corrective-3 E2)', () => {
+  /** verifyServable as a new process sees it. */
+  function freshReader(variantDir: string, runId: string, dist: string): string[] {
+    const module = join(__dirname, 'profile-manifest.ts');
+    const script =
+      `import { verifyServable } from ${JSON.stringify(module)};` +
+      `console.log(JSON.stringify(verifyServable(...JSON.parse(process.argv[1]))));`;
+    const out = execFileSync('bun', ['-e', script, JSON.stringify([variantDir, runId, dist])], {
+      encoding: 'utf8',
+      env: gitEnvFree(process.env),
+    });
+    return JSON.parse(out) as string[];
+  }
+
+  it.each([['root'], ['tmp']])(
+    '%s swapped for a link to the checkout: no later child starts, the checkout is unchanged',
+    async (swapped) => {
+      const options = setUp();
+      // The checkout holds the very bytes the build makes, so only the path can tell.
+      write(options.checkoutRoot, { 'dist/index.html': '<html>' });
+      const before = [...hashTree(options.checkoutRoot, { withDirs: true })];
+      const ran = join(temp('lifecycle-e2-'), 'later-child-ran');
+      const swap = step(
+        "fs.mkdirSync('dist',{recursive:true});fs.writeFileSync('dist/index.html','<html>');" +
+          `fs.renameSync('../${swapped}','../${swapped}.aside');` +
+          `fs.symlinkSync(${JSON.stringify(options.checkoutRoot)}, '../${swapped}')`,
+      );
+      const later = step(
+        `fs.writeFileSync(${JSON.stringify(ran)}, 'yes');` +
+          "fs.writeFileSync('cwdfile','x');" +
+          "fs.writeFileSync(require('path').join(process.env.TMPDIR,'tmpfile'),'x')",
+      );
+      const report = await runProfile({ ...options, steps: [swap, later], afterBuild: [later] });
+      expect([...hashTree(options.checkoutRoot, { withDirs: true })]).toEqual(before);
+      expect(existsSync(ran)).toBe(false);
+      expect(report.ok).toBe(false);
+      expect(report.error).toContain('was replaced');
+      const dist = join(report.stageRoot!, 'dist');
+      expect(verifyServable(report.variantDir, report.runId!, dist)).not.toEqual([]);
+      expect(freshReader(report.variantDir, report.runId!, dist)).not.toEqual([]);
+    },
+  );
+
+  it('a completed stage whose root is later replaced by a matching copy is refused by a fresh reader', async () => {
+    const report = await runProfile(setUp());
+    expect(report.ok).toBe(true);
+    const root = report.stageRoot!;
+    const copy = join(temp('lifecycle-e2-copy-'), 'root');
+    write(copy, { 'dist/index.html': '<html>' });
+    renameSync(root, `${root}.aside`);
+    symlinkSync(copy, root);
+    const dist = join(root, 'dist');
+    expect(verifyServable(report.variantDir, report.runId!, dist)).not.toEqual([]);
+    expect(freshReader(report.variantDir, report.runId!, dist)).not.toEqual([]);
   });
 });
 

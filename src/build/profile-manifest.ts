@@ -36,6 +36,7 @@ import {
   readFileSync,
   readdirSync,
   readlinkSync,
+  realpathSync,
   renameSync,
   unlinkSync,
   writeFileSync,
@@ -328,6 +329,21 @@ export function withdrawCompletion(variantDir: string, runId: string): string | 
  * could be withdrawn. Reads only the disk, so any process judges it alike.
  */
 export function verifyServable(variantDir: string, runId: string, distDir: string): string[] {
+  // The output must be the run's own: dist/ resolves to <variant>/<run>/root/dist through
+  // no link, so a root/ swapped for a matching copy elsewhere is refused (E2).
+  let real: string;
+  try {
+    real = realpathSync(distDir);
+  } catch {
+    return [`${distDir} does not exist`];
+  }
+  const own = path.join(variantDir, runId, 'root', 'dist');
+  if (
+    path.resolve(distDir) !== own ||
+    real !== path.join(realpathSync(variantDir), runId, 'root', 'dist')
+  ) {
+    return [`${distDir} is not this run's own dist/ (${real})`];
+  }
   const built = verifyBuilt(variantDir, runId, distDir);
   if (built.length > 0) return built;
   const lock = `${variantDir}.lock`;

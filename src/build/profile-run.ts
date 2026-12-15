@@ -712,7 +712,15 @@ async function stageAndBuild(
   for (const dir of [path.join(runDir, 'tmp'), path.join(runDir, 'logs')]) mkdirSync(dir);
   Object.assign(report, { runId, runDir, stageRoot });
   // From here on, every record, lock update and release first checks these folders (D2).
-  trust.folders = recordFolders([where.namespace, where.variantDir, runDir]);
+  // root/ is every step's working folder and tmp/ its TMPDIR: recorded too (E2).
+  trust.folders = recordFolders([
+    where.namespace,
+    where.variantDir,
+    runDir,
+    stageRoot,
+    path.join(runDir, 'tmp'),
+    path.join(runDir, 'logs'),
+  ]);
   const assertTrusted = () => {
     const replaced = replacedFolders(trust.folders);
     if (replaced.length > 0) throw new Error(replaced.join('; '));
@@ -780,10 +788,12 @@ async function stageAndBuild(
   for (const [index, step] of (options.steps ?? DEFAULT_STEPS).entries()) {
     log(`step: ${step.join(' ')}`);
     const logFile = path.join(runDir, 'logs', `build-${index}.log`);
+    assertTrusted(); // before a child is given root/ and tmp/ (E2)
     await runStep(step, stageRoot, childEnv, logFile, signal, withSeam(hooks, 'build', index));
   }
   report.timings.build = seconds(phase);
   signal?.throwIfAborted();
+  assertTrusted(); // before dist/ is read through root/ (E2)
   const manifest = distManifest(distDir);
   const notBuild = buildOutputProblems(manifest);
   if (notBuild.length > 0) throw new Error(`The build steps passed but ${notBuild.join('; ')}`);
