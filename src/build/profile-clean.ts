@@ -116,6 +116,17 @@ export function cleaningInProgress(
 export type CleanPhase = 'stale-guard-observed' | 'guarded' | 'checked' | 'moved';
 
 /**
+ * `createExclusive`, only through the base the clean established (Codex CP1 corrective-7,
+ * finding 1). Creating writes a temporary file beside `target` and links it into place, so
+ * even a creation that loses must not happen through a moved or redirected base; and a file
+ * already there is read, and named in advice to a person, only once the base is proven.
+ */
+function createChecked(target: string, content: string, assertBase: () => void): boolean {
+  assertBase();
+  return createExclusive(target, content);
+}
+
+/**
  * Recovers a dead clean's guard inside the recovery guard, or throws.
  *
  * A recoverer that dies holding `.clean.recover` is not recovered automatically (review
@@ -131,7 +142,7 @@ function recoverGuard(
   assertBase: () => void,
 ): void {
   const recovery = `${guard}.recover`;
-  if (!createExclusive(recovery, mine)) {
+  if (!createChecked(recovery, mine, assertBase)) {
     const holder = readGuard(recovery);
     if (holder?.pid != null && isAlive(holder.pid)) {
       throw new Error(`${guard} is being recovered by pid ${holder.pid}; run again later`);
@@ -147,7 +158,7 @@ function recoverGuard(
     }
     assertBase(); // a guard is never removed through a moved or redirected base
     if (current) unlinkSync(guard);
-    if (!createExclusive(guard, mine)) {
+    if (!createChecked(guard, mine, assertBase)) {
       throw new Error(`${guard} was taken by another clean while it was being recovered`);
     }
   } finally {
@@ -169,10 +180,10 @@ function takeCleaningGuard(
     token: randomBytes(8).toString('hex'),
     startedAt: new Date().toISOString(),
   });
-  if (createExclusive(guard, mine)) return mine;
+  if (createChecked(guard, mine, assertBase)) return mine;
   const holder = readGuard(guard);
   if (holder === null) {
-    if (createExclusive(guard, mine)) return mine;
+    if (createChecked(guard, mine, assertBase)) return mine;
     throw new Error(`${namespace} is being cleaned by another run`);
   }
   if (holder.pid === null)

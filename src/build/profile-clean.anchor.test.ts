@@ -339,6 +339,105 @@ describe('profile:clean acts only on the folders it checked (Codex CP1 correctiv
   });
 });
 
+/** A dead clean's guard, as a clean that finds it must recover it. */
+const DEAD_CLEAN = JSON.stringify({ pid: 2 ** 22 + 21, token: 'dead-clean' });
+const DECOY_RECOVERY = 'an unrelated file that happens to have the recovery name';
+
+/** Every entry under `dir`, by relative path, with the bytes of each file. */
+function snapshot(dir: string, prefix = ''): Record<string, string> {
+  const entries: Record<string, string> = {};
+  for (const entry of readdirSync(join(dir, prefix), { withFileTypes: true })) {
+    const relative = join(prefix, entry.name);
+    if (entry.isDirectory()) {
+      entries[`${relative}/`] = '';
+      Object.assign(entries, snapshot(dir, relative));
+    } else entries[relative] = readFileSync(join(dir, relative), 'utf8');
+  }
+  return entries;
+}
+
+/**
+ * A base holding this checkout's namespace and a dead clean's guard, and an unrelated
+ * folder in the checkout with a sentinel, which the base will be redirected to.
+ */
+function setUpStaleGuard() {
+  const staged = setUp();
+  const guard = cleaningGuardPath(staged.namespace);
+  writeFileSync(guard, DEAD_CLEAN);
+  const alternate = join(staged.checkout, 'alternate');
+  mkdirSync(alternate);
+  writeFileSync(join(alternate, 'sentinel'), SENTINEL);
+  const movedBase = `${staged.base}.moved`;
+  made.push(movedBase);
+  // The dead holder is not running; this process is, so nothing else is taken for dead.
+  const isAlive = (pid: number) => pid === process.pid;
+  return { ...staged, guard, alternate, movedBase, isAlive };
+}
+
+describe('recovering a stale guard never creates through a redirected base (Codex CP1 corrective-7, finding 1)', () => {
+  it.each([
+    ['A: no recovery file waits in the redirect', false],
+    ['B: an unrelated file with the recovery name waits in the redirect', true],
+  ])('%s', (_name, decoy) => {
+    const { checkout, base, id, env, alternate, movedBase, isAlive } = setUpStaleGuard();
+    const decoyPath = join(alternate, `${id}.clean.recover`);
+    if (decoy) writeFileSync(decoyPath, DECOY_RECOVERY);
+    const before = snapshot(alternate);
+    const { targets, removeTree } = recordingRemove();
+    const error = attempt(() =>
+      cleanNamespace({
+        checkoutRoot: checkout,
+        env,
+        removeTree,
+        isAlive,
+        onPhase: at('stale-guard-observed', () => swap(base, movedBase, alternate)),
+      }),
+    );
+    // Behaviour first: nothing changed through the redirect, not even for a moment. Soft,
+    // so a failure shows everything the clean left behind, not only the first difference.
+    expect.soft({ calls: recorder.calls, removed: targets }).toEqual({ calls: [], removed: [] });
+    expect.soft(snapshot(alternate)).toEqual(before); // no recovery guard, no temporary file
+    expect.soft(readFileSync(join(alternate, 'sentinel'), 'utf8')).toBe(SENTINEL);
+    if (decoy) expect.soft(readFileSync(decoyPath, 'utf8')).toBe(DECOY_RECOVERY);
+    // The dead clean's guard and the namespace stay where the move put them, for a person.
+    expect.soft(readFileSync(join(movedBase, `${id}.clean`), 'utf8')).toBe(DEAD_CLEAN);
+    expect.soft(existsSync(join(movedBase, `${id}.clean.recover`))).toBe(false);
+    expect.soft(existsSync(join(movedBase, id, 'some-variant', 'BUILD-OK'))).toBe(true);
+    // The diagnostic names the moved base, and advises removing no path it did not verify.
+    expect.soft(error).toContain(`Refusing to clean: ${base}`);
+    expect.soft(error).toContain('a person must recover');
+    expect.soft(error).not.toContain(`remove ${decoyPath}`);
+    expect.soft(error).not.toContain('.clean.recover');
+  });
+
+  it('control: a stale guard is recovered, and every change stays in the base', () => {
+    const { checkout, base, namespace, env, guard, isAlive } = setUpStaleGuard();
+    const { targets, removeTree } = recordingRemove();
+    const result = cleanNamespace({
+      checkoutRoot: checkout,
+      env,
+      removeTree,
+      isAlive,
+      onPhase: at('stale-guard-observed', () => {}),
+    });
+    recorder.on = false;
+    expect(result.removed).toBe(namespace);
+    expect(
+      recorder.calls.some((call) => call.startsWith(`linkSync `) && call.endsWith(guard)),
+    ).toBe(true);
+    const outside = recorder.calls.filter((call) =>
+      call
+        .split(' ')
+        .slice(1)
+        .some((word) => word.startsWith('/') && !word.startsWith(`${base}/`)),
+    );
+    expect(outside).toEqual([]);
+    expect(targets).toHaveLength(1);
+    expect(existsSync(guard)).toBe(false);
+    expect(existsSync(`${guard}.recover`)).toBe(false);
+  });
+});
+
 /** The single `<id>.removing-<token>` folder in `base`. */
 function readdirAside(base: string, id: string): string {
   const names = readdirSync(base).filter((name) => name.startsWith(`${id}.removing-`));
