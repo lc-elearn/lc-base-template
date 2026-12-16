@@ -1556,8 +1556,9 @@ them". 10 tests cover the edges.
   namespace it checked. Every recursive removal, of its own aside copy or a dead clean's,
   first checks again that the base is unchanged, that the folder is the very one it
   checked, directly in the base, this user's, resolving to itself and apart from the
-  checkout, with its token file and no repository. The guard, and a dead clean's guard
-  during recovery, are removed only through that same base. If any of this fails, the
+  checkout, with its token file and no repository. The guard and its recovery guard are
+  created, a guard already there is read and named in an error, and a dead clean's guard
+  is removed during recovery, only through that same base. If any of this fails, the
   clean stops and changes nothing more, keeps what it found, says that a person must
   recover, and names its guard if it had to leave it. A namespace a new run makes after
   the rename is left alone. Other checkouts and parallel variants are not serialised
