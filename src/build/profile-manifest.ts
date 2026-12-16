@@ -329,20 +329,21 @@ export function withdrawCompletion(variantDir: string, runId: string): string | 
  * could be withdrawn. Reads only the disk, so any process judges it alike.
  */
 export function verifyServable(variantDir: string, runId: string, distDir: string): string[] {
-  // The output must be the run's own: dist/ resolves to <variant>/<run>/root/dist through
-  // no link, so a root/ swapped for a matching copy elsewhere is refused (E2).
+  // The output must be the run's own, reached through no link at any level (E2; Codex
+  // CP1 corrective-4, finding 1). The trust anchor is the canonical variant path the
+  // caller gives (namespaceFor resolves the staging base to its real path), never a fresh
+  // resolution of a folder that may have been redirected: the fully resolved dist/ must
+  // equal <variant>/<run>/root/dist exactly. A link at the base, the namespace, the
+  // variant, the run or root/ therefore fails here, before any record is read.
+  const own = path.join(path.resolve(variantDir), runId, 'root', 'dist');
   let real: string;
   try {
     real = realpathSync(distDir);
-  } catch {
-    return [`${distDir} does not exist`];
+  } catch (error) {
+    return [`${distDir} cannot be resolved: ${(error as Error).message}`];
   }
-  const own = path.join(variantDir, runId, 'root', 'dist');
-  if (
-    path.resolve(distDir) !== own ||
-    real !== path.join(realpathSync(variantDir), runId, 'root', 'dist')
-  ) {
-    return [`${distDir} is not this run's own dist/ (${real})`];
+  if (path.resolve(distDir) !== own || real !== own) {
+    return [`${distDir} is not this run's own dist/ reached through no link (it is ${real})`];
   }
   const built = verifyBuilt(variantDir, runId, distDir);
   if (built.length > 0) return built;

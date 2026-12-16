@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -27,7 +35,9 @@ afterEach(() => {
 });
 
 function tree(files: Record<string, string>): string {
-  const root = mkdtempSync(join(tmpdir(), 'profile-manifest-'));
+  // Canonical, as every real caller's paths are (namespaceFor resolves the staging base):
+  // on macOS tmpdir() is under /var, a link to /private/var, which the reader refuses.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'profile-manifest-')));
   made.push(root);
   for (const [path, body] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -381,5 +391,23 @@ describe('special files in build output (Codex CP1 corrective, F6 note)', () => 
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
+  });
+});
+
+describe('verifyServable anchors on the canonical variant path (Codex CP1 corrective-4, finding 1)', () => {
+  it('refuses a variant path reached through a link, before reading any record', () => {
+    const variant = tree({ 'run-1/root/dist/index.html': 'hello' });
+    const alias = join(tree({}), 'alias');
+    symlinkSync(variant, alias);
+    expect(verifyServable(alias, 'run-1', join(alias, 'run-1/root/dist'))[0]).toContain(
+      "is not this run's own dist/ reached through no link",
+    );
+  });
+
+  it('fails closed when dist/ cannot be resolved', () => {
+    const variant = tree({});
+    expect(verifyServable(variant, 'run-1', join(variant, 'run-1/root/dist'))[0]).toContain(
+      'cannot be resolved',
+    );
   });
 });

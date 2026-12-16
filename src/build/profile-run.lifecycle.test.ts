@@ -476,6 +476,66 @@ describe('a stage whose root or tmp is replaced is never used again (Codex CP1 c
   });
 });
 
+describe('a completed stage redirected through an ancestor is never reused (Codex CP1 corrective-4, finding 1)', () => {
+  function freshReader(variantDir: string, runId: string, dist: string): string[] {
+    const module = join(__dirname, 'profile-manifest.ts');
+    const script =
+      `import { verifyServable } from ${JSON.stringify(module)};` +
+      `console.log(JSON.stringify(verifyServable(...JSON.parse(process.argv[1]))));`;
+    const out = execFileSync('bun', ['-e', script, JSON.stringify([variantDir, runId, dist])], {
+      encoding: 'utf8',
+      env: gitEnvFree(process.env),
+    });
+    return JSON.parse(out) as string[];
+  }
+
+  /** A completed run, its reader arguments saved, and both readers agreeing it is servable. */
+  async function completed() {
+    const options = setUp({ dependencyCopy: 'full-copy' });
+    const report = await runProfile(options);
+    expect(report.ok).toBe(true);
+    const args: [string, string, string] = [
+      report.variantDir,
+      report.runId!,
+      join(report.stageRoot!, 'dist'),
+    ];
+    expect(verifyServable(...args)).toEqual([]);
+    expect(freshReader(...args)).toEqual([]);
+    return { options, report, args };
+  }
+
+  /** Moves `folder` into the checkout, byte for byte, and leaves a link in its place. */
+  function redirect(folder: string, checkoutRoot: string): string {
+    const moved = join(checkoutRoot, `moved-${folder.split('/').pop()}`);
+    renameSync(folder, moved);
+    symlinkSync(moved, folder);
+    return moved;
+  }
+
+  it('control: the untouched completed stage stays servable for both readers', async () => {
+    const { args } = await completed();
+    expect(verifyServable(...args)).toEqual([]);
+    expect(freshReader(...args)).toEqual([]);
+  });
+
+  it.each([
+    ['the variant', (report: { variantDir: string; namespace: string }) => report.variantDir],
+    ['the namespace', (report: { variantDir: string; namespace: string }) => report.namespace],
+  ])('refuses it after %s is moved into the checkout and linked back', async (_name, which) => {
+    const { options, report, args } = await completed();
+    redirect(which(report), options.checkoutRoot);
+    expect(verifyServable(...args)).not.toEqual([]);
+    expect(freshReader(...args)).not.toEqual([]);
+  });
+
+  it('refuses it after the staging base is moved into the checkout and linked back', async () => {
+    const { options, args } = await completed();
+    redirect(options.env.PROFILE_BUILD_DIR!, options.checkoutRoot);
+    expect(verifyServable(...args)).not.toEqual([]);
+    expect(freshReader(...args)).not.toEqual([]);
+  });
+});
+
 // ---------------------------------------------------------------------------------------
 // C7: a real runner, in its own process, killed outright at a chosen point.
 
