@@ -27,14 +27,14 @@ export const LEFT_FOR_RECOVERY =
   'nothing was written, withdrawn or released through it: the lock and the run are left for a person to recover';
 
 /**
- * Records the staging base and the namespace (Codex CP1 corrective-5, finding 1). Both
- * paths are the canonical ones the run resolved once at the start (`namespaceFor`), so an
- * ordinary alias such as macOS's /var is already behind them; each must still be its own
- * canonical path here. These paths are never resolved again: a later redirect cannot
- * redefine where the run's staging location is.
+ * Records the staging base and the namespace (Codex CP1 corrective-5, finding 1), or the
+ * base alone (a clean, corrective-6). Each path is a canonical one resolved once at the
+ * start (`namespaceFor`, `cleanNamespace`), so an ordinary alias such as macOS's /var is
+ * already behind it; each must still be its own canonical path here. These paths are
+ * never resolved again: a later redirect cannot redefine where the staging location is.
  */
-export function recordAnchor(base: string, namespace: string): FolderId[] {
-  const anchor = recordFolders([base, namespace]);
+export function recordAnchor(...folders: string[]): FolderId[] {
+  const anchor = recordFolders(folders);
   const problems = anchorProblems(anchor);
   if (problems.length > 0) throw new Error(problems.join('; '));
   return anchor;

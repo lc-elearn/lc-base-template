@@ -61,6 +61,13 @@ import {
   realOrResolved,
   repositoriesIn,
 } from './profile-namespace';
+import {
+  anchorProblems,
+  recordAnchor,
+  recordFolders,
+  replacedFolders,
+  type FolderId,
+} from './profile-folders';
 import { checkoutId, isInside, profileBuildBase } from './profile-stage-paths';
 
 /** Where a clean of `namespace` keeps its guard: beside the namespace, never inside it. */
@@ -121,6 +128,7 @@ function recoverGuard(
   observed: GuardRead,
   mine: string,
   isAlive: (pid: number) => boolean,
+  assertBase: () => void,
 ): void {
   const recovery = `${guard}.recover`;
   if (!createExclusive(recovery, mine)) {
@@ -137,11 +145,13 @@ function recoverGuard(
     if (current && current.text !== observed.text) {
       throw new Error(`${guard} changed while it was being recovered; run again`);
     }
+    assertBase(); // a guard is never removed through a moved or redirected base
     if (current) unlinkSync(guard);
     if (!createExclusive(guard, mine)) {
       throw new Error(`${guard} was taken by another clean while it was being recovered`);
     }
   } finally {
+    assertBase();
     unlinkSync(recovery);
   }
 }
@@ -151,6 +161,7 @@ function takeCleaningGuard(
   namespace: string,
   isAlive: (pid: number) => boolean,
   onPhase: (phase: CleanPhase) => void,
+  assertBase: () => void,
 ): string {
   const guard = cleaningGuardPath(namespace);
   const mine = JSON.stringify({
@@ -168,7 +179,7 @@ function takeCleaningGuard(
     throw new Error(`${guard} is unreadable; remove it by hand if no clean runs`);
   if (isAlive(holder.pid)) throw new Error(`${namespace} is being cleaned by pid ${holder.pid}`);
   onPhase('stale-guard-observed');
-  recoverGuard(guard, holder, mine, isAlive);
+  recoverGuard(guard, holder, mine, isAlive, assertBase);
   return mine;
 }
 
@@ -286,6 +297,44 @@ function writeProvenance(namespace: string, token: string): void {
 }
 
 /**
+ * The refusal of a clean that can no longer prove it is acting on what it checked (Codex
+ * CP1 corrective-6, finding 1): it changes nothing more, and says what a person must do.
+ */
+function refusal(problems: readonly string[]): Error {
+  return new Error(
+    `Refusing to clean: ${problems.join('; ')}. Nothing more was written, renamed or ` +
+      `removed: a person must recover, by checking that no clean or run is in progress ` +
+      `and then putting back or removing the moved folders by hand`,
+  );
+}
+
+/** A folder the clean checked and may remove, with the token its provenance must hold. */
+interface RemovalTarget {
+  folder: FolderId;
+  token: string;
+}
+
+/**
+ * Why `target` may not be removed now, re-checked right before its recursive removal:
+ * the base is still the one the clean established; the folder is still the very folder
+ * it checked (identity carried across the rename), a real folder directly in the base;
+ * this user's, resolving to itself and apart from the checkout (`asideProblems`).
+ */
+function removalProblems(
+  target: FolderId,
+  base: readonly FolderId[],
+  checkoutReal: string,
+  uid: number | undefined,
+): string[] {
+  const moved = [...anchorProblems(base), ...replacedFolders([target])];
+  if (moved.length > 0) return moved;
+  if (path.dirname(target.path) !== base[0].path) {
+    return [`${target.path} is not directly in ${base[0].path}`];
+  }
+  return asideProblems(target.path, checkoutReal, uid);
+}
+
+/**
  * Removes this checkout's namespace, and nothing else. Refuses while a run is live, and
  * refuses any tree that holds a repository (Codex CP1 corrective, C2). It removes exactly
  * the folders it validated: its own aside copy, and dead cleans' copies that carry their
@@ -317,10 +366,26 @@ export function cleanNamespace({
     const problems = namespaceProblems(namespace, checkoutReal, { uid });
     if (problems.length > 0) throw new Error(`Refusing to clean: ${problems.join('; ')}`);
   }
-  const mine = takeCleaningGuard(namespace, liveness.isAlive ?? processIsAlive, onPhase);
+  const guard = cleaningGuardPath(namespace);
+  // The base as established here, canonical and by identity, before the guard is taken:
+  // nothing is written, renamed or removed once it has moved or been redirected
+  // (Codex CP1 corrective-6, finding 1).
+  const baseAnchor = recordAnchor(base);
+  const assertAnchored = (anchor: readonly FolderId[]) => {
+    const problems = anchorProblems(anchor);
+    if (problems.length > 0) throw refusal(problems);
+  };
+  const assertBase = () => assertAnchored(baseAnchor);
+  const mine = takeCleaningGuard(
+    namespace,
+    liveness.isAlive ?? processIsAlive,
+    onPhase,
+    assertBase,
+  );
   const token = (JSON.parse(mine) as { token: string }).token;
   let removed: string | null = null;
   const kept: string[] = [];
+  let failed: Error | undefined;
   try {
     onPhase('guarded');
     // Sampled again under the guard: a clean that won meanwhile may have removed it (R7).
@@ -331,28 +396,59 @@ export function cleanNamespace({
       assertNoLiveRun(namespace, liveness);
       assertNoRepositoryIn(namespace);
     }
+    // The namespace as validated under the guard, by identity: it is this very folder that
+    // gets the provenance, is renamed and is removed, or nothing is.
+    const checked = stillThere ? recordFolders([namespace]) : [];
+    assertAnchored([...baseAnchor, ...checked]);
     onPhase('checked');
-    const toRemove: string[] = [];
+    const toRemove: RemovalTarget[] = [];
     for (const { dir, token: theirs } of asideCandidates(base, id)) {
       const unsafe = asideProblems(dir, checkoutReal, uid);
       if (unsafe.length > 0) throw new Error(`Refusing to clean: ${unsafe.join('; ')}`);
-      if (asideUnproven(dir, theirs) === null) toRemove.push(dir);
-      else kept.push(dir);
+      if (asideUnproven(dir, theirs) === null) {
+        toRemove.push({ folder: recordFolders([dir])[0], token: theirs });
+      } else kept.push(dir);
     }
     if (stillThere) {
+      assertAnchored([...baseAnchor, ...checked]);
       writeProvenance(namespace, token);
+      assertAnchored([...baseAnchor, ...checked]);
       const own = `${namespace}.removing-${token}`;
       renameSync(namespace, own);
       onPhase('moved');
       removed = namespace;
+      // A rename keeps the folder's identity: the aside is the namespace that was checked.
+      const ownFolder: FolderId = { ...checked[0], path: own };
       // Checked again once out of reach of new runs: anything put in meanwhile is kept.
-      if (asideUnproven(own, token) === null) toRemove.push(own);
+      assertBase();
+      if (asideUnproven(own, token) === null) toRemove.push({ folder: ownFolder, token });
       else kept.push(own);
     }
-    for (const dir of toRemove) removeTree(dir);
+    for (const target of toRemove) {
+      // Every recursive removal re-checks its target first: base, identity, location.
+      const problems = removalProblems(target.folder, baseAnchor, checkoutReal, uid);
+      if (problems.length > 0) throw refusal(problems);
+      if (asideUnproven(target.folder.path, target.token) !== null) {
+        kept.push(target.folder.path);
+        continue;
+      }
+      removeTree(target.folder.path);
+    }
+  } catch (error) {
+    failed = error as Error;
+    throw error;
   } finally {
-    const guard = cleaningGuardPath(namespace);
-    if (readGuard(guard)?.text === mine) unlinkSync(guard);
+    // The guard is removed only through the base the clean established; otherwise it is
+    // left, and the error says so.
+    const moved = anchorProblems(baseAnchor);
+    if (moved.length === 0) {
+      if (readGuard(guard)?.text === mine) unlinkSync(guard);
+    } else if (failed) {
+      failed.message += ` The clean's guard ${guard} is left in place.`;
+    } else {
+      // eslint-disable-next-line no-unsafe-finally -- the clean must not report success
+      throw refusal([...moved, `the clean's guard ${guard} is left in place`]);
+    }
   }
   return { removed, kept };
 }
