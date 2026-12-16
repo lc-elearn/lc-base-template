@@ -1511,11 +1511,29 @@ them". 10 tests cover the edges.
   checks them before each step starts, after it ends, before `dist/` is read and before
   every record, report, lock update and release: if a
   step or anything else replaced one, by a link or another folder, the run fails and
-  nothing is written, withdrawn or released through it. `report.json` and the step logs are written only into the run's own
+  nothing is written, withdrawn or released through it. Before it takes its lock, the run
+  also records its anchor: the staging base and the namespace by identity, at the
+  canonical paths `namespaceFor` resolved once at the start (an ordinary alias such as
+  macOS's `/var` is already behind them, and they are never resolved again). Moving the
+  whole base keeps every folder below it the same folder, and redirecting a parent of
+  the base keeps even the base's identity; only the anchor shows either. So before the
+  previous run is invalidated, and before every lock update, record, report, withdrawal
+  and release, both must still be the same folders at the same canonical path. If not,
+  the run fails and changes nothing at all: the lock and the run are left for a person,
+  who checks that no step still runs and then removes the moved tree and the link by
+  hand. A folder replaced below a trusted namespace still has its lock released, as
+  above. `report.json` and the step logs are written only into the run's own
   real folders, through exclusively created files, so a link a step planted is refused,
   never followed. SIGINT,
   SIGTERM and SIGHUP kill the running step's process group (`src/build/profile-lock.ts`,
-  `src/build/profile-run.ts`).
+  `src/build/profile-run.ts`, `src/build/profile-folders.ts`).
+- **What the steps are trusted with:** the steps are this repository's own commands
+  (`bun run build`, the browser suite), and a process group is not a sandbox. The checks
+  above cover the runner's own writes and when each step may start; a descendant that a
+  step deliberately detaches into another process group or session outlives the kill,
+  is not recorded in the lock, and can write wherever its user can. No supported command
+  does that. Filtering the environment (above) narrows what a step is told, not where
+  it can write.
 - **Cleaning:** `profile:clean` holds `<base>/<checkout-id>.clean`, beside the namespace
   and never inside it, for its whole duration: it refuses while any run, build process
   group or reclaim is live, renames the namespace aside in one step and deletes the copy,
@@ -1561,9 +1579,14 @@ them". 10 tests cover the edges.
   (`src/build/profile-run.lifecycle.test.ts`).
 - **Tailwind:** `src/index.css` and `src/debug.css` carry `@source not "../profiles";`,
   so a profile's lesson text never changes the Spanish CSS (pinned by
-  `src/build/profile-css.test.ts`; the isolation command proves it with a build and a
-  control that fails without the line). The probe class in the isolation script is
-  assembled at run time: Tailwind scans `scripts/` too, and a class written out there
+  `src/build/profile-css.test.ts`). The isolation command proves it with two profile runs
+  of their own (`src/build/profile-tailwind-probe.ts`): one whose steps write a probe
+  lesson under `profiles/` and build, which must equal the ordinary build byte for byte,
+  and a control whose steps also remove the line from both stylesheets, which must put
+  the probe into the CSS (its edit fails if a sheet has no such line). Every step runs
+  under the run's lock, inside the folders it checks; a completed run is only read,
+  while `verifyServable` accepts it, and never written into or rebuilt. The probe class
+  is assembled at run time: Tailwind scans `scripts/` too, and a class written out there
   ships in every course's `main-*.css`.
 
 ### markdown-it — the docs hub's renderer _(buildlist 18, spec §14)_
