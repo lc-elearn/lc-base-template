@@ -76,8 +76,16 @@ import {
   updateLock,
   type LockInfo,
 } from './profile-lock';
-import { recordFolders, replacedFolders, type Trust } from './profile-folders';
-import { writeFileThroughTemporary } from './profile-isolation-safety';
+import {
+  anchorProblems,
+  assertTrust,
+  LEFT_FOR_RECOVERY,
+  recordAnchor,
+  recordFolders,
+  trustProblems,
+  type Trust,
+} from './profile-folders';
+import { writeRunReport } from './profile-isolation-safety';
 import {
   buildOutputProblems,
   distManifest,
@@ -96,13 +104,7 @@ import {
   ensureNamespace,
   realOrResolved,
 } from './profile-namespace';
-import {
-  checkoutId,
-  isInside,
-  profileBuildBase,
-  runDirName,
-  variantId,
-} from './profile-stage-paths';
+import { checkoutId, profileBuildBase, runDirName, variantId } from './profile-stage-paths';
 import type { ProfileDefinition } from './profiles';
 
 type Env = Record<string, string | undefined>;
@@ -442,6 +444,7 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
     timings: {},
   };
   const started = now();
+  const trust: Trust = { anchor: [], folders: [] };
   const lock: LockInfo = {
     pid: process.pid,
     runId: runDirName(started, process.pid),
@@ -455,19 +458,22 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
     assertStagingLocation(where.lexicalBase, where.checkoutReal);
     ensureNamespace(where.base, path.basename(where.namespace), where.checkoutReal);
     assertStagingLocation(where.variantDir, where.checkoutReal);
+    // From here on nothing is changed through a base or namespace that moved (corrective-5, 1).
+    trust.anchor = recordAnchor(where.base, where.namespace);
     acquireLock(where.lockPath, lock, { reclaimStale: options.reclaimStale });
   } catch (error) {
     report.error = (error as Error).message;
     return report;
   }
-  const trust: Trust = { folders: [] };
   try {
     const paused = options.afterLockAcquired?.();
     if (paused) await paused; // only a test's pause yields here
     const cleaner = cleaningInProgress(where.namespace);
     if (cleaner !== null) throw new Error(`${where.namespace} is being cleaned by pid ${cleaner}`);
-    // After the guard check, before any change: still our lock, in the current namespace.
+    // After the guard check, before any change: still our lock, in the current namespace,
+    // which is still where the run began (reading the lock changes nothing; corrective-5, 1).
     assertOwnLock(where.lockPath, lock);
+    assertTrust(trust);
     await stageAndBuild(options, where, lock, report, log, trust);
     report.ok = true;
   } catch (error) {
@@ -485,30 +491,6 @@ export async function runProfile(options: RunProfileOptions): Promise<RunReport>
 function fail(report: RunReport, message: string): void {
   report.ok = false;
   report.error = report.error ? `${report.error}\n${message}` : message;
-}
-
-/**
- * Writes the run's report.json without following anything a step planted (Codex CP1
- * corrective, C4): the run folder must be a real folder, reached through no link, inside
- * the namespace; the report goes to an exclusively created temporary file that is then
- * renamed over the name, and a link at the name is refused, so neither a symbolic nor a
- * hard link at `report.json` carries the write anywhere else.
- */
-function writeRunReport(runDir: string, namespace: string, report: RunReport): void {
-  const stat = lstatSync(runDir);
-  const real = realpathSync(runDir);
-  if (
-    stat.isSymbolicLink() ||
-    !stat.isDirectory() ||
-    real !== runDir ||
-    !isInside(real, realpathSync(namespace))
-  ) {
-    throw new Error(`${runDir} is not a real folder inside ${namespace}`);
-  }
-  writeFileThroughTemporary(
-    path.join(runDir, 'report.json'),
-    `${JSON.stringify(report, null, 2)}\n`,
-  );
 }
 
 /**
@@ -542,9 +524,11 @@ function finalise(
 ): void {
   // Nothing is written, withdrawn or released through a folder that was replaced (D2).
   const trusted = (): boolean => {
-    const replaced = replacedFolders(trust.folders);
-    if (replaced.length === 0) return true;
-    const why = `${replaced.join('; ')}: nothing is written, withdrawn or released through it`;
+    const problems = trustProblems(trust).join('; ');
+    if (problems === '') return true;
+    const why = problems.includes(LEFT_FOR_RECOVERY)
+      ? problems
+      : `${problems}: nothing is written, withdrawn or released through it`;
     if (!report.error?.includes(why)) fail(report, why);
     return false;
   };
@@ -585,11 +569,11 @@ function finalise(
     options.onFinalise?.();
   } finally {
     // A completed run's release is its proof (D1); a failed run's lock is just removed.
-    // The lock lives in the namespace: through a replaced namespace nothing is released;
-    // with a replaced variant (the run has failed) the lock is removed, but no proof is
-    // written into the variant (D2).
+    // The lock lives in the namespace: through a moved or replaced base or namespace nothing
+    // is released (corrective-5, 1); with a replaced variant (the run has failed) the lock is
+    // removed, but no proof is written into the variant (D2).
     const allTrusted = trusted();
-    const namespaceTrusted = replacedFolders(trust.folders.slice(0, 1)).length === 0;
+    const namespaceTrusted = anchorProblems(trust.anchor).length === 0;
     // Set the moment the lock is moved: from then on the variant may be a next run's
     // or a clean's, and this run changes nothing more anywhere (Codex CP1 corrective-3,
     // E1). Its failure is then only in the report it returns.
@@ -671,6 +655,7 @@ async function stageAndBuild(
   const runId = lock.runId;
   let phase = performance.now();
   // Invalidate first: once this returns, no older output of this variant is servable.
+  assertTrust(trust);
   if (existsSync(where.variantDir)) {
     assertStagingLocation(where.variantDir, where.checkoutReal);
     assertRemovable(where.variantDir, where.namespace);
@@ -693,10 +678,7 @@ async function stageAndBuild(
     path.join(runDir, 'tmp'),
     path.join(runDir, 'logs'),
   ]);
-  const assertTrusted = () => {
-    const replaced = replacedFolders(trust.folders);
-    if (replaced.length > 0) throw new Error(replaced.join('; '));
-  };
+  const assertTrusted = () => assertTrust(trust);
   const repository = findRepositoryAbove(stageRoot);
   if (repository) throw new Error(`There is a repository above the stage: ${repository}`);
 

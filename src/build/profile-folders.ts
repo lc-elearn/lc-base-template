@@ -3,7 +3,7 @@
  * corrective-2 D2 and corrective-3 E2). Moved out of `profile-run.ts` unchanged, to keep
  * that file under the repository's 800-line limit.
  */
-import { lstatSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 
 /** A folder the run made, by identity: replacing it (a link, another folder) changes it. */
 export interface FolderId {
@@ -12,9 +12,59 @@ export interface FolderId {
   ino: number;
 }
 
-/** The folders a run made, so its later writes can check they are still the same (D2). */
+/**
+ * What a run checks before it changes anything (D2; Codex CP1 corrective-5, finding 1):
+ * `anchor` is the staging base and the namespace as the run established them, `folders`
+ * the folders it made below them.
+ */
 export interface Trust {
+  anchor: FolderId[];
   folders: FolderId[];
+}
+
+/** The message every anchor problem ends with: the run has stopped touching anything. */
+export const LEFT_FOR_RECOVERY =
+  'nothing was written, withdrawn or released through it: the lock and the run are left for a person to recover';
+
+/**
+ * Records the staging base and the namespace (Codex CP1 corrective-5, finding 1). Both
+ * paths are the canonical ones the run resolved once at the start (`namespaceFor`), so an
+ * ordinary alias such as macOS's /var is already behind them; each must still be its own
+ * canonical path here. These paths are never resolved again: a later redirect cannot
+ * redefine where the run's staging location is.
+ */
+export function recordAnchor(base: string, namespace: string): FolderId[] {
+  const anchor = recordFolders([base, namespace]);
+  const problems = anchorProblems(anchor);
+  if (problems.length > 0) throw new Error(problems.join('; '));
+  return anchor;
+}
+
+/**
+ * Why the anchor is no longer the run's staging location: either folder replaced (gone, a
+ * link, another folder), or reached through a different canonical path. Moving the whole
+ * base keeps every folder below it the same folder by identity, and redirecting a parent
+ * of the base keeps even the base's identity: only the canonical path shows those.
+ */
+export function anchorProblems(anchor: readonly FolderId[]): string[] {
+  return anchor.flatMap((folder) => {
+    const replaced = replacedFolders([folder]);
+    if (replaced.length > 0) return replaced;
+    try {
+      const real = realpathSync(folder.path);
+      if (real === folder.path) return [];
+      return [`${folder.path} is now reached as ${real}: the staging location was redirected`];
+    } catch (error) {
+      return [`${folder.path} cannot be resolved: ${(error as Error).message}`];
+    }
+  });
+}
+
+/** Every reason the run may no longer act: the anchor first, then the folders it made. */
+export function trustProblems(trust: Trust): string[] {
+  const anchor = anchorProblems(trust.anchor);
+  if (anchor.length > 0) return [`${anchor.join('; ')}: ${LEFT_FOR_RECOVERY}`];
+  return replacedFolders(trust.folders);
 }
 
 export function recordFolders(paths: readonly string[]): FolderId[] {
@@ -43,4 +93,10 @@ export function replacedFolders(folders: readonly FolderId[]): string[] {
     }
     return [`${folder} was replaced after the run made it`];
   });
+}
+
+/** Throws every reason the run may no longer act (`trustProblems`). */
+export function assertTrust(trust: Trust): void {
+  const problems = trustProblems(trust);
+  if (problems.length > 0) throw new Error(problems.join('; '));
 }

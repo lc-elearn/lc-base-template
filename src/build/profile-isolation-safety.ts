@@ -32,6 +32,8 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { repositoriesIn } from './profile-namespace';
+import type { RunReport } from './profile-run';
+import { isInside } from './profile-stage-paths';
 
 /** The marker that says this tool made an evidence folder. */
 export const EVIDENCE_OWNER_FILE = '.profile-isolation-evidence';
@@ -233,4 +235,28 @@ export async function runIsolationLifecycle({
     };
   }
   return { failure, cleanupProblem: undefined };
+}
+
+/**
+ * Writes the run's report.json without following anything a step planted (Codex CP1
+ * corrective, C4): the run folder must be a real folder, reached through no link, inside
+ * the namespace; the report goes to an exclusively created temporary file that is then
+ * renamed over the name, and a link at the name is refused, so neither a symbolic nor a
+ * hard link at `report.json` carries the write anywhere else.
+ */
+export function writeRunReport(runDir: string, namespace: string, report: RunReport): void {
+  const stat = lstatSync(runDir);
+  const real = realpathSync(runDir);
+  if (
+    stat.isSymbolicLink() ||
+    !stat.isDirectory() ||
+    real !== runDir ||
+    !isInside(real, realpathSync(namespace))
+  ) {
+    throw new Error(`${runDir} is not a real folder inside ${namespace}`);
+  }
+  writeFileThroughTemporary(
+    path.join(runDir, 'report.json'),
+    `${JSON.stringify(report, null, 2)}\n`,
+  );
 }
