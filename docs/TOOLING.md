@@ -1519,9 +1519,10 @@ them". 10 tests cover the edges.
   the base keeps even the base's identity; only the anchor shows either. So before the
   previous run is invalidated, and before every lock update, record, report, withdrawal
   and release, both must still be the same folders at the same canonical path. If not,
-  the run fails and changes nothing at all: the lock and the run are left for a person,
-  who checks that no step still runs and then removes the moved tree and the link by
-  hand. A folder replaced below a trusted namespace still has its lock released, as
+  the run fails and changes nothing at all. Recovery may be needed: if the staging
+  folder was moved or redirected, a person checks that no step still runs and then puts
+  back or removes the moved tree and the link by hand; a namespace that a newer run or a
+  clean now holds is theirs and is left alone. A folder replaced below a trusted namespace still has its lock released, as
   above. `report.json` and the step logs are written only into the run's own
   real folders, through exclusively created files, so a link a step planted is refused,
   never followed. SIGINT,
@@ -1547,7 +1548,19 @@ them". 10 tests cover the edges.
   into the namespace; a dead clean's aside copy is removed only with the exact
   `<checkout-id>.removing-<token>` name, the matching token file, this user's real
   folder and no repository inside, and is otherwise kept and reported. A clean removes
-  exactly the folders it checked, so one that appears later is kept. Other checkouts and parallel variants are not serialised
+  exactly the folders it checked, so one that appears later is kept. Like a run, a clean
+  records where it acts before it acts: the staging base, canonical and by identity,
+  before it takes its guard, and the namespace by identity once it has validated it
+  under the guard. Its token is written and the namespace renamed only while both are
+  unchanged; the rename keeps the folder's identity, so the aside copy is known to be the
+  namespace it checked. Every recursive removal, of its own aside copy or a dead clean's,
+  first checks again that the base is unchanged, that the folder is the very one it
+  checked, directly in the base, this user's, resolving to itself and apart from the
+  checkout, with its token file and no repository. The guard, and a dead clean's guard
+  during recovery, are removed only through that same base. If any of this fails, the
+  clean stops and changes nothing more, keeps what it found, says that a person must
+  recover, and names its guard if it had to leave it. A namespace a new run makes after
+  the rename is left alone. Other checkouts and parallel variants are not serialised
   (`src/build/profile-clean.ts`).
 - **Proof:** `bun run profile:isolation` runs the plan's §3.7 checks with real builds in
   the current mode and base and prints a JSON report (equivalence with an ordinary build,
