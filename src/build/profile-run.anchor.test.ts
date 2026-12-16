@@ -156,7 +156,7 @@ function expectUntouchedAndRefused(report: Awaited<ReturnType<typeof runProfile>
   recorder.on = false;
   expect(recorder.calls).toEqual([]);
   expect(report.ok).toBe(false);
-  expect(report.error).toContain('the lock and the run are left for a person to recover');
+  expect(report.error).toContain('Recovery may be needed');
   const args: [string, string, string] = [
     report.variantDir,
     report.runId!,
@@ -285,9 +285,30 @@ describe('a run never acts through a moved or redirected staging location (Codex
     recorder.on = false;
     expect(recorder.calls).toEqual([]);
     expect(report.ok).toBe(false);
-    expect(report.error).toContain('the lock and the run are left for a person to recover');
+    expect(report.error).toContain('Recovery may be needed');
     expect(readFileSync(join(movedRun, 'RELEASED'), 'utf8')).toContain(first.runId!);
     expect(existsSync(join(movedRun, 'root', 'dist', 'index.html'))).toBe(true);
+  });
+
+  it("a run displaced by a clean and a successor: recovery may be needed, the successor's state is left alone", async () => {
+    const options = setUp(temp('anchor-base-'));
+    const { namespace } = namespaceFor(options);
+    const successorLock = join(namespace, 'successor.lock');
+    const report = await runProfile({
+      ...options,
+      afterLockAcquired: () => {
+        // A clean took the namespace away; a successor made a new one and holds a lock in it.
+        renameSync(namespace, join(temp('anchor-cleaned-'), 'gone'));
+        mkdirSync(namespace);
+        writeFileSync(successorLock, 'successor');
+      },
+    });
+    expect(report.ok).toBe(false);
+    expect(report.error).toContain('no longer holds');
+    expect(report.error).toContain('Recovery may be needed');
+    expect(report.error).toContain('is theirs and is left alone');
+    expect(report.error).not.toContain('left for a person to recover');
+    expect(readFileSync(successorLock, 'utf8')).toBe('successor');
   });
 
   it('control: only the variant (below a trusted namespace) replaced: the lock is still released', async () => {

@@ -22,9 +22,15 @@ export interface Trust {
   folders: FolderId[];
 }
 
-/** The message every anchor problem ends with: the run has stopped touching anything. */
+/**
+ * The message every anchor problem ends with: the run has stopped touching anything. It
+ * says recovery MAY be needed, and never asks a person to remove what a newer run or a
+ * clean now holds (Codex CP1 corrective-6, low finding 1).
+ */
 export const LEFT_FOR_RECOVERY =
-  'nothing was written, withdrawn or released through it: the lock and the run are left for a person to recover';
+  'nothing was written, withdrawn or released through it. Recovery may be needed: if the ' +
+  'staging folder was moved or redirected, a person puts back or removes the moved tree by ' +
+  'hand; a namespace that a newer run or a clean now holds is theirs and is left alone';
 
 /**
  * Records the staging base and the namespace (Codex CP1 corrective-5, finding 1), or the
