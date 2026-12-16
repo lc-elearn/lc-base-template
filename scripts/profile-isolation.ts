@@ -42,7 +42,6 @@ import { buildBase } from '../src/build/build-base';
 import { isDebugRequested } from '../src/build/build-entries';
 import { compareDist } from '../src/build/dist-compare';
 import { collectLangTags } from '../src/build/lang-collect';
-import { stageEnv } from '../src/build/profile-env';
 import {
   ordinaryCleanupTargets,
   deliverReport,
@@ -53,7 +52,6 @@ import {
 } from '../src/build/profile-isolation-safety';
 import {
   expectedLangMapText,
-  findNeedles,
   langMapTags,
   leakageFindings,
   rootStateManifest,
@@ -105,6 +103,7 @@ import {
   type RunReport,
 } from '../src/build/profile-run';
 import { profileById } from '../src/build/profiles';
+import { runTailwindProbe } from '../src/build/profile-tailwind-probe';
 
 interface CheckResult extends Verdict {
   name: string;
@@ -511,53 +510,16 @@ async function failedBuildCheck(): Promise<void> {
 const PROBE_VALUE = ['7', '77rem'].join('.');
 const PROBE = ['mt', `[${PROBE_VALUE}]`].join('-');
 
-function rebuild(staged: Staged): Manifest {
-  const stageRoot = staged.report.stageRoot!;
-  const childEnv = stageEnv(env, {
-    profile: staged.report.profile,
-    tmpDir: path.join(staged.report.runDir!, 'tmp'),
-    distDir: path.join(stageRoot, 'dist'),
-    checkoutRoot,
-  });
-  const result = spawnSync('bun', ['run', 'build'], {
-    cwd: stageRoot,
-    env: childEnv,
-    encoding: 'utf8',
-  });
-  if (result.status !== 0) {
-    throw new Error(`tailwind rebuild failed:\n${result.stdout}${result.stderr}`);
-  }
-  return distManifest(path.join(stageRoot, 'dist'));
-}
-
-function cssProbeFiles(stageRoot: string): string[] {
-  const dist = path.join(stageRoot, 'dist');
-  return [...findNeedles(dist, [PROBE_VALUE]).values()][0].filter((file) => file.endsWith('.css'));
-}
-
 async function tailwindCheck(ordinary: Manifest): Promise<void> {
-  const staged = await stage(ltrEs, 'tailwind');
-  const stageRoot = staged.report.stageRoot!;
-  const probeFile = path.join(
-    stageRoot,
-    'profiles/zz-probe/lo-config/lo-00-example/blocks/00-intro/block.json',
+  // Each variant is a live, guarded run of its own: its probe write, stylesheet edit and
+  // build are registered steps under the run's lock, and a completed run is only read
+  // (Codex CP1 corrective-5, finding 2).
+  const result = await runTailwindProbe(
+    (_variant, steps) => runProfile(runOptions(ltrEs, { steps })),
+    { className: PROBE, value: PROBE_VALUE },
   );
-  mkdirSync(path.dirname(probeFile), { recursive: true });
-  writeFileSync(
-    probeFile,
-    JSON.stringify({ type: 'intro', content: { text: [`<p class="${PROBE}">x</p>`] } }),
-  );
-  const withTree = rebuild(staged);
-  const probeWithTree = cssProbeFiles(stageRoot);
-  for (const sheet of ['src/index.css', 'src/debug.css']) {
-    const file = path.join(stageRoot, sheet);
-    writeFileSync(file, readFileSync(file, 'utf8').replace('@source not "../profiles";', ''));
-  }
-  rebuild(staged);
-  record(
-    'tailwind',
-    tailwindVerdict({ ordinary, withTree, probeWithTree, probeControl: cssProbeFiles(stageRoot) }),
-  );
+  save('staged-tailwind-with-tree', result.withTree);
+  record('tailwind', tailwindVerdict({ ordinary, ...result }));
 }
 
 // ---------------------------------------------------------------------------------------
