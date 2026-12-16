@@ -1,5 +1,13 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -339,6 +347,27 @@ describe('releaseInto after the move (Codex CP1 corrective-3 E1)', () => {
     expect(
       releaseInto(lock, { ...info(11), token: 'mine' }, proof, () => rmSync(proof)),
     ).toBeNull();
+    expect(existsSync(lock)).toBe(false);
+  });
+});
+
+describe('releaseInto when its proof cannot be read back (Codex CP1 corrective-4, finding 2)', () => {
+  it('counts the release as done, says why it could not confirm it, and changes nothing', () => {
+    const lock = lockIn();
+    const proof = join(lock, '..', 'RELEASED');
+    acquireLock(lock, { ...info(11), token: 'mine' }, { isAlive: alive });
+    const notes: string[] = [];
+    const result = releaseInto(
+      lock,
+      { ...info(11), token: 'mine' },
+      proof,
+      () => chmodSync(proof, 0o000),
+      (message) => notes.push(message),
+    );
+    chmodSync(proof, 0o644);
+    expect(result).toBeNull();
+    expect(notes[0]).toContain('could not be read back');
+    expect(readLock(proof)).toEqual({ ...info(11), token: 'mine' });
     expect(existsSync(lock)).toBe(false);
   });
 });

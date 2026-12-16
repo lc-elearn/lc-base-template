@@ -304,9 +304,12 @@ export function releaseOwnLock(lockPath: string, info: LockInfo): string | null 
  * at once, so a next run or a clean may take the variant over straight away; from then on
  * this function changes nothing anywhere. It reads its proof back once: if that is gone
  * (a later run or clean already removed this run's folder) the release still happened;
- * if it is not this run's lock (one replaced ours in the instant between the check and
- * the rename) the release fails and the file is left where it is, never moved or deleted
- * on the guess that it is this run's. Every failure comes back as a reason, never thrown.
+ * if it cannot be read (Codex CP1 corrective-4, finding 2) the release still happened
+ * too, and `note` is told why it could not be confirmed, so the run's outcome agrees with
+ * what any reader later finds; if it is not this run's lock (one replaced ours in the
+ * instant between the check and the rename) the release fails and the file is left where
+ * it is, never moved or deleted on the guess that it is this run's. Every failure comes
+ * back as a reason, never thrown.
  */
 export function releaseInto(
   lockPath: string,
@@ -314,6 +317,8 @@ export function releaseInto(
   proof: string,
   /** Test seam: called right after the lock is moved, before anything else. */
   afterMove: () => void = () => {},
+  /** Told when the release happened but its proof could not be read back to confirm it. */
+  note: (message: string) => void = () => {},
 ): string | null {
   const prefix = `Profile lock ${lockPath} was not released:`;
   try {
@@ -329,7 +334,9 @@ export function releaseInto(
   try {
     moved = readLock(proof);
   } catch (error) {
-    return `${prefix} what it moved to ${proof} cannot be read: ${(error as Error).message}`;
+    // The rename committed the release; only its confirmation failed (finding 2).
+    note(`${proof} could not be read back to confirm the release: ${(error as Error).message}`);
+    return null;
   }
   if (moved === null || sameOwner(moved, info)) return null;
   return (

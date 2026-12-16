@@ -166,6 +166,11 @@ export interface RunReport {
   /** Seconds per phase. */
   timings: Record<string, number>;
   error?: string;
+  /**
+   * Set when the release happened (the lock was moved to its proof) but the proof could
+   * not be read back to confirm it; the run still succeeded (Codex CP1 corrective-4, 2).
+   */
+  releaseNote?: string;
   /** The signal that stopped the run, if one did. */
   aborted?: string;
 }
@@ -592,10 +597,16 @@ function finalise(
     const released = !namespaceTrusted
       ? null
       : allTrusted && report.ok && report.runId
-        ? releaseInto(where.lockPath, lock, path.join(report.runDir!, RELEASE_FILE), () => {
-            handedOver = true;
-            options.afterReleaseMove?.();
-          })
+        ? releaseInto(
+            where.lockPath,
+            lock,
+            path.join(report.runDir!, RELEASE_FILE),
+            () => {
+              handedOver = true;
+              options.afterReleaseMove?.();
+            },
+            (message) => (report.releaseNote = message),
+          )
         : releaseOwnLock(where.lockPath, lock);
     if (released) {
       fail(report, released);

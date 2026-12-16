@@ -536,6 +536,48 @@ describe('a completed stage redirected through an ancestor is never reused (Code
   });
 });
 
+describe('a release that happened is reported as one, even if its proof cannot be read back (Codex CP1 corrective-4, finding 2)', () => {
+  function freshReader(variantDir: string, runId: string, dist: string): string[] {
+    const module = join(__dirname, 'profile-manifest.ts');
+    const script =
+      `import { verifyServable } from ${JSON.stringify(module)};` +
+      `console.log(JSON.stringify(verifyServable(...JSON.parse(process.argv[1]))));`;
+    const out = execFileSync('bun', ['-e', script, JSON.stringify([variantDir, runId, dist])], {
+      encoding: 'utf8',
+      env: gitEnvFree(process.env),
+    });
+    return JSON.parse(out) as string[];
+  }
+
+  it('a one-off read failure of the moved proof: success, with a note, and every view agrees', async () => {
+    const options = setUp();
+    const { lockPath, variantDir } = namespaceFor(options);
+    let proof = '';
+    let proofBytes: Buffer | undefined;
+    const report = await runProfile({
+      ...options,
+      afterReleaseMove: () => {
+        const entry = readdirSync(variantDir, { recursive: true, withFileTypes: true }).find(
+          (candidate) => candidate.name === 'RELEASED',
+        )!;
+        proof = join(entry.parentPath, entry.name);
+        proofBytes = readFileSync(proof);
+        chmodSync(proof, 0o000); // the read back fails once; the bytes stay as they are
+      },
+    });
+    chmodSync(proof, 0o644); // the fault has passed
+    const dist = join(report.stageRoot!, 'dist');
+    const onDisk = JSON.parse(readFileSync(join(report.runDir!, 'report.json'), 'utf8'));
+    expect(report.ok).toBe(true);
+    expect(report.releaseNote).toContain('could not be read back');
+    expect(onDisk.ok).toBe(true);
+    expect(readFileSync(proof)).toEqual(proofBytes);
+    expect(existsSync(lockPath)).toBe(false);
+    expect(verifyServable(report.variantDir, report.runId!, dist)).toEqual([]);
+    expect(freshReader(report.variantDir, report.runId!, dist)).toEqual([]);
+  });
+});
+
 // ---------------------------------------------------------------------------------------
 // C7: a real runner, in its own process, killed outright at a chosen point.
 
