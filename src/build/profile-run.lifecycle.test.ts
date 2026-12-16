@@ -578,6 +578,23 @@ describe('a release that happened is reported as one, even if its proof cannot b
   });
 });
 
+describe('a run reported ok is servable: dist/ is checked after the last step too (lifecycle review, within finding 2)', () => {
+  it('a last after-build step that changes dist/ fails the run, and nothing is reusable', async () => {
+    const options = setUp();
+    const tamperLast = step("fs.writeFileSync('dist/extra.txt','late')");
+    const report = await runProfile({
+      ...options,
+      afterBuild: [step("console.log('ok')"), tamperLast],
+    });
+    const dist = join(report.stageRoot!, 'dist');
+    const servable = verifyServable(report.variantDir, report.runId!, dist);
+    // The returned outcome and the reader agree: both say no.
+    expect(report.ok).toBe(false);
+    expect(servable).not.toEqual([]);
+    expect(report.error).toContain('added extra.txt');
+  });
+});
+
 // ---------------------------------------------------------------------------------------
 // C7: a real runner, in its own process, killed outright at a chosen point.
 

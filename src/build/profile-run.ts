@@ -783,5 +783,14 @@ async function stageAndBuild(
     const logFile = path.join(runDir, 'logs', `after-${index}.log`);
     await runStep(step, stageRoot, childEnv, logFile, signal, withSeam(hooks, 'after', index));
   }
-  if (options.afterBuild?.length) report.timings.afterBuild = seconds(phase);
+  if (options.afterBuild?.length) {
+    // Once more after the last step, still under the lock: a run reported ok must be one a
+    // reader accepts, so a last step that changed dist/ fails the run (lifecycle review).
+    assertTrusted();
+    const problems = verifyBuilt(where.variantDir, runId, distDir);
+    if (problems.length > 0) {
+      throw new Error(`The steps after the build changed ${stageRoot}: ${problems.join('; ')}`);
+    }
+    report.timings.afterBuild = seconds(phase);
+  }
 }
