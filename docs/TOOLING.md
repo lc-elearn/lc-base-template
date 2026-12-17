@@ -1614,8 +1614,22 @@ them". 10 tests cover the edges.
   its own reason. It stages the unchanged Arabic profile, which must pass, then stages it
   afresh for each of nine single changes, made by a step of that stage's own run. Exactly
   the listed tests must fail, each with exactly the listed problems
-  (`src/build/profile-mutations.ts`). It depends on what `profiles/rtl-ar/` holds, which
-  `src/build/profile-rtl-ar.test.ts` pins: changing that lesson means changing both.
+  (`src/build/profile-mutations.ts`).
+  - **What may change a stage:** only the step a live run is running now. `--apply` and
+    `--suite` check that they are in the canonical stage they were told, that its lock
+    names that run in full, that the lock's runner is alive and their parent, that the
+    recorded process group is theirs, and that the run has not ended; and again before
+    each write. Run by hand, in a checkout, a copy or a finished stage, they change
+    nothing (`src/build/profile-mutation-step.ts`). This guards against mistakes; like the
+    stage tool, it is not a sandbox for hostile code.
+  - **What counts as the expected failure:** the suite's command exited 1; Vitest's own
+    record, written as it exits, says its tests failed and nothing else did; its report is
+    complete; the run's whole error is that nothing was built; and nothing is left that
+    could be reused as a build. Exit 1 alone proves little: a signal, a hook or a late
+    rejection gives it too. Every run's ending is kept in the report
+    (`src/build/profile-suite-outcome.ts`).
+  - It depends on what `profiles/rtl-ar/` holds, which
+    `src/build/profile-rtl-ar.test.ts` pins: changing that lesson means changing both.
 - **A runner killed outright (SIGKILL):** before a step is recorded, the step never
   starts; during the dependency copy, the lock is left for a person (above); during a
   step, the recorded group keeps the lock live until the step ends, and no
