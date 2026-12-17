@@ -884,11 +884,13 @@ describe('the agreement check cannot be fooled', () => {
   });
 
   it('checks every state: a field right as mounted and wrong after Check is caught', () => {
+    // The course's own language, not a fixed one: this suite also runs in every course repo.
+    const courseLang = primary(TARGET_LANG);
     function Flips({ s }: { s: string }) {
       const [checked, setChecked] = useState(false);
       return (
         <div>
-          <p lang="es">{s}</p>
+          <p lang={courseLang}>{s}</p>
           <button type="button" onClick={() => setChecked(true)}>
             Check
           </button>
@@ -898,7 +900,7 @@ describe('the agreement check cannot be fooled', () => {
     }
     const rule: FieldRule = { path: 'x', language: 'course', format: 'plain', source: '' };
     const outcome = runProbe({ field: 'negative:states', rule, render: (s) => <Flips s={s} /> });
-    expect(outcome.found.map((o) => o.lang).sort()).toEqual(['en', 'es']);
+    expect(outcome.found.map((o) => o.lang).sort()).toEqual(['en', courseLang].sort());
     expect(outcome.unexplained).toHaveLength(1);
   });
 
