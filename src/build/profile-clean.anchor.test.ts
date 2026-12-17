@@ -157,7 +157,13 @@ function expectRefusedUntouched(
 describe('profile:clean acts only on the folders it checked (Codex CP1 corrective-6, finding 1)', () => {
   it('control: a normal clean writes its provenance, renames, and removes its own aside', () => {
     const { checkout, namespace, env } = setUp();
-    const { targets, removeTree } = recordingRemove();
+    // A control: its removal is real, after recording, since a clean now confirms each
+    // target is gone (C1). The shared recorder stays non-destructive for the refusals.
+    const { targets, removeTree: record } = recordingRemove();
+    const removeTree = (target: string) => {
+      record(target);
+      rmSync(target, { recursive: true, force: true });
+    };
     const result = cleanNamespace({
       checkoutRoot: checkout,
       env,
@@ -412,7 +418,13 @@ describe('recovering a stale guard never creates through a redirected base (Code
 
   it('control: a stale guard is recovered, and every change stays in the base', () => {
     const { checkout, base, namespace, env, guard, isAlive } = setUpStaleGuard();
-    const { targets, removeTree } = recordingRemove();
+    // A control: its removal is real, after recording, since a clean now confirms each
+    // target is gone (C1). The shared recorder stays non-destructive for the refusals.
+    const { targets, removeTree: record } = recordingRemove();
+    const removeTree = (target: string) => {
+      record(target);
+      rmSync(target, { recursive: true, force: true });
+    };
     const result = cleanNamespace({
       checkoutRoot: checkout,
       env,

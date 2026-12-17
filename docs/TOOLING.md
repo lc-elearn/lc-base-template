@@ -1561,8 +1561,20 @@ them". 10 tests cover the edges.
   is removed during recovery, only through that same base. If any of this fails, the
   clean stops and changes nothing more, keeps what it found, says that a person must
   recover, and names its guard if it had to leave it. A namespace a new run makes after
-  the rename is left alone. Other checkouts and parallel variants are not serialised
-  (`src/build/profile-clean.ts`).
+  the rename is left alone. A removal counts only once it is confirmed: a recursive
+  removal that returns is not proof (Bun's `rmSync` has returned with thousands of files
+  left while another process deleted part of the tree). After each one the clean checks
+  the base again, then looks at the exact path without following a link, and only "no
+  such file" there is absence. The same folder still there, anything else in its place,
+  a moved base or an entry it cannot inspect stops the clean with exit 1, and its error
+  says what it removed, what is still there, what is unknown, what it kept and what it
+  never attempted. Nothing is retried, and nothing found in a folder's place is touched.
+  A later clean removes such a leftover only while its token file still proves it is a
+  clean's own; one that lost it is kept and reported, for a person. An entry it cannot
+  inspect is never taken for an absent one, and a failure to release its guard is added
+  to the clean's own error, never put in its place. It reports the namespace as removed
+  only once its renamed copy is gone, and names each dead clean's copy it removed. Other
+  checkouts and parallel variants are not serialised (`src/build/profile-clean.ts`).
 - **Proof:** `bun run profile:isolation` runs the plan's §3.7 checks with real builds in
   the current mode and base and prints a JSON report (equivalence with an ordinary build,
   byte for byte, for the automatic and a forced full copy, each recording the method it

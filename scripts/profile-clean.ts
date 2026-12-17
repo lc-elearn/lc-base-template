@@ -3,19 +3,13 @@
  * nothing else (RTL PR 6 plan, §3.2 item 10). Another checkout's namespace in the same
  * folder is never touched, and a namespace with a live run's lock is refused.
  *
- * A thin entry point: the logic and its tests are in `src/build/profile-clean.ts`.
+ * A thin entry point: the logic, what it prints and its exit status are in
+ * `src/build/profile-clean.ts` (`runCleanCommand`), with their tests. It exits 1 whenever
+ * a removal is not confirmed gone, so the commands that run it keep their work folder.
  */
-import { cleanNamespace } from '../src/build/profile-clean';
+import { runCleanCommand } from '../src/build/profile-clean';
 
-try {
-  const { removed, kept } = cleanNamespace({ checkoutRoot: process.cwd(), env: process.env });
-  console.log(removed ? `profile:clean — removed ${removed}` : 'profile:clean — nothing to remove');
-  for (const dir of kept) {
-    console.error(
-      `profile:clean — kept ${dir}: not provably left by profile:clean; check it by hand`,
-    );
-  }
-} catch (error) {
-  console.error(`profile:clean failed: ${(error as Error).message}`);
-  process.exit(1);
-}
+process.exitCode = runCleanCommand(
+  { checkoutRoot: process.cwd(), env: process.env },
+  { out: (line) => console.log(line), err: (line) => console.error(line) },
+);
