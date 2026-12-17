@@ -48,7 +48,7 @@ describe('runSuiteStep', () => {
     };
     const stage = { root: '/run/root', write: vi.fn(), rename: vi.fn(), record: lost };
     expect(() => runSuiteStep(stage, 'fails', {}, () => ({ code: 1, signal: null }))).toThrow(
-      'there is no lock',
+      'The suite ended with {"code":1,"signal":null}, not recorded: there is no lock',
     );
   });
 });

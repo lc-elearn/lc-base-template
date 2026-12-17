@@ -39,13 +39,17 @@ export interface ReportedModule extends WithErrors {
   children: { allSuites: () => Iterable<WithErrors> };
 }
 
-/** The part of Vitest this listens to: its logger reports what nothing else does. */
+/** The part of Vitest this listens to: some failures reach only its state or its logger. */
 export interface ReportedVitest {
+  state: { getUnhandledErrors: () => readonly unknown[] };
   logger: {
     error: (...args: unknown[]) => void;
     printError: (error: unknown, options?: { type?: string }) => unknown;
   };
 }
+
+/** How Vitest's logger begins a line about its own shutdown going wrong. */
+const SHUTDOWN_TROUBLE = /^(error during close|\[vitest-pool\]:)/;
 
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
@@ -55,6 +59,8 @@ const messageOf = (error: unknown): string =>
 export default class ProfileSuiteReporter {
   private reason = 'unfinished';
   private errors: string[] = [];
+  /** The errors outside tests that the end of the run gave; later ones came too late. */
+  private atEnd: readonly unknown[] = [];
   private interruptions: string[] = [];
 
   onInit(vitest: ReportedVitest): void {
@@ -69,6 +75,10 @@ export default class ProfileSuiteReporter {
     );
     this.listenToLogger(vitest);
     process.on('exit', (exitCode) => {
+      // A worker stopping after the run has ended can still fail; Vitest only notes it.
+      for (const error of vitest.state.getUnhandledErrors()) {
+        if (!this.atEnd.includes(error)) this.interrupted(`after the run: ${messageOf(error)}`);
+      }
       const { reason, errors, interruptions } = this;
       const record: SuiteRunRecord = { reason, errors, interruptions, exitCode };
       writeFileSync(file, JSON.stringify(record, null, 2));
@@ -81,6 +91,7 @@ export default class ProfileSuiteReporter {
     reason: string,
   ): void {
     this.reason = reason;
+    this.atEnd = [...unhandledErrors];
     const inFiles = modules.flatMap((module) =>
       [module, ...module.children.allSuites()]
         .flatMap((part) => part.errors())
@@ -98,12 +109,14 @@ export default class ProfileSuiteReporter {
     this.interruptions = [...this.interruptions, what];
   }
 
-  /** A reporter that throws, and a failed close, reach nothing but Vitest's logger. */
+  /** A reporter that throws, and a shutdown that fails, reach nothing but Vitest's logger. */
   private listenToLogger({ logger }: ReportedVitest): void {
     const error = logger.error.bind(logger);
     const printError = logger.printError.bind(logger);
     logger.error = (...args) => {
-      if (args[0] === 'error during close') this.interrupted(args.map(messageOf).join(': '));
+      if (SHUTDOWN_TROUBLE.test(String(args[0]))) {
+        this.interrupted(args.map(messageOf).join(': '));
+      }
       error(...args);
     };
     logger.printError = (failure, options) => {

@@ -51,7 +51,12 @@ export function runSuiteStep(
     args,
     env: { ...extraEnv, [SUITE_RUN_VAR]: path.join(tmp, SUITE_FILES.record) },
   });
-  stage.record(SUITE_FILES.exit, JSON.stringify(exit));
+  try {
+    stage.record(SUITE_FILES.exit, JSON.stringify(exit));
+  } catch (error) {
+    const ended = `The suite ended with ${JSON.stringify(exit)}`;
+    throw new Error(`${ended}, not recorded: ${(error as Error).message}`, { cause: error });
+  }
   const asExpected =
     exit.error === undefined && exit.signal === null && exit.code === EXPECTED_EXIT[expected];
   return asExpected ? 0 : UNEXPECTED_SUITE_END;

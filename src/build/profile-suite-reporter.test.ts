@@ -111,7 +111,7 @@ describe('ProfileSuiteReporter, in a real run', () => {
       { errors: /a\.test\.js: teardown/ },
     ],
     [
-      'a SIGTERM after the report was written',
+      'a SIGTERM while Vitest was closing',
       FAILS,
       whenClosing("process.kill(process.pid, 'SIGTERM')"),
       { interruptions: /got SIGTERM/ },
@@ -123,6 +123,24 @@ describe('ProfileSuiteReporter, in a real run', () => {
       { interruptions: /late/ },
     ],
     [
+      'a SIGTERM once the report was written, which Vitest itself turns into exit 1',
+      FAILS,
+      "async onTestRunEnd() { await new Promise((r) => setTimeout(r, 300)); process.kill(process.pid, 'SIGTERM'); await new Promise((r) => setTimeout(r, 300)); }",
+      { interruptions: /got SIGTERM/ },
+    ],
+    [
+      'a worker’s teardown error, which Vitest only keeps in its state',
+      FAILS,
+      whenClosing("vitest.state.catchError(new Error('worker teardown'), 'Teardown Error')"),
+      { interruptions: /worker teardown/ },
+    ],
+    [
+      'a worker that would not stop, which Vitest only logs',
+      FAILS,
+      whenClosing("vitest.logger.error('[vitest-pool]: Failed to terminate forks worker', 'x')"),
+      { interruptions: /Failed to terminate/ },
+    ],
+    [
       'another reporter that throws',
       FAILS,
       "async onTestRunEnd() { await new Promise((r) => setTimeout(r, 200)); throw new Error('reporter'); }",
@@ -130,7 +148,7 @@ describe('ProfileSuiteReporter, in a real run', () => {
     ],
   ])('tells %s from the plain failure', REAL_RUN, (_name, body, methods, expected) => {
     const { status, signal, failed, message, record } = vitestRun(body, methods);
-    // What the matrix could see before: no difference at all.
+    // Every case exits 1 with the same complete report as the plain failure.
     expect({ status, signal, failed, message }).toEqual({
       status: 1,
       signal: null,
@@ -153,7 +171,10 @@ describe('ProfileSuiteReporter, in a real run', () => {
 describe('ProfileSuiteReporter', () => {
   it('fails, rather than say nothing, when no file is named', () => {
     vi.stubEnv('LC_PROFILE_SUITE_RUN', '');
-    const vitest = { logger: { error: () => {}, printError: () => {} } };
+    const vitest = {
+      state: { getUnhandledErrors: () => [] },
+      logger: { error: () => {}, printError: () => {} },
+    };
     expect(() => new ProfileSuiteReporter().onInit(vitest)).toThrow('names no file');
   });
 
@@ -168,7 +189,9 @@ describe('ProfileSuiteReporter', () => {
       return process;
     }) as typeof process.on);
     const logged: unknown[] = [];
+    const loose = { message: 'loose' };
     const vitest: ReportedVitest = {
+      state: { getUnhandledErrors: () => [loose, { message: 'too late' }] },
       logger: {
         error: (...args) => logged.push(args[0]),
         printError: (error) => logged.push(error),
@@ -183,8 +206,9 @@ describe('ProfileSuiteReporter', () => {
       errors: () => [{ message: 'in the file' }],
       children: { allSuites: () => [inDescribe] },
     };
-    reporter.onTestRunEnd([module], [{ message: 'loose' }], 'failed');
+    reporter.onTestRunEnd([module], [loose], 'failed');
     vitest.logger.error('error during close', new Error('stuck'));
+    vitest.logger.error('[vitest-pool]: Timeout terminating forks worker');
     vitest.logger.error('an ordinary line');
     vitest.logger.printError(new Error('thrown'), { type: 'Unhandled Error' });
     vitest.logger.printError(new Error('a failed test'));
@@ -194,17 +218,19 @@ describe('ProfileSuiteReporter', () => {
     listeners.get('unhandledRejection')!('a reason');
     expect(existsSync(file)).toBe(false);
     listeners.get('exit')!(1);
-    expect(logged).toHaveLength(4); // Vitest still logs everything it did
+    expect(logged).toHaveLength(5); // Vitest still logs everything it did
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
       reason: 'failed',
       errors: ['loose', '/x.test.ts: in the file', '/x.test.ts: in a describe'],
       interruptions: [
         'error during close: stuck',
+        '[vitest-pool]: Timeout terminating forks worker',
         'Unhandled Error: thrown',
         'closing timed out',
         'got SIGHUP',
         'uncaughtException: crash',
         'unhandled rejection: a reason',
+        'after the run: too late',
       ],
       exitCode: 1,
     });

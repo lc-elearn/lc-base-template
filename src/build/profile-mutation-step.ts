@@ -20,11 +20,11 @@
  * A step therefore never sees a lock without its group: one that does is not that step,
  * and is refused at once. There is nothing to wait for or to try again.
  *
- * CHECKED AGAIN BEFORE EACH WRITE. `AuthorisedStage` is the only writer the mutations are
- * and the suite's step are given. Each write or rename first repeats every check, requires the same lock and the
- * same folders as at the start, and requires its target to be the stage's own file: no
- * link on the way, no second hard link. What remains is the instant between a check and
- * the call after it, the limit the stage tool itself states.
+ * CHECKED AGAIN BEFORE EACH WRITE. `AuthorisedStage` is the only writer the mutations, and
+ * the suite's step, are given. Each write or rename first repeats every check, requires the
+ * same lock and the same folders as at the start, and requires its target to be the stage's
+ * own file: no link on the way, no second hard link. What remains is the instant between a
+ * check and the call after it, the limit the stage tool itself states.
  */
 import { lstatSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
