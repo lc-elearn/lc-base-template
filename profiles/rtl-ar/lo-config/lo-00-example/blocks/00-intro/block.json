@@ -1,0 +1,9 @@
+{
+  "type": "intro",
+  "presentation": "plain",
+  "content": {
+    "text": [
+      "A common Arabic greeting is <span lang=\"ar\">السلام عليكم</span>, “peace be upon you”. <span lang=\"en\">The usual reply is <span lang=\"ar\">وعليكم السلام</span>, “and upon you be peace”.</span>"
+    ]
+  }
+}

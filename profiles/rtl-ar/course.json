@@ -1,0 +1,10 @@
+{
+  "courseTitle": [{ "text": "Cambridge Arabic: " }, { "text": "العربية", "lang": "ar" }],
+  "languageCode": "ar",
+  "landingCopy": {
+    "heading": [{ "text": "Welcome: " }, { "text": "مرحبًا", "lang": "ar" }],
+    "subheading": [{ "text": "Start reading " }, { "text": "العربية", "lang": "ar" }]
+  },
+  "logo": "logo.svg",
+  "favicon": "favicon.svg"
+}

@@ -278,6 +278,12 @@ as far as the tree is concerned.
 ├── e2e/
 │   └── debug/
 ├── lo-config/…
+├── profiles/
+│   └── rtl-ar/
+│       └── lo-config/
+│           └── lo-00-example/
+│               └── blocks/
+│                   └── 00-intro/
 ├── public/
 │   ├── audio/…
 │   ├── fonts/…

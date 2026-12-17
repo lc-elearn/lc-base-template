@@ -355,6 +355,26 @@ describe('<span lang>', () => {
     });
   });
 
+  // The shape profiles/rtl-ar uses (RTL PR 6 plan, §3.6): each level keeps its own
+  // language, so the innermost one wins, and the text after it is English again.
+  test('nests Arabic inside English, and returns to English after it', () => {
+    const html =
+      "<span lang='ar'>سلام</span> <span lang='en'>reply <span lang='ar'>وعليكم</span> back</span>";
+    expect(parseRichText(html)).toEqual([
+      { kind: 'lang', lang: 'ar', children: [{ kind: 'text', value: 'سلام' }] },
+      { kind: 'text', value: ' ' },
+      {
+        kind: 'lang',
+        lang: 'en',
+        children: [
+          { kind: 'text', value: 'reply ' },
+          { kind: 'lang', lang: 'ar', children: [{ kind: 'text', value: 'وعليكم' }] },
+          { kind: 'text', value: ' back' },
+        ],
+      },
+    ]);
+  });
+
   test('holds other rich text inside it', () => {
     const [node] = parseRichText("<span lang='ar'><strong>ع</strong></span>");
     expect(node).toMatchObject({ kind: 'lang', children: [{ kind: 'strong' }] });

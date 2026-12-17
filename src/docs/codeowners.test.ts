@@ -159,6 +159,14 @@ describe('.github/CODEOWNERS follows the path policy', () => {
     'public/images/card.webp',
     'public/audio/clip.m4a',
     'public/images/course/banner.webp',
+    // a content profile (RTL PR 6): the template's, though its files look like a course's,
+    // so none of the author-owned patterns above may reach into profiles/
+    'profiles/rtl-ar/course.json',
+    'profiles/rtl-ar/lo-config/lo-00-example/lo.json',
+    'profiles/rtl-ar/lo-config/lo-00-example/blocks/00-intro/block.json',
+    'profiles/rtl-ar/lo-config/lo-01-later/lo.json',
+    'profiles/rtl-ar/public/images/lo-01-later/card.webp',
+    'profiles/rtl-ar/text-integrity-examples.json',
     // course identity, and the machinery that enforces this policy
     'src/config/course.config.ts',
     'public/logo.svg',

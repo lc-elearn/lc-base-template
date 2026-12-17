@@ -1,0 +1,11 @@
+{
+  "title": [{ "text": "Greetings: " }, { "text": "التحيات", "lang": "ar" }],
+  "image": "images/lo-placeholder.svg",
+  "sections": [
+    {
+      "id": "introduction",
+      "label": "Introduction",
+      "blocks": ["00-intro"]
+    }
+  ]
+}
