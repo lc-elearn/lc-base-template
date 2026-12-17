@@ -21,6 +21,7 @@
     "profile:run": "bun scripts/profile-run.ts",
     "profile:clean": "bun scripts/profile-clean.ts",
     "profile:verify": "bun scripts/profile-verify.ts",
+    "profile:mutations": "bun scripts/profile-mutations.ts",
     "profile:isolation": "bun scripts/profile-isolation.ts",
     "test:watch": "bun run lang:map && vitest",
     "format": "prettier --write .",
