@@ -109,14 +109,17 @@ describe('i-persian-yeh', () => {
     const after = [...text(root)];
     const changed = before.flatMap((char, i) => (char === after[i] ? [] : [[char, after[i]]]));
     expect(after).toHaveLength(before.length);
-    expect(changed).toEqual([['ي', 'ی']]);
+    expect(changed).toEqual([['\u064A', '\u06CC']]);
     expect(facts).toMatchObject({ from: 'U+064A', to: 'U+06CC' });
-    expect(text(root)).toMatch(/^[^<]*<span lang="ar">[^<]*ی[^<]*<\/span>/);
+    expect(text(root)).toMatch(/^[^<]*<span lang="ar">[^<]*\u06CC[^<]*<\/span>/);
   });
 
   it('stops where the top-level span has no Arabic yeh, even if the nested one has', () => {
     const root = profileCopy();
-    setText(root, '<span lang="ar">ك</span> <span lang="en">a <span lang="ar">ي</span></span>');
+    setText(
+      root,
+      '<span lang="ar">\u0643</span> <span lang="en">a <span lang="ar">\u064A</span></span>',
+    );
     expect(() => mutationById('i-persian-yeh').apply!(root, tools())).toThrow('no U+064A');
   });
 });
@@ -139,7 +142,7 @@ describe('i-arabic-spans-removed', () => {
   });
 
   it.each([
-    ['one span', '<span lang="ar">ك</span> only'],
+    ['one span', '<span lang="ar">\u0643</span> only'],
     ['none', 'no Arabic'],
   ])('stops, as a precondition, with %s', (_name, value) => {
     const root = profileCopy();
@@ -149,7 +152,7 @@ describe('i-arabic-spans-removed', () => {
 
   it('stops, as a postcondition, when a span it cannot unwrap is left', () => {
     const root = profileCopy();
-    setText(root, '<span lang=\'ar\'>ك</span> <span lang="ar">ت</span>');
+    setText(root, '<span lang=\'ar\'>\u0643</span> <span lang="ar">ت</span>');
     expect(() => apply(root)).toThrow('postcondition: Arabic spans left');
   });
 

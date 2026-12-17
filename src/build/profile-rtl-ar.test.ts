@@ -15,11 +15,13 @@ import { walkCourse } from '../guards/text-walk';
 import { langInfo } from '../lib/lang-dir';
 import { parseRichText } from '../lo/rich-text/parse-rich-text';
 import type { RichTextNode } from '../lo/rich-text/rich-text-nodes';
-import { listTreeFiles } from './profile-run';
+import { filesUnder } from './profile-copy-plan';
+import { listCheckoutFiles } from './profile-run';
 import { profileById } from './profiles';
 
 const PROFILE = profileById('rtl-ar');
-const ROOT = path.resolve(import.meta.dirname, '../..', PROFILE.dir);
+const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
+const ROOT = path.join(REPO_ROOT, PROFILE.dir);
 const LESSON = 'lo-config/lo-00-example';
 const BLOCK = `${LESSON}/blocks/00-intro/block.json`;
 
@@ -36,7 +38,10 @@ function spanPaths(nodes: readonly RichTextNode[], around: readonly string[] = [
 
 describe('profiles/rtl-ar', () => {
   it('is three files: no media, exercise, popup or public folder', () => {
-    expect(listTreeFiles(ROOT)).toEqual(['course.json', BLOCK, `${LESSON}/lo.json`].sort());
+    // As the stage tool lists them: what git ignores (a .DS_Store) is never staged.
+    expect(filesUnder(listCheckoutFiles(REPO_ROOT), PROFILE.dir)).toEqual(
+      ['course.json', BLOCK, `${LESSON}/lo.json`].sort(),
+    );
   });
 
   it('is an Arabic course whose titles mark their Arabic as segments', () => {

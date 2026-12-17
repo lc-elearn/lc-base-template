@@ -69,7 +69,7 @@ export interface MissingAsset extends AuthoredAsset {
 }
 
 /** Absolute URLs point at another server — never this repo's `public/`. */
-function isExternal(value: string): boolean {
+export function isExternal(value: string): boolean {
   return /^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('//');
 }
 

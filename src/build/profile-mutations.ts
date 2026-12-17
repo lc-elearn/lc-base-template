@@ -37,8 +37,8 @@ const LESSON_FILE = `${LESSON}/lo.json`;
 const BLOCK_FILE = `${LESSON}/blocks/00-intro/block.json`;
 const TEXT_POINTER = `${BLOCK_FILE}/content/text/0`;
 
-const ARABIC_YEH = 'ي';
-const FARSI_YEH = 'ی';
+const ARABIC_YEH = '\u064A';
+const FARSI_YEH = '\u06CC';
 
 /** What applying a mutation established, kept as evidence. */
 export type MutationFacts = Record<string, unknown>;

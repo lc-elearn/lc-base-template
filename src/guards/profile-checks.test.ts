@@ -108,6 +108,18 @@ describe('a course in another language', () => {
     );
   });
 
+  it('may name assets on another server, which have no file here', async () => {
+    const root = course('fr', lesson('lo-01-a', { image: 'https://example.org/card.webp' }), {
+      logo: '//example.org/logo.svg',
+    });
+    expect(await problemsIn(root, GENERIC)).toEqual([]);
+  });
+
+  it("may keep hidden folders, such as an editor's, beside its parts", async () => {
+    const root = course('fr', { ...lesson('lo-01-a'), 'lo-config/lo-01-a/.idea/x/y.json': {} });
+    expect(await problemsIn(root, GENERIC)).toEqual([]);
+  });
+
   it('names the context it ran in', () => {
     expect([GENERIC, SPANISH, ARABIC].map(contextLabel)).toEqual([
       'generic',
@@ -155,7 +167,7 @@ describe('each check can fail', () => {
     [
       'b: a folder of a kind no reader knows',
       () => course('fr', { ...lesson('lo-01-a'), 'lo-config/lo-01-a/block/01-x/block.json': {} }),
-      'b: part not checked: lo-config/lo-01-a/block/01-x',
+      'b: lo-config/lo-01-a/block/01-x: not in blocks, exercises, modals or hovers, so nothing reads it',
     ],
     [
       "d: a lesson's image",
@@ -168,13 +180,32 @@ describe('each check can fail', () => {
       'd: missing asset: src/config/course.config.ts → images/gone.svg',
     ],
     [
+      "d: the progress meter's icon",
+      () => course('fr', lesson('lo-01-a'), { progressIcon: 'icons/gone.svg' }),
+      'd: missing asset: src/config/course.config.ts → icons/gone.svg',
+    ],
+    [
+      'd: an asset under a key the collector does not know',
+      () =>
+        course(
+          'fr',
+          lesson(
+            'lo-01-a',
+            {},
+            block('00-text', 'prose', { text: ['x'], poster: 'images/lo-01-a/still.webp' }),
+          ),
+        ),
+      'd: asset not checked: lo-config/lo-01-a/blocks/00-text/block.json → images/lo-01-a/still.webp',
+    ],
+    [
       'e: a block type nothing renders',
       () => course('fr', lesson('lo-01-a', {}, block('00-text', 'prosy', { text: ['x'] }))),
       'e: lo-config/lo-01-a/blocks/00-text/block.json: unregistered block type "prosy"',
     ],
     [
       'i: a problem in the text',
-      () => course('fr', lesson('lo-01-a', {}, block('00-text', 'prose', { text: ['café'] }))),
+      () =>
+        course('fr', lesson('lo-01-a', {}, block('00-text', 'prose', { text: ['cafe\u0301'] }))),
       'i: lo-config/lo-01-a/blocks/00-text/block.json/content/text/0 → not-nfc: ',
     ],
   ])('%s', async (_name, make, expected) => {

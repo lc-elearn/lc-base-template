@@ -6,8 +6,9 @@
  * exact block lists, every kind of part, more than ten asset paths), which protects the
  * template and would reject a valid course in another language or with one lesson. They
  * stay as they are. These run the same collectors and rules, with floors taken from the
- * files present: every check counts what is on disk for itself and requires that many to
- * have been checked, so a collector that silently finds nothing still fails.
+ * files present: each check that uses a collector also reads the files for itself and
+ * requires the same items, so a collector that silently finds nothing still fails. Guard
+ * a's other reader, `load-lo-glob`, is Vite's alone and is not used here.
  *
  * Each check returns its problems, worded for the person who has to fix them, and the
  * suite (`profile-suite.test.ts`) fails on any. `root` must be the project the readers
@@ -18,13 +19,19 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { CourseGuard } from '@/build/profile-suite';
 import { parseCourseConfig } from '@/config/course.config';
+import { EXERCISE_CONFIG_SCHEMAS } from '@/exercises/exercise-schemas';
 import { EXERCISE_REGISTRY } from '@/exercises/lazy-registry';
 import { langInfo } from '@/lib/lang-dir';
 import { BLOCK_RENDERERS } from '@/lo/blocks/block-renderers';
 import { listLoSlugs, loadLo } from '@/lo/load-lo-disk';
 import { LO_CONFIG_DIR } from '@/lo/lo-folders';
 import { loSlug } from '@/lo/lo-slug';
-import { authoredAssetPaths, findMissingAssets } from './asset-existence';
+import {
+  authoredAssetPaths,
+  findMissingAssets,
+  isExternal,
+  type AuthoredAsset,
+} from './asset-existence';
 import { parseHtml } from './html-source';
 import type { ValidationContext } from './profile-context';
 import { authoredTypeRefs, findUnresolvedTypes } from './registry-completeness';
@@ -143,22 +150,42 @@ function mirrorProblems(root: string): string[] {
   );
   // Any folder two levels into a lesson is a part, whatever its kind is called: a
   // misspelt `block/` would otherwise be read by nothing and reported by nothing.
-  const onDisk = loConfigEntries(root, 'folder').filter((dir) => dir.split('/').length === 4);
-  return [...violations, ...coverageProblems('part', checked, onDisk)];
+  const unread = loConfigEntries(root, 'folder')
+    .filter((dir) => dir.split('/').length === 4 && !dir.includes('/.'))
+    .filter((dir) => !checked.includes(dir))
+    .map((dir) => `${dir}: not in blocks, exercises, modals or hovers, so nothing reads it`);
+  return [...violations, ...unread];
 }
 
 // ------------------------------------------------------------------------- guard d
 
 const COURSE_CONFIG_SOURCE = 'src/config/course.config.ts';
 
-function assetProblems(root: string): string[] {
-  const authored = authoredAssetPaths(root).filter(
-    ({ source }) => source === COURSE_CONFIG_SOURCE || source.startsWith('lo-config/'),
-  );
-  const missing = authored
-    .flatMap(({ source, value }) => findMissingAssets([value], path.join(root, 'public'), source))
-    .map(({ source, value }) => `missing asset: ${source} → ${value}`);
-  const course = courseJson(root) as { logo?: string; favicon?: string };
+/** A whole string that is a path to a media file, as `public/` is laid out. */
+const MEDIA_PATH = /^\/?(?:images|audio)\/\S.*\.\w+$/;
+
+function stringsIn(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  if (value === null || typeof value !== 'object') return [];
+  return Object.values(value).flatMap(stringsIn);
+}
+
+/**
+ * The assets the course names, found without guard d's collector, which knows them by key
+ * (`ASSET_KEYS`): a key it does not know would otherwise be a path nobody checks. The
+ * course's own marks and each lesson's image are read by name, other media by the look of
+ * the path.
+ */
+function namedAssets(root: string): AuthoredAsset[] {
+  const { logo, favicon, progressIcon } = parseCourseConfig(courseJson(root));
+  const marks = [logo, favicon, ...(progressIcon === undefined ? [] : [progressIcon])];
+  const media = loConfigEntries(root, 'file')
+    .filter((file) => file.endsWith('.json'))
+    .flatMap((source) =>
+      stringsIn(JSON.parse(readFileSync(path.join(root, source), 'utf8')))
+        .filter((value) => MEDIA_PATH.test(value))
+        .map((value) => ({ source, value })),
+    );
   const images = listLoSlugs().flatMap((folder) => {
     const source = `lo-config/${folder}/lo.json`;
     const { image } = JSON.parse(readFileSync(path.join(root, source), 'utf8')) as {
@@ -166,15 +193,26 @@ function assetProblems(root: string): string[] {
     };
     return image === undefined ? [] : [{ source, value: image }];
   });
-  const required = [
-    ...[course.logo, course.favicon].map((value) => ({ source: COURSE_CONFIG_SOURCE, value })),
-    ...images,
+  return [...marks.map((value) => ({ source: COURSE_CONFIG_SOURCE, value })), ...images, ...media];
+}
+
+function assetProblems(root: string): string[] {
+  const { progressIcon } = parseCourseConfig(courseJson(root));
+  const collected = [
+    ...authoredAssetPaths(root).filter(
+      ({ source }) => source === COURSE_CONFIG_SOURCE || source.startsWith('lo-config/'),
+    ),
+    // Not one of the collector's keys, and added here: that list also says which fields
+    // guard i leaves unread, so it is not this check's to change.
+    ...(progressIcon === undefined ? [] : [{ source: COURSE_CONFIG_SOURCE, value: progressIcon }]),
   ];
-  const unchecked = required
-    .filter(
-      ({ source, value }) =>
-        !authored.some((asset) => asset.source === source && asset.value === value),
-    )
+  const missing = collected
+    .flatMap(({ source, value }) => findMissingAssets([value], path.join(root, 'public'), source))
+    .map(({ source, value }) => `missing asset: ${source} → ${value}`);
+  const isCollected = (asset: AuthoredAsset) =>
+    collected.some(({ source, value }) => source === asset.source && value === asset.value);
+  const unchecked = namedAssets(root)
+    .filter((asset) => !isExternal(asset.value) && !isCollected(asset))
     .map(({ source, value }) => `asset not checked: ${source} → ${value}`);
   return [...missing, ...unchecked];
 }
@@ -184,7 +222,8 @@ function assetProblems(root: string): string[] {
 function registryProblems(root: string): string[] {
   const authored = authoredTypeRefs();
   const unresolved = findUnresolvedTypes(authored, {
-    exercise: Object.keys(EXERCISE_REGISTRY),
+    // An engine counts only with both: a renderer, and the schema its content must pass.
+    exercise: Object.keys(EXERCISE_REGISTRY).filter((type) => type in EXERCISE_CONFIG_SCHEMAS),
     block: Object.keys(BLOCK_RENDERERS),
   }).map(({ source, kind, type }) => `${source}: unregistered ${kind} type "${type}"`);
   const typed: readonly string[] = [CONFIG_FILE_BY_KIND.blocks, CONFIG_FILE_BY_KIND.exercises];

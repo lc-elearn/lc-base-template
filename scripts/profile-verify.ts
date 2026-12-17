@@ -42,9 +42,11 @@ function verifyInCheckout(profile: ProfileDefinition): Verified {
     const run = ([command, ...args]: string[]) =>
       spawnSync(command, args, { cwd: checkoutRoot, env, stdio: ['ignore', 2, 2] }).status;
     if (run(['bun', 'run', 'lang:map']) !== 0) return { tests: [], error: 'lang:map failed' };
-    run(suiteCommand(output)); // judged by its report, not its exit code
+    const exit = run(suiteCommand(output));
     if (!existsSync(output)) return { tests: [], error: 'the suite wrote no report' };
-    return { tests: readSuiteReport(readFileSync(output, 'utf8'), checkoutRoot) };
+    const tests = readSuiteReport(readFileSync(output, 'utf8'), checkoutRoot);
+    // Vitest also fails for an error outside any test, which its report does not list.
+    return { tests, ...(exit === 0 ? {} : { error: `the suite exited with code ${exit}` }) };
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

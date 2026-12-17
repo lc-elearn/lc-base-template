@@ -20,8 +20,8 @@ import { repositoryProblems } from './text-integrity-repository';
 import { sweepCourse } from './text-sweep';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
-const ACUTE = '́';
-const FARSI_YEH = 'ی';
+const ACUTE = '\u0301';
+const FARSI_YEH = '\u06CC';
 const BLOCK = `${LO}/blocks/00-prose/block.json`;
 
 const course = (languageCode: string, text: string) =>
@@ -64,7 +64,7 @@ describe('repositoryProblems — guard i over any course root', () => {
   });
 
   it("leaves the sweep's other kinds to the sweep", () => {
-    const root = course('es', 'a‮b');
+    const root = course('es', 'a\u202Eb');
     expect(sweepCourse(root).map((problem) => problem.kind)).toEqual(['bidi-control']);
     expect(repositoryProblems(root)).toEqual([]);
   });
