@@ -4,7 +4,7 @@
  *
  * First the control: the unchanged profile is staged, checked by guards a–j and built,
  * and must pass. Then, for each mutation, a fresh stage: the language map, the one change
- * (this script again, as `--apply <id>`, run by the stage), and the same suite, which must
+ * (this script again, as `--apply <id> --stage <path>`, run by the stage), and the same suite, which must
  * fail in exactly the listed tests for exactly the listed reasons. Each is a live run of
  * the stage tool under its own lock; a finished stage is only read.
  *
@@ -43,7 +43,14 @@ import {
   type MatrixVerdict,
   type ProfileMutation,
 } from '../src/build/profile-mutations';
-import { listCheckoutFiles, registryProfileSource, runProfile } from '../src/build/profile-run';
+import { authoriseMutationStep } from '../src/build/profile-mutation-step';
+import {
+  listCheckoutFiles,
+  namespaceFor,
+  registryProfileSource,
+  runProfile,
+} from '../src/build/profile-run';
+import { runDirName } from '../src/build/profile-stage-paths';
 import { readSuiteReport, suiteCommand, type SuiteTest } from '../src/build/profile-suite';
 import { profileById } from '../src/build/profiles';
 
@@ -56,18 +63,24 @@ const args = process.argv.slice(2);
 // ------------------------------------------------------ the step a stage runs on itself
 
 if (args[0] === '--apply') {
-  // Only a stage may be changed: the stage tool sets LC_PROFILE, and no stage is in a
-  // repository. Run by hand in a checkout, this stops before it reads a file.
-  const root = realpathSync(process.cwd());
-  if (process.env.LC_PROFILE !== 'rtl-ar' || existsSync(path.join(root, '.git'))) {
-    console.error('profile:mutations --apply runs only as a step of a staged rtl-ar run');
+  // Only as the running step of its own live stage: everything is checked before anything
+  // is read for the change, and again before each write (profile-mutation-step.ts).
+  try {
+    const [, id, flag, named] = args;
+    const { apply } = mutationById(id);
+    if (!apply || flag !== '--stage' || args.length !== 4) {
+      throw new Error('Usage, by a stage only: --apply <mutation> --stage <its full path>');
+    }
+    const { cwd, pid, ppid, env } = process;
+    const stage = authoriseMutationStep(named, { cwd: cwd(), pid, ppid, env });
+    // Loaded here: the reader needs the stage's generated language map.
+    const { loadLo } = await import('../src/lo/load-lo-disk');
+    console.log(JSON.stringify(apply(stage.root, { stage, loadLesson: loadLo }), null, 2));
+    process.exit(0);
+  } catch (error) {
+    console.error((error as Error).message);
     process.exit(2);
   }
-  // Loaded here: the reader needs the stage's generated language map.
-  const { loadLo } = await import('../src/lo/load-lo-disk');
-  const facts = mutationById(args[1]).apply!(root, { loadLesson: loadLo });
-  console.log(JSON.stringify(facts, null, 2));
-  process.exit(0);
 }
 
 // --------------------------------------------------------------------------- the matrix
@@ -130,21 +143,27 @@ async function runInStage(mutation?: ProfileMutation): Promise<StagedSuite> {
   const started = performance.now();
   controller.signal.throwIfAborted();
   const checkoutFiles = listCheckoutFiles(checkoutRoot);
+  // The stage's path is settled before the run, so the step can be told which is its own.
+  const now = new Date();
+  const profile = registryProfileSource(checkoutRoot, checkoutFiles, profileById('rtl-ar'));
+  const { variantDir } = namespaceFor({ checkoutRoot, profile, env });
+  const stage = path.join(variantDir, runDirName(now, process.pid), 'root');
   const suite = suiteCommand(SUITE_REPORT);
   const variables = Object.entries(mutation?.env ?? {}).map(([name, value]) => `${name}=${value}`);
   const steps = mutation
     ? [
         LANG_MAP,
         ...(mutation.apply
-          ? [['bun', 'scripts/profile-mutations.ts', '--apply', mutation.id]]
+          ? [['bun', 'scripts/profile-mutations.ts', '--apply', mutation.id, '--stage', stage]]
           : []),
         variables.length > 0 ? ['env', ...variables, ...suite] : suite,
       ]
     : [LANG_MAP, suite, ['bun', 'run', 'build']];
   const report = await runProfile({
     checkoutRoot,
-    profile: registryProfileSource(checkoutRoot, checkoutFiles, profileById('rtl-ar')),
+    profile,
     env,
+    now: () => now,
     checkoutFiles,
     steps,
     signal: controller.signal,

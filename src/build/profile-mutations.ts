@@ -15,13 +15,15 @@
  * The span removal must fail a single test (plan §4.5, step 4).
  *
  * The changes are made by a step of the stage's own run, before its suite and under its
- * lock (`scripts/profile-mutations.ts --apply <id>`), never in a finished stage and never
- * in the checkout. Text edits replace characters in the file rather than rewriting the
+ * lock (`scripts/profile-mutations.ts --apply <id> --stage <path>`). Nothing here writes: a
+ * mutation is given a writer that works only for that running step
+ * (`profile-mutation-step.ts`), so not in a finished stage or in the checkout. Text edits replace characters in the file rather than rewriting the
  * JSON, so nothing but the intended characters can change.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { walkCourse } from '../guards/text-walk';
+import type { StageWriter } from './profile-mutation-step';
 import {
   guardCounts,
   PROFILE_SUITE_FILE,
@@ -44,6 +46,8 @@ const FARSI_YEH = '\u06CC';
 export type MutationFacts = Record<string, unknown>;
 
 export interface MutationTools {
+  /** The only way a mutation changes the stage (`profile-mutation-step.ts`). */
+  stage: StageWriter;
   /** Loads a lesson of the stage through the disk reader; throws if it is invalid. */
   loadLesson: (folder: string) => unknown;
 }
@@ -72,12 +76,18 @@ const readText = (root: string, file: string): string =>
   readFileSync(path.join(root, file), 'utf8');
 
 /** Replaces `from` in a file. Throws unless it is there exactly once. */
-function replaceOnce(root: string, file: string, from: string, to: string): MutationFacts {
+function replaceOnce(
+  root: string,
+  { stage }: MutationTools,
+  file: string,
+  from: string,
+  to: string,
+): MutationFacts {
   const text = readText(root, file);
   const found = text.split(from).length - 1;
   if (found !== 1) throw new Error(`precondition: ${file} holds ${from} ${found} times, not once`);
   const changed = text.replace(from, () => to);
-  writeFileSync(path.join(root, file), changed);
+  stage.write(file, changed);
   return { file, from, to };
 }
 
@@ -123,7 +133,7 @@ export function tagsWithoutArabicSpans(html: string): string[] {
   });
 }
 
-function putFarsiYehInTopLevelSpan(root: string): MutationFacts {
+function putFarsiYehInTopLevelSpan(root: string, { stage }: MutationTools): MutationFacts {
   const [topLevel] = requireBothSpans(root);
   const before = readText(root, BLOCK_FILE);
   const spanAt = before.indexOf(topLevel.text);
@@ -132,19 +142,19 @@ function putFarsiYehInTopLevelSpan(root: string): MutationFacts {
     throw new Error(`precondition: no U+064A in the top-level span «${topLevel.text}»`);
   }
   const after = `${before.slice(0, at)}${FARSI_YEH}${before.slice(at + 1)}`;
-  writeFileSync(path.join(root, BLOCK_FILE), after);
+  stage.write(BLOCK_FILE, after);
   return { file: BLOCK_FILE, span: topLevel.text, offset: at, from: 'U+064A', to: 'U+06CC' };
 }
 
 /** Unwraps each `<span lang="ar">`, innermost first; its text and other markup stay. */
-function unwrapArabicSpans(root: string, { loadLesson }: MutationTools): MutationFacts {
+function unwrapArabicSpans(root: string, { stage, loadLesson }: MutationTools): MutationFacts {
   const spansBefore = requireBothSpans(root);
   const original = blockText(root);
   // As the file spells it: a quote inside a JSON string is escaped.
   const innermost = /<span lang=\\"ar\\">((?:(?!<span)[\s\S])*?)<\/span>/;
   let raw = readText(root, BLOCK_FILE);
   while (innermost.test(raw)) raw = raw.replace(innermost, (_whole, inner: string) => inner);
-  writeFileSync(path.join(root, BLOCK_FILE), raw);
+  stage.write(BLOCK_FILE, raw);
 
   const result = blockText(root);
   const spansAfter = arabicSpans(root);
@@ -181,8 +191,8 @@ export const PROFILE_MUTATIONS: readonly ProfileMutation[] = [
   {
     id: 'a-card-without-title',
     change: 'the block becomes a card, which needs a title, and has none',
-    apply: (root) =>
-      replaceOnce(root, BLOCK_FILE, '"presentation": "plain"', '"presentation": "card"'),
+    apply: (root, tools) =>
+      replaceOnce(root, tools, BLOCK_FILE, '"presentation": "plain"', '"presentation": "card"'),
     expected: [
       { guard: 'a', test: LOADS, includes: CARD_NEEDS_TITLE },
       { guard: 'h', test: PAGES, includes: CARD_NEEDS_TITLE },
@@ -191,8 +201,8 @@ export const PROFILE_MUTATIONS: readonly ProfileMutation[] = [
   {
     id: 'a-wrong-language',
     change: 'course.json says the course is Spanish',
-    apply: (root) =>
-      replaceOnce(root, 'course.json', '"languageCode": "ar"', '"languageCode": "es"'),
+    apply: (root, tools) =>
+      replaceOnce(root, tools, 'course.json', '"languageCode": "ar"', '"languageCode": "es"'),
     expected: [
       {
         guard: 'a',
@@ -204,10 +214,10 @@ export const PROFILE_MUTATIONS: readonly ProfileMutation[] = [
   {
     id: 'b-renamed-block-folder',
     change: 'the block folder is renamed away from its reference',
-    apply: (root) => {
+    apply: (root, { stage }) => {
       const [from, to] = [`${LESSON}/blocks/00-intro`, `${LESSON}/blocks/00-renamed`];
       if (!existsSync(path.join(root, from))) throw new Error(`precondition: no ${from}`);
-      renameSync(path.join(root, from), path.join(root, to));
+      stage.rename(from, to);
       return { from, to };
     },
     expected: [
@@ -227,8 +237,8 @@ export const PROFILE_MUTATIONS: readonly ProfileMutation[] = [
   {
     id: 'd-missing-lesson-image',
     change: "the lesson's image names a file that is not there",
-    apply: (root) =>
-      replaceOnce(root, LESSON_FILE, 'images/lo-placeholder.svg', 'images/not-there.svg'),
+    apply: (root, tools) =>
+      replaceOnce(root, tools, LESSON_FILE, 'images/lo-placeholder.svg', 'images/not-there.svg'),
     expected: [
       {
         guard: 'd',
@@ -240,8 +250,8 @@ export const PROFILE_MUTATIONS: readonly ProfileMutation[] = [
   {
     id: 'd-missing-logo',
     change: "the course's logo names a file that is not there",
-    apply: (root) =>
-      replaceOnce(root, 'course.json', '"logo": "logo.svg"', '"logo": "not-there.svg"'),
+    apply: (root, tools) =>
+      replaceOnce(root, tools, 'course.json', '"logo": "logo.svg"', '"logo": "not-there.svg"'),
     expected: [
       {
         guard: 'd',
@@ -253,7 +263,8 @@ export const PROFILE_MUTATIONS: readonly ProfileMutation[] = [
   {
     id: 'e-unregistered-block-type',
     change: 'the block has a type no renderer is registered for',
-    apply: (root) => replaceOnce(root, BLOCK_FILE, '"type": "intro"', '"type": "not-a-block"'),
+    apply: (root, tools) =>
+      replaceOnce(root, tools, BLOCK_FILE, '"type": "intro"', '"type": "not-a-block"'),
     expected: [
       {
         guard: 'e',

@@ -3,7 +3,7 @@
  * run is accepted only for the failures it lists (RTL PR 6 plan, §4.5). The matrix itself
  * stages the profile and is a command (`bun run profile:mutations`).
  */
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -24,7 +24,12 @@ import { profileById } from './profiles';
 
 const BLOCK = 'lo-config/lo-00-example/blocks/00-intro/block.json';
 const created: string[] = [];
-const tools = () => ({ loadLesson: vi.fn() });
+/** Plain writes to a test's own copy; the real writer is profile-mutation-step.ts. */
+const writerTo = (root: string) => ({
+  write: (file: string, value: string) => writeFileSync(path.join(root, file), value),
+  rename: (from: string, to: string) => renameSync(path.join(root, from), path.join(root, to)),
+});
+const tools = (root: string) => ({ stage: writerTo(root), loadLesson: vi.fn() });
 
 /** A copy of the real Arabic profile. */
 function profileCopy(): string {
@@ -78,7 +83,7 @@ describe('the nine mutations', () => {
   ])('%s changes only %j', (id, files) => {
     const root = profileCopy();
     const before = hashTree(root);
-    mutationById(id).apply!(root, tools());
+    mutationById(id).apply!(root, tools(root));
     const after = hashTree(root);
     const all = new Set([...before.keys(), ...after.keys()]);
     expect([...all].filter((file) => before.get(file) !== after.get(file)).sort()).toEqual(
@@ -90,8 +95,8 @@ describe('the nine mutations', () => {
     PROFILE_MUTATIONS.filter(({ id, apply }) => apply && !id.startsWith('i-')).map(({ id }) => id),
   )('%s stops, as a precondition, where its target is not there', (id) => {
     const root = profileCopy();
-    mutationById(id).apply!(root, tools());
-    expect(() => mutationById(id).apply!(root, tools())).toThrow('precondition');
+    mutationById(id).apply!(root, tools(root));
+    expect(() => mutationById(id).apply!(root, tools(root))).toThrow('precondition');
   });
 
   it('h-skipped-heading-level changes no file: it is made in memory', () => {
@@ -105,7 +110,7 @@ describe('i-persian-yeh', () => {
   it('changes exactly one character, inside the top-level Arabic span', () => {
     const root = profileCopy();
     const before = [...text(root)];
-    const facts = mutationById('i-persian-yeh').apply!(root, tools());
+    const facts = mutationById('i-persian-yeh').apply!(root, tools(root));
     const after = [...text(root)];
     const changed = before.flatMap((char, i) => (char === after[i] ? [] : [[char, after[i]]]));
     expect(after).toHaveLength(before.length);
@@ -120,13 +125,13 @@ describe('i-persian-yeh', () => {
       root,
       '<span lang="ar">\u0643</span> <span lang="en">a <span lang="ar">\u064A</span></span>',
     );
-    expect(() => mutationById('i-persian-yeh').apply!(root, tools())).toThrow('no U+064A');
+    expect(() => mutationById('i-persian-yeh').apply!(root, tools(root))).toThrow('no U+064A');
   });
 });
 
 describe('i-arabic-spans-removed', () => {
   const apply = (root: string, loadLesson = vi.fn()) =>
-    mutationById('i-arabic-spans-removed').apply!(root, { loadLesson });
+    mutationById('i-arabic-spans-removed').apply!(root, { stage: writerTo(root), loadLesson });
 
   it('unwraps both spans, keeps the text and the English span, and loads the lesson', () => {
     const root = profileCopy();
