@@ -1418,10 +1418,10 @@ them". 10 tests cover the edges.
   dropped fail the check as ambiguous rather than be guessed. Behaviour is the browser
   suite's job. Build the base commit in a scratch worktree, build the branch, compare.
 
-### Content profiles — isolated staged builds _(RTL PR 6, CP1; plan `docs/process/2026-12-14-rtl-pr6-plan.md` §3)_
+### Content profiles — isolated staged builds _(RTL PR 6, CP1–CP2; plan `docs/process/2026-12-14-rtl-pr6-plan.md` §3–§4)_
 
 - **What:** `bun run profile:run <id>` builds a content profile (`src/build/profiles.ts`:
-  `ltr-es` is the Spanish root, `rtl-ar` is `profiles/rtl-ar/`, which arrives in CP2) in a
+  `ltr-es` is the Spanish root, `rtl-ar` is `profiles/rtl-ar/`, a minimal Arabic course) in a
   stage outside the repository, from the same shared `src/`:
   `${PROFILE_BUILD_DIR:-$TMPDIR/lc-profile-build}/<checkout-id>/<variant>/run-<ts>-<pid>/`.
   The mode and base come from `DEBUG` and `BASE_URL`, as for `bun run build`. `--e2e`
@@ -1568,10 +1568,12 @@ them". 10 tests cover the edges.
   byte for byte, for the automatic and a forced full copy, each recording the method it
   actually used; dependency layout; shared sources; generated
   language map; lock, interruption, stale lock, a runner killed outright, failed build;
-  leakage between two synthetic profiles, alternately and in parallel; the root's state
+  leakage between two synthetic profiles, alternately and in parallel; the two real
+  courses, below; the root's state
   and `find node_modules -newer`; Tailwind; cleanup scope). It takes minutes, so it is a
   command, not part of `bun run test`. Each check's pass/fail decision is a function in
-  `src/build/profile-isolation-verdicts.ts`, tested failing as well as passing, and the
+  `src/build/profile-isolation-verdicts.ts` or `src/build/profile-isolation-real.ts`,
+  tested failing as well as passing, and the
   report passes only with every one of the expected checks present exactly once and
   passed; the rows deferred to later checkpoints are listed. It runs `bun run build` in
   the checkout twice (after checking that `node_modules/` and its caches are the
@@ -1585,6 +1587,35 @@ them". 10 tests cover the edges.
   before it is written, and every file goes through an exclusively created temporary
   file. A report folder reached through a symbolic link is refused on purpose; on macOS
   that includes `/tmp`, so give its real path (`/private/tmp/…`), which the error names.
+- **The real courses, Spanish and Arabic:** the same command builds `ltr-es`, `rtl-ar` and
+  `ltr-es` again. Both Spanish builds must equal the ordinary one byte for byte. Each
+  build must hold all of its own course's text and none of the other's, judged on text
+  that neither the shared sources nor the other course contain (a debug build ships these
+  docs, so a phrase quoted here would prove nothing), and from `public/` exactly the
+  shared files and its own media. The Arabic stage's language map must be what its content
+  generates, and its shared sources the checkout's (`src/build/profile-isolation-real.ts`).
+- **Guards a–j on a profile:** `bun run profile:verify <id>` runs them in the profile's
+  explicit context: in the checkout for `ltr-es`, as a step of a staged build for any
+  other. Guards a, b, d, e, h and i look at the course, so they have per-profile checks
+  (`src/guards/profile-checks.ts`) whose floors come from the files present; c, f, g and j
+  look at the shared `src/`, so their own test files run unchanged
+  (`src/build/profile-suite.ts` lists both, and a test fails if a guard is in neither).
+  The result is read from Vitest's report, and a guard that ran no test fails it.
+  - **Three contexts** (`src/guards/profile-context.ts`). `LC_PROFILE` unset is
+    **generic**: the suite is part of `bun run test`, so it runs in every course
+    repository and expects no language, lesson count, image or landing page. Set, it is
+    **explicit**: the course must be that profile, by the registry's language and
+    direction, never by what the course says of itself; `rtl-ar` must also hold one
+    block, no exercise and an Arabic `<span lang>` that resolves right to left. Any other
+    value, an empty one included, fails.
+  - The Spanish example keeps its own guard tests and their floors; nothing in them
+    changed for this.
+- **Mutation matrix:** `bun run profile:mutations` shows each per-profile guard failing for
+  its own reason. It stages the unchanged Arabic profile, which must pass, then stages it
+  afresh for each of nine single changes, made by a step of that stage's own run. Exactly
+  the listed tests must fail, each with exactly the listed problems
+  (`src/build/profile-mutations.ts`). It depends on what `profiles/rtl-ar/` holds, which
+  `src/build/profile-rtl-ar.test.ts` pins: changing that lesson means changing both.
 - **A runner killed outright (SIGKILL):** before a step is recorded, the step never
   starts; during the dependency copy, the lock is left for a person (above); during a
   step, the recorded group keeps the lock live until the step ends, and no

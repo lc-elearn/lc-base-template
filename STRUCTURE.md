@@ -27,6 +27,7 @@ folder exists.**
 | Folder       | Owns                                                                              |
 | ------------ | --------------------------------------------------------------------------------- |
 | `lo-config/` | **Course content.** One folder per Learning Object. Authored JSON, no code.       |
+| `profiles/`  | **Other courses the template is checked against** — built only in a stage         |
 | `public/`    | **Static assets**, copied verbatim to the site root — audio, images, fonts, icons |
 | `src/`       | **The application** — engines, loader, shell, styles, guards                      |
 | `scripts/`   | **Build-time Node scripts** run by `bun`, outside the Vite bundle                 |
@@ -35,6 +36,17 @@ folder exists.**
 | `.github/`   | **CI and repo policy** — the workflow, CODEOWNERS, PR template, request form      |
 | `.claude/`   | **Claude Code** — settings, task recipes (`skills/`), the reviewer (`agents/`)    |
 | `dist/`      | Build output. Generated, git-ignored, never edited.                               |
+
+---
+
+## `profiles/` — courses that only the template builds
+
+`profiles/rtl-ar/` is a minimal Arabic course: its own `course.json` and `lo-config/`,
+nothing else. The template's shared code is built and guarded with it as well as with the
+Spanish root, in a stage outside the repository, so right-to-left work can be checked
+without a second copy of `src/`. No ordinary build reads this folder, and it is not where
+a course goes: a course's lessons are in `lo-config/`. How it works:
+[`docs/TOOLING.md`](docs/TOOLING.md), "Content profiles".
 
 ---
 
@@ -188,6 +200,8 @@ Run by `bun`, outside the Vite bundle. Two rules apply here, and equally to
 | `scripts/dist-diff.ts`         | Compares two `dist/` folders with asset hashes dropped: the LTR regression check                                  |
 | `scripts/title-audit.ts`       | Lists every plain-string title and the language it is read as (RTL spec §8.2), for review; findings never fail it |
 | `scripts/profile-run.ts`       | Builds a content profile in an isolated stage outside the repository (`bun run profile:run <id>`)                 |
+| `scripts/profile-verify.ts`    | Runs guards a–j on a content profile, staged unless it is the root (`bun run profile:verify <id>`)                |
+| `scripts/profile-mutations.ts` | Breaks the Arabic profile nine ways and checks the right guard fails each time (`bun run profile:mutations`)      |
 | `scripts/profile-clean.ts`     | Removes this checkout's profile stages and no other checkout's (`bun run profile:clean`)                          |
 | `scripts/profile-isolation.ts` | The stage tool's isolation checks, with real builds, as a JSON report (`bun run profile:isolation`)               |
 
