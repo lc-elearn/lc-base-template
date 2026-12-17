@@ -320,6 +320,29 @@ describe('the writer it gives', () => {
   });
 });
 
+describe('the record it may leave beside the stage', () => {
+  const file = () => path.join(stage.runDir, 'tmp', 'x.json');
+
+  it('is a new file in the run’s own tmp, checked like any other write', () => {
+    const { record } = authorise();
+    changes.length = 0;
+    record('x.json', 'text');
+    expect(changes).toEqual([`writeFileSync ${file()}`]);
+    expect(fs.readFileSync(file(), 'utf8')).toBe('text');
+    expect(() => record('x.json', 'again')).toThrow('EEXIST');
+    expectNoAttempt(() => record('../x.json', ''), /not a plain file name/);
+  });
+
+  it('is not written once the step has ended or the run’s tmp was replaced', () => {
+    const { record } = authorise();
+    fs.renameSync(path.dirname(file()), `${path.dirname(file())}-moved`);
+    fs.symlinkSync(stage.base, path.dirname(file()));
+    expectNoAttempt(() => record('x.json', ''), /was replaced after the run made it/);
+    setLock({ pgid: undefined });
+    expectNoAttempt(() => record('x.json', ''), /no running step/);
+  });
+});
+
 describe('every mutation that edits files', () => {
   const editing = PROFILE_MUTATIONS.flatMap(({ id, apply }) => (apply ? [{ id, apply }] : []));
 

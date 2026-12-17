@@ -1,5 +1,5 @@
 /**
- * profile-mutation-step.cli.test.ts — `profile:mutations --apply`, the real command, in
+ * profile-mutation-step.cli.test.ts — `profile:mutations --apply` and `--suite`, the real command, in
  * folders that are not its own running stage (Codex CP2 review, finding 1).
  *
  * Every target holds the real Arabic profile, so the change it asks for would succeed if
@@ -38,6 +38,7 @@ import {
   type RunReport,
 } from './profile-run';
 import { runDirName } from './profile-stage-paths';
+import { NOTHING_BUILT } from './profile-suite-outcome';
 import { profileById } from './profiles';
 
 const SCRIPT = path.join(REPO_ROOT, 'scripts/profile-mutations.ts');
@@ -81,8 +82,8 @@ function state(root: string): Map<string, string> {
  * The command a person (or a script) could run in `cwd`, with everything in a stage's
  * environment that can be imitated, so that a stage's lock is what refuses it.
  */
-function apply(cwd: string, stage = cwd) {
-  const args = [SCRIPT, '--apply', 'a-wrong-language', '--stage', stage];
+function runStep(step: '--apply' | '--suite', cwd: string, stage = cwd) {
+  const args = [SCRIPT, step, 'a-wrong-language', '--stage', stage];
   const runTmp = path.join(path.dirname(stage), 'tmp');
   const env = {
     ...gitEnvFree(process.env),
@@ -92,13 +93,15 @@ function apply(cwd: string, stage = cwd) {
   return spawnSync('bun', args, { cwd, env, encoding: 'utf8' });
 }
 
-/** Refused for a stated reason, and nothing below `whole` changed. */
+/** Both steps are refused, for a stated reason, and nothing below `whole` changed. */
 function expectRefused(whole: string, cwd: string, reason: RegExp, stage?: string): void {
-  const before = state(whole);
-  const result = apply(cwd, stage);
-  expect(state(whole)).toEqual(before);
-  expect(result.stderr).toMatch(reason);
-  expect(result.status).toBe(2);
+  for (const step of ['--apply', '--suite'] as const) {
+    const before = state(whole);
+    const result = runStep(step, cwd, stage);
+    expect(state(whole)).toEqual(before);
+    expect(result.stderr).toMatch(reason);
+    expect(result.status).toBe(2);
+  }
 }
 
 const BUILD = [
@@ -129,7 +132,10 @@ async function completedRun(): Promise<{ base: string; report: RunReport }> {
   return { base, report };
 }
 
-describe('profile:mutations --apply outside its own running stage', () => {
+/** Each case starts Bun, and most stage a run first. */
+const REAL_RUN = { timeout: 60_000 };
+
+describe('profile:mutations --apply and --suite outside their own running stage', REAL_RUN, () => {
   it('refuses a checkout', () => {
     const root = checkout();
     cpSync(path.join(root, ARABIC.dir), root, { recursive: true });
@@ -173,7 +179,7 @@ describe('profile:mutations --apply outside its own running stage', () => {
       pgid: dead,
     };
     writeFileSync(where.lockPath, JSON.stringify(lock));
-    expectRefused(base, path.join(runDir, 'root'), /runner/);
+    expectRefused(base, path.join(runDir, 'root'), /runner, pid \d+, is gone/);
   });
 
   it('refuses a stage reached through a link', async () => {
@@ -184,7 +190,7 @@ describe('profile:mutations --apply outside its own running stage', () => {
   });
 
   it('refuses a live stage to a process that is not its running step', async () => {
-    let refusal: ReturnType<typeof apply> | undefined;
+    let refusal: ReturnType<typeof runStep> | undefined;
     let before: Map<string, string> | undefined;
     let after: Map<string, string> | undefined;
     const { options, where } = runIn(checkout(), {
@@ -194,7 +200,7 @@ describe('profile:mutations --apply outside its own running stage', () => {
         const [run] = readdirSync(where.variantDir).filter((name) => name.startsWith('run-'));
         const root = path.join(where.variantDir, run, 'root');
         before = state(root);
-        refusal = apply(root);
+        refusal = runStep('--apply', root);
         after = state(root);
         process.kill(-pgid, 'SIGKILL');
       },
@@ -206,8 +212,8 @@ describe('profile:mutations --apply outside its own running stage', () => {
   });
 });
 
-describe('profile:mutations --apply as a step of a live run', () => {
-  it('changes its own stage, and no other', async () => {
+describe('profile:mutations --apply as a step of a live run', REAL_RUN, () => {
+  it('changes its own stage, and no other, and leaves nothing to reuse', async () => {
     const root = checkout();
     const now = new Date();
     const { options, where } = runIn(root, { now: () => now });
@@ -215,9 +221,10 @@ describe('profile:mutations --apply as a step of a live run', () => {
     const before = state(root);
     const report = await runProfile({
       ...options,
-      steps: [['bun', SCRIPT, '--apply', 'a-wrong-language', '--stage', stage], BUILD],
+      steps: [['bun', SCRIPT, '--apply', 'a-wrong-language', '--stage', stage]],
     });
-    expect(report.error).toBeUndefined();
+    expect(report.error).toBe(NOTHING_BUILT); // every step passed, and no build followed
+    expect(readdirSync(where.variantDir)).toEqual([path.basename(report.runDir!)]);
     const course = JSON.parse(readFileSync(path.join(stage, 'course.json'), 'utf8'));
     expect(course.languageCode).toBe('es');
     expect(state(root)).toEqual(before);

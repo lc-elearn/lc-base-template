@@ -21,7 +21,7 @@
  * and is refused at once. There is nothing to wait for or to try again.
  *
  * CHECKED AGAIN BEFORE EACH WRITE. `AuthorisedStage` is the only writer the mutations are
- * given. Each write or rename first repeats every check, requires the same lock and the
+ * and the suite's step are given. Each write or rename first repeats every check, requires the same lock and the
  * same folders as at the start, and requires its target to be the stage's own file: no
  * link on the way, no second hard link. What remains is the instant between a check and
  * the call after it, the limit the stage tool itself states.
@@ -57,6 +57,8 @@ export interface StageWriter {
 
 export interface AuthorisedStage extends StageWriter {
   root: string;
+  /** Writes a new file in the run's own `tmp/`, beside the stage; never over another. */
+  record: (name: string, text: string) => void;
 }
 
 interface StageLayout {
@@ -188,7 +190,13 @@ export function authoriseMutationStep(stage: string | undefined, me: StepProcess
   const lock = checkStep(stage, me);
   const root = stage!;
   const { runDir, variantDir, namespace } = layoutOf(root);
-  const folders: FolderId[] = recordFolders([namespace, variantDir, runDir, root]);
+  const folders: FolderId[] = recordFolders([
+    namespace,
+    variantDir,
+    runDir,
+    root,
+    path.join(runDir, 'tmp'),
+  ]);
   const assertStill = (): void => {
     const now = checkStep(root, me);
     const replaced = replacedFolders(folders);
@@ -215,6 +223,11 @@ export function authoriseMutationStep(stage: string | undefined, me: StepProcess
       if (isThere(path.join(root, to))) throw new Error(`Refusing to replace ${to}`);
       assertStill();
       renameSync(path.join(root, from), path.join(root, to));
+    },
+    record: (name, text) => {
+      if (name !== path.basename(name)) throw new Error(`${name} is not a plain file name`);
+      assertStill();
+      writeFileSync(path.join(runDir, 'tmp', name), text, { flag: 'wx' });
     },
   };
 }

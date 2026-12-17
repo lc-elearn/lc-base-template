@@ -1,4 +1,6 @@
 /** profile-suite.test.ts — the suite's inventory, and reading its result (plan §4.2). */
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PROFILE_CHECKS } from '../guards/profile-checks';
 import { REPO_ROOT } from '../docs/docs-tree';
@@ -70,6 +72,15 @@ describe('every guard a–j runs on a profile', () => {
       expect(command).toContain(file);
     }
     expect(command).toContain('--outputFile.json=../tmp/suite.json');
+    expect(command.join(' ')).not.toContain('profile-suite-reporter');
+  });
+
+  it('can also report how the run ended, by a reporter that exists', () => {
+    const added = suiteCommand('x.json', { withEnding: true }).filter(
+      (part) => !suiteCommand('x.json').includes(part),
+    );
+    expect(added).toEqual(['--reporter=./src/build/profile-suite-reporter.ts']);
+    expect(existsSync(path.join(REPO_ROOT, 'src/build/profile-suite-reporter.ts'))).toBe(true);
   });
 });
 

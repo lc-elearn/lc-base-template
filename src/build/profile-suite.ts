@@ -47,11 +47,18 @@ export function suiteInventoryProblems(
   });
 }
 
-/** The command that runs the suite, from a project root, with its JSON report at `output`. */
-export function suiteCommand(output: string): string[] {
+/** Reports how the run ended, which the JSON report does not (`profile-suite-reporter.ts`). */
+const SUITE_REPORTER = './src/build/profile-suite-reporter.ts';
+
+/**
+ * The command that runs the suite, from a project root, with its JSON report at `output`.
+ * `withEnding` adds the reporter above; `LC_PROFILE_SUITE_RUN` must then name its file.
+ */
+export function suiteCommand(output: string, { withEnding = false } = {}): string[] {
   return [
     ...['bun', 'run', 'vitest', 'run', PROFILE_SUITE_FILE, ...Object.values(SHARED_GUARD_FILES)],
     ...['--reporter=default', '--reporter=json', `--outputFile.json=${output}`],
+    ...(withEnding ? [`--reporter=${SUITE_REPORTER}`] : []),
   ];
 }
 

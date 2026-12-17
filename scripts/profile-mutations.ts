@@ -3,17 +3,24 @@
  * matrix on the Arabic profile (RTL PR 6 plan, §4.5).
  *
  * First the control: the unchanged profile is staged, checked by guards a–j and built,
- * and must pass. Then, for each mutation, a fresh stage: the language map, the one change
- * (this script again, as `--apply <id> --stage <path>`, run by the stage), and the same suite, which must
- * fail in exactly the listed tests for exactly the listed reasons. Each is a live run of
- * the stage tool under its own lock; a finished stage is only read.
+ * and must pass. Then, for each mutation, a fresh stage: the language map, the one change,
+ * and the same suite, which must fail in exactly the listed tests for exactly the listed
+ * reasons, in a run that ended as expected at every layer. Each is a live run of the stage
+ * tool under its own lock; a finished stage is only read.
+ *
+ * TWO STEPS ARE THIS SCRIPT AGAIN, run by the stage and refused to anyone else
+ * (`src/build/profile-mutation-step.ts`): `--apply <id> --stage <path>` makes the change;
+ * `--suite <id> --stage <path>` runs the suite, records how its process ended, and ends
+ * well only for the exit code that run must have. A mutated stage is never built, so its
+ * run still ends refused, with nothing to reuse.
  *
  * Every stage lives under this command's own temporary `PROFILE_BUILD_DIR`, which
  * `profile:clean` removes at the end. Prints a JSON report; with `--report <file>` it is
- * also written there, with each run's suite report and step logs in a folder beside it.
- * Exits 1 unless the whole matrix passed.
+ * also written there, with each run's suite report, endings and step logs in a folder
+ * beside it. Exits 1 unless the whole matrix passed.
  *
- * A thin driver: the changes and the verdicts are `src/build/profile-mutations.ts`.
+ * A thin driver: the changes are `src/build/profile-mutations.ts`, the decisions
+ * `src/build/profile-mutation-matrix.ts`.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -35,14 +42,18 @@ import {
   writeReportFile,
 } from '../src/build/profile-isolation-safety';
 import {
-  controlVerdict,
-  matrixProblems,
-  mutationById,
-  mutationVerdict,
-  PROFILE_MUTATIONS,
-  type MatrixVerdict,
-  type ProfileMutation,
-} from '../src/build/profile-mutations';
+  COMPLETION_FILE,
+  MARKER_FILE,
+  RELEASE_FILE,
+  verifyServable,
+} from '../src/build/profile-manifest';
+import {
+  matrixReport,
+  runMatrix,
+  type FinishedRun,
+  type MatrixResult,
+} from '../src/build/profile-mutation-matrix';
+import { mutationById, type ProfileMutation } from '../src/build/profile-mutations';
 import { authoriseMutationStep } from '../src/build/profile-mutation-step';
 import {
   listCheckoutFiles,
@@ -51,32 +62,52 @@ import {
   runProfile,
 } from '../src/build/profile-run';
 import { runDirName } from '../src/build/profile-stage-paths';
-import { readSuiteReport, suiteCommand, type SuiteTest } from '../src/build/profile-suite';
+import type { StagedRun } from '../src/build/profile-suite-outcome';
+import { runSuiteStep, SUITE_FILES } from '../src/build/profile-suite-step';
 import { profileById } from '../src/build/profiles';
 
-/** The run's own `tmp/`, beside the stage's root, where every step runs. */
-const SUITE_REPORT = '../tmp/profile-suite.json';
-const LANG_MAP = ['bun', 'run', 'lang:map'];
+const CONTROL = 'control';
 
 const args = process.argv.slice(2);
 
-// ------------------------------------------------------ the step a stage runs on itself
+// ----------------------------------------------------- the steps a stage runs on itself
 
-if (args[0] === '--apply') {
-  // Only as the running step of its own live stage: everything is checked before anything
-  // is read for the change, and again before each write (profile-mutation-step.ts).
+/** The stage named, if this process is its running step; throws, changing nothing, if not. */
+function ownStage(named: string | undefined) {
+  const { cwd, pid, ppid, env } = process;
+  return authoriseMutationStep(named, { cwd: cwd(), pid, ppid, env });
+}
+
+async function applyStep(id: string, named: string): Promise<number> {
+  const { apply } = mutationById(id);
+  if (!apply) throw new Error(`${id} changes no file`);
+  const stage = ownStage(named);
+  // Loaded here: the reader needs the stage's generated language map.
+  const { loadLo } = await import('../src/lo/load-lo-disk');
+  console.log(JSON.stringify(apply(stage.root, { stage, loadLesson: loadLo }), null, 2));
+  return 0;
+}
+
+function suiteStep(id: string, named: string): number {
+  const mutation = id === CONTROL ? undefined : mutationById(id);
+  const expected = mutation ? 'fails' : 'passes';
+  return runSuiteStep(ownStage(named), expected, mutation?.env ?? {}, (suite) => {
+    // In this step's own process group, so the stage tool stops both together.
+    const { status, signal, error } = spawnSync(suite.command, suite.args, {
+      stdio: 'inherit',
+      env: { ...process.env, ...suite.env },
+    });
+    return { code: status, signal, ...(error ? { error: error.message } : {}) };
+  });
+}
+
+if (args[0] === '--apply' || args[0] === '--suite') {
   try {
-    const [, id, flag, named] = args;
-    const { apply } = mutationById(id);
-    if (!apply || flag !== '--stage' || args.length !== 4) {
-      throw new Error('Usage, by a stage only: --apply <mutation> --stage <its full path>');
+    const [step, id, flag, named] = args;
+    if (flag !== '--stage' || args.length !== 4) {
+      throw new Error(`Usage, by a stage only: ${step} <mutation> --stage <its full path>`);
     }
-    const { cwd, pid, ppid, env } = process;
-    const stage = authoriseMutationStep(named, { cwd: cwd(), pid, ppid, env });
-    // Loaded here: the reader needs the stage's generated language map.
-    const { loadLo } = await import('../src/lo/load-lo-disk');
-    console.log(JSON.stringify(apply(stage.root, { stage, loadLesson: loadLo }), null, 2));
-    process.exit(0);
+    process.exit(step === '--apply' ? await applyStep(id, named) : suiteStep(id, named));
   } catch (error) {
     console.error((error as Error).message);
     process.exit(2);
@@ -84,14 +115,6 @@ if (args[0] === '--apply') {
 }
 
 // --------------------------------------------------------------------------- the matrix
-
-interface MatrixResult extends MatrixVerdict {
-  id: string;
-  change: string;
-  /** What the change established (`--apply`'s output), for a change made to files. */
-  facts?: unknown;
-  seconds: number;
-}
 
 if (args.length > 0 && (args[0] !== '--report' || args.length !== 2)) {
   console.error('Usage: bun run profile:mutations [--report <file>]');
@@ -116,14 +139,15 @@ const controller = new AbortController();
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   process.on(signal, () => controller.abort(signal));
 }
-const results: MatrixResult[] = [];
+let results: MatrixResult[] = [];
 
-/** Keeps a finished run's suite report and logs; the next run removes them. */
+/** Keeps a finished run's suite report, endings and logs; the next run removes them. */
 function keepEvidence(id: string, runDir: string): void {
   if (!evidenceDir) return;
-  const suite = path.join(runDir, 'tmp', path.basename(SUITE_REPORT));
-  if (existsSync(suite)) {
-    writeEvidenceFile(evidenceDir, `${id}.suite.json`, readFileSync(suite, 'utf8'));
+  for (const name of Object.values(SUITE_FILES)) {
+    const kept = path.join(runDir, 'tmp', name);
+    const as = `${id}.${name.replace('profile-', '')}`;
+    if (existsSync(kept)) writeEvidenceFile(evidenceDir, as, readFileSync(kept, 'utf8'));
   }
   for (const name of readdirSync(path.join(runDir, 'logs'))) {
     const logText = readFileSync(path.join(runDir, 'logs', name), 'utf8');
@@ -131,34 +155,41 @@ function keepEvidence(id: string, runDir: string): void {
   }
 }
 
-interface StagedSuite {
-  tests: SuiteTest[];
-  runOk: boolean;
-  error: string;
-  facts?: unknown;
-  seconds: number;
+/** A JSON file a step wrote: its value, why it cannot be read, or undefined if not there. */
+function readRecord<Value extends object>(file: string): Value | string | undefined {
+  if (!existsSync(file)) return undefined;
+  try {
+    const value = JSON.parse(readFileSync(file, 'utf8')) as Value | null;
+    return typeof value === 'object' && value !== null ? value : 'not an object';
+  } catch (error) {
+    return (error as Error).message;
+  }
 }
 
-async function runInStage(mutation?: ProfileMutation): Promise<StagedSuite> {
+async function runStage(mutation?: ProfileMutation): Promise<FinishedRun> {
   const started = performance.now();
   controller.signal.throwIfAborted();
   const checkoutFiles = listCheckoutFiles(checkoutRoot);
-  // The stage's path is settled before the run, so the step can be told which is its own.
+  // The stage's path is settled before the run, so its steps can be told which is theirs.
   const now = new Date();
   const profile = registryProfileSource(checkoutRoot, checkoutFiles, profileById('rtl-ar'));
   const { variantDir } = namespaceFor({ checkoutRoot, profile, env });
   const stage = path.join(variantDir, runDirName(now, process.pid), 'root');
-  const suite = suiteCommand(SUITE_REPORT);
-  const variables = Object.entries(mutation?.env ?? {}).map(([name, value]) => `${name}=${value}`);
-  const steps = mutation
-    ? [
-        LANG_MAP,
-        ...(mutation.apply
-          ? [['bun', 'scripts/profile-mutations.ts', '--apply', mutation.id, '--stage', stage]]
-          : []),
-        variables.length > 0 ? ['env', ...variables, ...suite] : suite,
-      ]
-    : [LANG_MAP, suite, ['bun', 'run', 'build']];
+  const id = mutation?.id ?? CONTROL;
+  const step = (name: string) => [
+    'bun',
+    'scripts/profile-mutations.ts',
+    name,
+    id,
+    '--stage',
+    stage,
+  ];
+  const steps = [
+    ['bun', 'run', 'lang:map'],
+    ...(mutation?.apply ? [step('--apply')] : []),
+    step('--suite'),
+    ...(mutation ? [] : [['bun', 'run', 'build']]),
+  ];
   const report = await runProfile({
     checkoutRoot,
     profile,
@@ -168,56 +199,46 @@ async function runInStage(mutation?: ProfileMutation): Promise<StagedSuite> {
     steps,
     signal: controller.signal,
   });
-  controller.signal.throwIfAborted();
-  const id = mutation?.id ?? 'control';
-  if (!report.runDir || !report.stageRoot) throw new Error(`${id}: no stage: ${report.error}`);
-  keepEvidence(id, report.runDir);
-  const output = path.join(report.stageRoot, SUITE_REPORT);
-  if (!existsSync(output)) throw new Error(`${id}: the suite did not run: ${report.error}`);
-  const factsLog = path.join(report.runDir, 'logs', 'build-1.log');
-  return {
-    tests: readSuiteReport(readFileSync(output, 'utf8'), report.stageRoot),
-    runOk: report.ok,
-    error: report.error ?? '',
-    ...(mutation?.apply ? { facts: JSON.parse(readFileSync(factsLog, 'utf8')) } : {}),
-    seconds: Math.round((performance.now() - started) / 100) / 10,
-  };
+  const { runDir, runId, stageRoot, lockPath } = report;
+  // Anything thrown from here on says how the run itself ended as well.
+  try {
+    if (!runDir || !runId || stageRoot !== stage) throw new Error(`no stage at ${stage}`);
+    keepEvidence(id, runDir);
+    controller.signal.throwIfAborted();
+    const inTmp = (name: string) => path.join(runDir, 'tmp', name);
+    const output = inTmp(SUITE_FILES.report);
+    const buildRecords = [
+      ...[MARKER_FILE, COMPLETION_FILE].map((name) => path.join(variantDir, name)),
+      path.join(runDir, RELEASE_FILE),
+    ];
+    const { ok, error, aborted, releaseNote } = report;
+    const staged: StagedRun = {
+      run: { ok, error, aborted, releaseNote },
+      exit: readRecord(inTmp(SUITE_FILES.exit)),
+      vitest: readRecord(inTmp(SUITE_FILES.record)),
+      report: existsSync(output) ? readFileSync(output, 'utf8') : undefined,
+      buildRecords: buildRecords.filter(existsSync).map((file) => path.basename(file)),
+      servable: verifyServable(variantDir, runId, path.join(stage, 'dist')),
+      lockLeft: existsSync(lockPath),
+    };
+    return {
+      staged,
+      root: stage,
+      ...(mutation?.apply ? { facts: readRecord(path.join(runDir, 'logs', 'build-1.log')) } : {}),
+      seconds: Math.round((performance.now() - started) / 100) / 10,
+    };
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    throw new Error(`${id}: ${why}. The run: ${report.error ?? 'no error'}`, { cause: error });
+  }
 }
-
-function record(id: string, change: string, run: StagedSuite, verdict: MatrixVerdict): void {
-  const { facts, seconds } = run;
-  results.push({ id, change, ...verdict, ...(facts ? { facts } : {}), seconds });
-  log(`${verdict.ok ? 'PASS' : 'FAIL'} ${id}`);
-  for (const problem of verdict.problems) log(`  ${problem}`);
-}
-
-/** A verdict with one more reason it does not hold. */
-const refused = (verdict: MatrixVerdict, reason: string): MatrixVerdict => ({
-  ...verdict,
-  ok: false,
-  problems: [...verdict.problems, reason],
-});
 
 async function main(): Promise<void> {
-  const control = await runInStage();
-  const passed = controlVerdict(control.tests);
-  record(
-    'control',
-    'none: the profile as it is, then built',
-    control,
-    control.runOk ? passed : refused(passed, `the run failed: ${control.error}`),
-  );
-  if (!results[0].ok) throw new Error('the control failed, so no mutation would prove anything');
-  for (const mutation of PROFILE_MUTATIONS) {
-    const run = await runInStage(mutation);
-    const verdict = mutationVerdict(mutation, run.tests, control.tests);
-    record(
-      mutation.id,
-      mutation.change,
-      run,
-      run.runOk ? refused(verdict, 'the stage tool accepted the run') : verdict,
-    );
-  }
+  await runMatrix(runStage, (result) => {
+    results = [...results, result];
+    log(`${result.ok ? 'PASS' : 'FAIL'} ${result.id}`);
+    for (const problem of result.problems) log(`  ${problem}`);
+  });
 }
 
 const started = performance.now();
@@ -234,12 +255,9 @@ const outcome = await runIsolationLifecycle({
   removeWork: () => rmSync(work, { recursive: true, force: true }),
   work,
 });
-const problems = [
-  ...matrixProblems(results),
-  ...[outcome.failure, outcome.cleanupProblem].filter((problem) => problem !== undefined),
-];
+const { ok, problems } = matrixReport(results, outcome);
 const report = {
-  ok: problems.length === 0,
+  ok,
   problems,
   platform: process.platform,
   seconds: Math.round((performance.now() - started) / 100) / 10,
