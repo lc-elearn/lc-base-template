@@ -90,6 +90,10 @@ export default defineConfig({
     // preset-preview.ts), so its tests need the real text of these files alone.
     css: { include: [/src\/styles\/tokens[^/]*\.css/] },
     include: ['src/**/*.test.{ts,tsx}'],
+    // Not Vitest's 5s: a test that re-imports the whole course (rtl-gate.wiring.test.ts)
+    // passed alone but went over 5s in a full parallel run on a slower machine, and the
+    // pre-push hook runs the full suite, so that can stop a push (2026-12-17).
+    testTimeout: 30_000,
     // Explicit imports in every test (no globals) — keep it that way for clarity.
     globals: false,
     // `default` = human console output; `tdd-guard-vitest` writes results to
