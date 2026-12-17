@@ -4,8 +4,8 @@
  * environment selects (`DEBUG`, `BASE_URL`), read exactly as `bun run build` reads them.
  *
  * Prints a JSON report (one entry per check, `ok` overall) and exits 1 if any check
- * fails. CP6 runs it in CI; locally, run it once per mode × base. It needs no real
- * profile: the other profiles are synthetic and live in a temporary folder.
+ * fails. CP6 runs it in CI; locally, run it once per mode × base. The leakage checks use
+ * synthetic profiles in a temporary folder; the real-profile ones build `profiles/rtl-ar/`.
  *
  * WHAT IT DOES TO THE CHECKOUT. Equivalence needs ordinary builds, so it runs
  * `bun run build` in the checkout twice, each clean (removing `dist/`,
@@ -20,10 +20,9 @@
  * kept in `<file>.manifests/` beside the report. SIGINT, SIGTERM and SIGHUP stop the
  * running stage's build (its process group) before the script exits.
  *
- * Rows that need the real `rtl-ar` profile (alternating ltr → rtl → ltr; the real file
- * sets) arrive with that profile, in CP2. A thin driver: each check's decision is a
- * tested function in `src/build/profile-isolation-verdicts.ts`, and its measurements
- * come from `src/build/profile-isolation.ts` and the stage tool's own modules.
+ * A thin driver: each check's decision is a tested function in
+ * `src/build/profile-isolation-verdicts.ts` or `profile-isolation-real.ts`, and its
+ * measurements come from the latter, `profile-isolation.ts` and the stage tool's modules.
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
@@ -60,6 +59,14 @@ import {
   type SyntheticProfileSpec,
 } from '../src/build/profile-isolation';
 import {
+  alternatingVerdict,
+  courseFindings,
+  courseFragments,
+  fileSetsVerdict,
+  onlyIn,
+  realMapVerdict,
+} from '../src/build/profile-isolation-real';
+import {
   DEFERRED_CHECKS,
   cleanupVerdict,
   concurrentVerdict,
@@ -82,6 +89,7 @@ import {
   tailwindVerdict,
   type Verdict,
 } from '../src/build/profile-isolation-verdicts';
+import { sharedFiles } from '../src/build/profile-copy-plan';
 import { processGroupIsAlive, readLock } from '../src/build/profile-lock';
 import {
   distManifest,
@@ -475,6 +483,63 @@ async function leakageChecks(ordinary: Manifest, rootMapText: string): Promise<v
 }
 
 // ---------------------------------------------------------------------------------------
+// §3.7: the two real courses, Spanish and Arabic, built alternately from one src/.
+
+async function realProfileChecks(ordinary: Manifest, rootMapText: string): Promise<void> {
+  const arabic = profileById('rtl-ar');
+  const rtlAr = registryProfileSource(checkoutRoot, checkoutFiles, arabic);
+  const before = await stage(ltrEs, 'alternating-ltr-es-before');
+  const rtl = await stage(rtlAr, 'alternating-rtl-ar');
+  const after = await stage(ltrEs, 'alternating-ltr-es-after');
+  record(
+    'alternating-ltr-rtl-ltr',
+    alternatingVerdict({ ordinary, ltrBefore: before.dist, rtl: rtl.dist, ltrAfter: after.dist }),
+  );
+
+  const shared = sharedFiles(checkoutFiles);
+  const sharedTexts = shared.map((file) => readFileSync(path.join(checkoutRoot, file), 'utf8'));
+  const [ltrText, rtlText] = [ltrEs, rtlAr].map(courseFragments);
+  const ltrOnly = onlyIn(ltrText, [...sharedTexts, ...rtlText]);
+  const rtlOnly = onlyIn(rtlText, [...sharedTexts, ...ltrText]);
+  const sharedPublic = shared
+    .filter((file) => file.startsWith('public/'))
+    .map((file) => file.slice('public/'.length));
+  const findings = (staged: Staged, own: ProfileSource, other: ProfileSource) =>
+    courseFindings({
+      distDir: path.join(staged.report.stageRoot!, 'dist'),
+      own,
+      other,
+      ownFragments: own === rtlAr ? rtlOnly : ltrOnly,
+      otherFragments: own === rtlAr ? ltrOnly : rtlOnly,
+      sharedPublic,
+    });
+  record(
+    'real-profile-file-sets',
+    fileSetsVerdict({ ltr: findings(after, ltrEs, rtlAr), rtl: findings(rtl, rtlAr, ltrEs) }),
+  );
+
+  const stageRoot = rtl.report.stageRoot!;
+  const contentTags = (root: string) => [...collectLangTags({ root, baseline: [] }).keys()];
+  record(
+    'generated-data-rtl-ar',
+    realMapVerdict({
+      stageText: readFileSync(langMapOf(stageRoot), 'utf8'),
+      regenerated: expectedLangMapText(stageRoot),
+      rootBefore: rootMapText,
+      rootAfter: readFileSync(langMapOf(checkoutRoot), 'utf8'),
+      stageContentTags: contentTags(stageRoot),
+      rootContentTags: contentTags(checkoutRoot),
+      languageCode: arabic.languageCode,
+      direction: arabic.direction,
+    }),
+  );
+  record(
+    'shared-source-rtl-ar',
+    sharedSourceVerdict(sharedSourceManifest(checkoutRoot), [sharedSourceManifest(stageRoot)]),
+  );
+}
+
+// ---------------------------------------------------------------------------------------
 // §3.7: a failed build leaves no marker and nothing older to serve.
 
 async function failedBuildCheck(): Promise<void> {
@@ -626,6 +691,7 @@ async function main(): Promise<void> {
   await lifecycleChecks(o1.manifest);
   await killedRunnerCheck();
   await leakageChecks(o1.manifest, rootMapText);
+  await realProfileChecks(o1.manifest, rootMapText);
   await failedBuildCheck();
   await tailwindCheck(o1.manifest);
 

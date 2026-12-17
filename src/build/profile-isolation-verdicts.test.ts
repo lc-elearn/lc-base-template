@@ -3,6 +3,7 @@
  * a check that cannot fail proves nothing.
  */
 import { describe, expect, it } from 'vitest';
+import { REAL_PROFILE_CHECKS } from './profile-isolation-real';
 import {
   DEFERRED_CHECKS,
   ISOLATION_CHECKS,
@@ -160,7 +161,9 @@ describe('overallVerdict (Codex CP1 F10)', () => {
   });
 
   it('names what this checkpoint defers, and expects none of it', () => {
-    expect(DEFERRED_CHECKS.map((check) => check.until)).toEqual(['CP2', 'CP2', 'CP5']);
+    expect(DEFERRED_CHECKS.map((check) => check.until)).toEqual(['CP5']);
+    for (const name of REAL_PROFILE_CHECKS) expect(ISOLATION_CHECKS).toContain(name);
+    expect(ISOLATION_CHECKS).toHaveLength(19 + REAL_PROFILE_CHECKS.length);
     for (const { name } of DEFERRED_CHECKS) expect(ISOLATION_CHECKS).not.toContain(name);
   });
 });

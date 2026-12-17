@@ -15,7 +15,10 @@ export interface Verdict {
   details: Record<string, unknown>;
 }
 
-/** Every check CP1 runs, each expected exactly once in a report (Codex CP1, F10). */
+/**
+ * Every check a report must hold, each exactly once (Codex CP1, F10). The four after
+ * `parallel-variants` need the real Arabic profile (CP2, `profile-isolation-real.ts`).
+ */
 export const ISOLATION_CHECKS: readonly string[] = [
   'ordinary-reproducible',
   'equivalence',
@@ -31,6 +34,10 @@ export const ISOLATION_CHECKS: readonly string[] = [
   'leakage-parallel',
   'generated-data-profile',
   'parallel-variants',
+  'alternating-ltr-rtl-ltr',
+  'real-profile-file-sets',
+  'generated-data-rtl-ar',
+  'shared-source-rtl-ar',
   'failed-build',
   'tailwind',
   'root-unchanged',
@@ -40,8 +47,6 @@ export const ISOLATION_CHECKS: readonly string[] = [
 
 /** Plan §3.7 rows this checkpoint does not run, and the checkpoint that does. */
 export const DEFERRED_CHECKS: readonly { name: string; until: string; why: string }[] = [
-  { name: 'alternating-ltr-rtl-ltr', until: 'CP2', why: 'needs the real rtl-ar profile' },
-  { name: 'real-profile-file-sets', until: 'CP2', why: 'needs the real rtl-ar profile' },
   {
     name: 'parallel-browser-variants',
     until: 'CP5',

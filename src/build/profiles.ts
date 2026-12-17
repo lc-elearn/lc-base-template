@@ -35,7 +35,6 @@ export const PROFILES_DIR = 'profiles';
 
 export const PROFILES: readonly ProfileDefinition[] = [
   { id: 'ltr-es', dir: '', languageCode: 'es', direction: 'ltr' },
-  // The folder itself arrives with RTL PR 6, CP2; the entry may exist before it does.
   { id: 'rtl-ar', dir: `${PROFILES_DIR}/rtl-ar`, languageCode: 'ar', direction: 'rtl' },
 ];
 
