@@ -143,6 +143,19 @@ describe('readSuiteReport', () => {
     ]);
   });
 
+  it('keeps the groups a test is in, which tell it from another of its title', () => {
+    const test = { title: 'one', status: 'passed' };
+    const assertionResults = [
+      { ...test, ancestorTitles: ['a', 'b'] },
+      { ...test, ancestorTitles: ['c'] },
+    ];
+    const report = { testResults: [{ name: '/stage/x.test.ts', assertionResults }] };
+    expect(readSuiteReport(JSON.stringify(report), '/stage').map(({ groups }) => groups)).toEqual([
+      ['a', 'b'],
+      ['c'],
+    ]);
+  });
+
   it('turns a file that did not load into a failing test', () => {
     const report = {
       testResults: [{ name: '/stage/a.test.ts', message: 'SyntaxError', assertionResults: [] }],

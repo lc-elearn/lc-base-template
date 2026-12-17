@@ -66,6 +66,8 @@ export function suiteCommand(output: string, { withEnding = false } = {}): strin
 export interface SuiteTest {
   /** Repo-relative test file. */
   file: string;
+  /** The groups it is in, outermost first; absent if the report does not say. */
+  groups?: readonly string[];
   title: string;
   status: string;
   /** The failure messages, joined; '' when it passed. */
@@ -76,7 +78,12 @@ interface VitestReport {
   testResults?: {
     name: string;
     message?: string;
-    assertionResults?: { title: string; status: string; failureMessages?: string[] }[];
+    assertionResults?: {
+      ancestorTitles?: string[];
+      title: string;
+      status: string;
+      failureMessages?: string[];
+    }[];
   }[];
 }
 
@@ -95,6 +102,7 @@ export function readSuiteReport(text: string, root: string): SuiteTest[] {
     }
     return tests.map((test) => ({
       file,
+      groups: test.ancestorTitles,
       title: test.title,
       status: test.status,
       message: (test.failureMessages ?? []).join('\n'),

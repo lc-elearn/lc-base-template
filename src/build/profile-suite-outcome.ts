@@ -14,7 +14,9 @@
  *   - VITEST: its own record, written as it exited, says the tests failed (or passed) and
  *     the code it exited with, with no error outside a test and nothing after them: exit 1
  *     is also what a SIGTERM gives once a test has failed (`profile-suite-reporter.ts`).
- *   - THE REPORT: complete and consistent with itself, for exactly the expected files.
+ *   - THE REPORT: complete and consistent with itself, for exactly the expected files: each
+ *     file and test says what it is and whether it passed, and every total is theirs. What
+ *     it leaves out or contradicts is never read as a pass (Codex, finding B1).
  *   - WHAT IS LEFT: for a mutation, nothing a later reader would accept as a build.
  *
  * Which tests failed, and with what words, stays `mutationVerdict`'s to judge.
@@ -103,13 +105,35 @@ interface JsonReport {
   numTotalTests: number;
   numPassedTests: number;
   numFailedTests: number;
-  testResults: {
-    name: string;
-    status: string;
-    message: string;
-    assertionResults: { title: string; status: string; failureMessages: string[] }[];
-  }[];
+  numPendingTests: number;
+  numTodoTests: number;
+  /** Vitest counts each file and each `describe` as a suite. */
+  numTotalTestSuites: number;
+  numPassedTestSuites: number;
+  numFailedTestSuites: number;
+  numPendingTestSuites: number;
+  testResults: ReportedFile[];
 }
+
+/** As it should be; until `fileProblems` has passed it, only the lists are certain. */
+interface ReportedFile {
+  name: string;
+  status: string;
+  message: string;
+  assertionResults: ReportedTest[];
+}
+
+interface ReportedTest {
+  ancestorTitles: string[];
+  title: string;
+  /** The groups and the title, joined with spaces. */
+  fullName: string;
+  status: string;
+  failureMessages: string[];
+}
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
 
 /** Vitest's JSON report, or what is wrong with it as one. */
 function parseReport(text: string | undefined): JsonReport | string {
@@ -125,11 +149,110 @@ function parseReport(text: string | undefined): JsonReport | string {
     typeof parsed.success === 'boolean' &&
     parsed.testResults.every(
       (file) =>
-        typeof file?.name === 'string' &&
+        isText(file?.name) &&
+        isText(file.message) &&
         Array.isArray(file.assertionResults) &&
-        file.assertionResults.every((test) => Array.isArray(test?.failureMessages)),
+        file.assertionResults.every((test) => isTexts(test?.failureMessages)),
     );
   return isComplete ? (parsed as JsonReport) : 'the report is not a complete Vitest report';
+}
+
+/** A status must be one of two words: an absent or unknown one is not a pass. */
+const statusProblems = (what: string, status: unknown): string[] =>
+  status === 'passed' || status === 'failed'
+    ? []
+    : [`${what} has the status ${JSON.stringify(status)}, not passed or failed`];
+
+/** Whether a test says which one it is: its groups, its title, and the two agreeing. */
+const isNamed = ({ ancestorTitles, title, fullName }: ReportedTest): boolean =>
+  isTexts(ancestorTitles) &&
+  isText(title) &&
+  title !== '' &&
+  fullName === [...ancestorTitles, title].join(' ');
+
+/**
+ * Whether the report's tests can be told apart and compared. One that cannot be counted on
+ * for another reason is still read, so that the reason given is not only its totals.
+ */
+export function isReadableReport(text: string | undefined): boolean {
+  const report = parseReport(text);
+  return (
+    typeof report !== 'string' &&
+    report.testResults.every((file) =>
+      file.assertionResults.every((test) => isNamed(test) && isText(test.status)),
+    )
+  );
+}
+
+function testProblems(file: string, test: ReportedTest): string[] {
+  const { ancestorTitles, title, fullName, status, failureMessages } = test;
+  if (!isNamed(test)) {
+    const name = JSON.stringify({ ancestorTitles, title, fullName });
+    return [`${file} has a test that is not named in full: ${name}`];
+  }
+  const errors = failureMessages.length;
+  return [
+    ...statusProblems(`${file} › ${fullName}`, status),
+    ...(status === 'passed' && errors > 0 ? [`${title} passed, but reports a failure`] : []),
+    // A second error in one test (a hook after it) would hide behind the first.
+    ...(status === 'failed' && errors !== 1
+      ? [`${title} failed with ${errors} errors, not one`]
+      : []),
+  ];
+}
+
+function fileProblems({ name, status, message, assertionResults }: ReportedFile): string[] {
+  const implied = assertionResults.some((test) => test.status === 'failed') ? 'failed' : 'passed';
+  const unknown = statusProblems(name, status);
+  return [
+    ...unknown,
+    ...(unknown.length > 0 || status === implied
+      ? []
+      : [`${name} is ${status}, but its tests say otherwise`]),
+    ...(message === '' ? [] : [`${name} failed outside its tests: ${message}`]),
+    ...(assertionResults.length > 0 ? [] : [`${name} lists no test`]),
+    ...assertionResults.flatMap((test) => testProblems(name, test)),
+  ];
+}
+
+/** How many suites (files, and groups in them) hold the tests `isCounted` picks. */
+function suitesWith(
+  files: readonly ReportedFile[],
+  isCounted: (test: ReportedTest) => boolean,
+): number {
+  const suites = files.flatMap(({ name, assertionResults }) =>
+    assertionResults
+      .filter(isCounted)
+      .flatMap(({ ancestorTitles: groups }) =>
+        [name, ...groups].map((_, depth) => JSON.stringify([name, ...groups.slice(0, depth)])),
+      ),
+  );
+  return new Set(suites).size;
+}
+
+/** Whether every total in the report is what its tests add up to. */
+function countsAgree(report: JsonReport): boolean {
+  const { testResults: files } = report;
+  const tests = files.flatMap((file) => file.assertionResults);
+  const failed = tests.filter((test) => test.status === 'failed').length;
+  const passed = tests.filter((test) => test.status === 'passed').length;
+  // Exactly: Vitest counts two groups of one name in a file as two, this as one. Such a file
+  // is refused, since a group's name would no longer say which group a test is in.
+  const suites = suitesWith(files, () => true);
+  const failedSuites = suitesWith(files, (test) => test.status === 'failed');
+  return (
+    report.numTotalTests === tests.length &&
+    report.numFailedTests === failed &&
+    report.numPassedTests === passed &&
+    passed + failed === tests.length &&
+    report.numPendingTests === 0 &&
+    report.numTodoTests === 0 &&
+    report.numTotalTestSuites === suites &&
+    report.numFailedTestSuites === failedSuites &&
+    report.numPassedTestSuites === suites - failedSuites &&
+    report.numPendingTestSuites === 0 &&
+    report.success === (failed === 0)
+  );
 }
 
 /** Why the report is not a full and consistent one of exactly the suite's files. */
@@ -139,34 +262,16 @@ export function suiteReportProblems(text: string | undefined): string[] {
   const wanted = [PROFILE_SUITE_FILE, ...Object.values(SHARED_GUARD_FILES)];
   const times = (file: string) =>
     report.testResults.filter(({ name }) => name.endsWith(`/${file}`)).length;
-  const tests = report.testResults.flatMap((file) => file.assertionResults);
-  const failed = tests.filter((test) => test.status === 'failed');
-  const passed = tests.filter((test) => test.status === 'passed');
-  const counts =
-    report.numTotalTests === tests.length &&
-    report.numFailedTests === failed.length &&
-    report.numPassedTests === passed.length &&
-    passed.length + failed.length === tests.length &&
-    report.success === (failed.length === 0);
   return [
     ...wanted
       .filter((file) => times(file) !== 1)
       .map((file) => `the report has ${file} ${times(file)} times, not once`),
     ...(report.testResults.length === wanted.length ? [] : ['the report has other files']),
-    ...(counts ? [] : ['the report’s counts do not agree with its tests']),
-    ...report.testResults
-      .filter((file) => file.message !== '')
-      .map((file) => `${file.name} failed outside its tests: ${file.message}`),
-    ...report.testResults
-      .filter(
-        ({ status, assertionResults }) =>
-          (status === 'failed') !== assertionResults.some((test) => test.status === 'failed'),
-      )
-      .map(({ name, status }) => `${name} is ${status}, but its tests say otherwise`),
-    // A second error in one test (a hook after it) would hide behind the first.
-    ...failed
-      .filter((test) => test.failureMessages.length !== 1)
-      .map((test) => `${test.title} failed with ${test.failureMessages.length} errors, not one`),
+    ...report.testResults.flatMap(fileProblems),
+    // Tests are counted by group, so only once each says its own.
+    ...(!isReadableReport(text) || countsAgree(report)
+      ? []
+      : ['the report’s counts do not agree with its tests']),
   ];
 }
 

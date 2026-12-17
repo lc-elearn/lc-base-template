@@ -232,6 +232,11 @@ describe('the verdict on a run', () => {
       'reported 2 problems, not 1',
     ],
     [
+      'the right test gives two counts of its problems',
+      () => run({ [SPAN_TEST]: `${MESSAGE}\nAssertionError: 4 problem(s):\n  other` }),
+      'reported an uncounted number of problems, not 1',
+    ],
+    [
       'the failure is a crash that happens to carry the words',
       () => run({ [SPAN_TEST]: 'TypeError: no explicit Arabic span resolved to rtl' }),
       'reported an uncounted number of problems, not 1',
@@ -250,6 +255,93 @@ describe('the verdict on a run', () => {
     const verdict = mutationVerdict(mutation, tests(), control);
     expect(verdict.ok).toBe(false);
     expect(verdict.problems.join('\n')).toContain(problem);
+  });
+});
+
+describe('which test failed', () => {
+  const GROUP = 'profile suite (explicit rtl-ar)';
+  const control: SuiteTest[] = [
+    ...checksFor(validationContext({ LC_PROFILE: 'rtl-ar' })).map(({ guard, name }) => ({
+      file: PROFILE_SUITE_FILE,
+      groups: [GROUP],
+      title: `guard ${guard}: ${name}`,
+      status: 'passed',
+      message: '',
+    })),
+    ...Object.values(SHARED_GUARD_FILES).map((file) => ({
+      file,
+      groups: ['a', 'b'],
+      title: 'its own test',
+      status: 'passed',
+      message: '',
+    })),
+  ];
+  const failing = (mutation: (typeof PROFILE_MUTATIONS)[number]): SuiteTest[] =>
+    control.map((test) => {
+      const entry = mutation.expected.find(
+        (one) => test.title === `guard ${one.guard}: ${one.test}`,
+      );
+      return entry === undefined
+        ? test
+        : {
+            ...test,
+            status: 'failed',
+            message: `${entry.problems ?? 1} problem(s):\n${entry.includes.join('\n')}`,
+          };
+    });
+  const spans = mutationById('i-arabic-spans-removed');
+  const problemsOf = (tests: SuiteTest[], against = control) =>
+    mutationVerdict(spans, tests, against).problems;
+
+  it.each(PROFILE_MUTATIONS.map((mutation) => [mutation.id, mutation] as const))(
+    '%s needs each listed failure once, the further ones too',
+    (_id, mutation) => {
+      const tests = failing(mutation);
+      const failures = tests.filter((test) => test.status === 'failed');
+      expect(mutationVerdict(mutation, tests, control)).toMatchObject({ ok: true, problems: [] });
+      expect(failures).toHaveLength(mutation.expected.length);
+      for (const failure of failures) {
+        const passes = { ...failure, status: 'passed', message: '' };
+        const without = tests.map((test) => (test === failure ? passes : test));
+        expect(mutationVerdict(mutation, without, control).ok).toBe(false);
+        expect(mutationVerdict(mutation, [...tests, failure], control).ok).toBe(false);
+      }
+    },
+  );
+
+  it('lets exactly one test fail for the span removal', () => {
+    expect(spans.expected).toHaveLength(1);
+    const [failure] = failing(spans).filter((test) => test.status === 'failed');
+    expect(problemsOf([...failing(spans), failure])).toContain('2 tests failed, not 1');
+  });
+
+  it('tells two groups apart even when their names join to the same words', () => {
+    const regrouped = failing(spans).map((test) =>
+      test.file === SHARED_GUARD_FILES.c ? { ...test, groups: ['a › b'] } : test,
+    );
+    expect(problemsOf(regrouped)).toEqual([
+      expect.stringContaining('ran in the control but not here: '),
+      expect.stringContaining('ran here but not in the control: '),
+    ]);
+  });
+
+  it('refuses an expectation the control cannot settle: no such test, or two', () => {
+    const own = control.find((test) => test.title.endsWith('span resolves to rtl'))!;
+    const other = { ...own, groups: ['second group'] };
+    expect(problemsOf([...failing(spans), other], [...control, other])).toContain(
+      'the control has 2 tests, not one, called guard i: an explicit Arabic span resolves to rtl',
+    );
+    const without = (tests: SuiteTest[]) => tests.filter((test) => test.title !== own.title);
+    expect(problemsOf(without(failing(spans)), without(control))).toContain(
+      'the control has 0 tests, not one, called guard i: an explicit Arabic span resolves to rtl',
+    );
+  });
+
+  it('refuses a control that lists a test twice', () => {
+    expect(controlVerdict(control).ok).toBe(true);
+    expect(controlVerdict([...control, control[0]]).problems).toEqual([
+      expect.stringContaining(`ran 2 times, not once: ${PROFILE_SUITE_FILE} › ${GROUP} › guard `),
+    ]);
   });
 });
 

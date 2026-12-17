@@ -1613,8 +1613,10 @@ them". 10 tests cover the edges.
 - **Mutation matrix:** `bun run profile:mutations` shows each per-profile guard failing for
   its own reason. It stages the unchanged Arabic profile, which must pass, then stages it
   afresh for each of nine single changes, made by a step of that stage's own run. Exactly
-  the listed tests must fail, each with exactly the listed problems
-  (`src/build/profile-mutations.ts`).
+  the listed tests must fail, each once and with exactly the listed problems, and the
+  tests that ran must be the control's, no fewer and no more. A test is told from another
+  by its file, its groups and its title, so one that appears twice is refused, in the
+  control too (`src/build/profile-mutations.ts`).
   - **What may change a stage:** only the step a live run is running now. `--apply` and
     `--suite` check that they are in the canonical stage they were told, that its lock
     names that run in full, that the lock's runner is alive and their parent, that the
@@ -1624,7 +1626,8 @@ them". 10 tests cover the edges.
     stage tool, it is not a sandbox for hostile code.
   - **What counts as the expected failure:** the suite's command exited 1; Vitest's own
     record, written as it exits, says its tests failed and nothing else did; its report is
-    complete; the run's whole error is that nothing was built; and nothing is left that
+    complete and agrees with itself (every file and test passed or failed, every total is
+    theirs); the run's whole error is that nothing was built; and nothing is left that
     could be reused as a build. Exit 1 alone proves little: a signal, a hook or a late
     rejection gives it too. Every row keeps its run's ending; a run that
     could not be read stops the matrix, with its error

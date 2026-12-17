@@ -20,7 +20,7 @@ import {
   type ProfileMutation,
 } from './profile-mutations';
 import { readSuiteReport, type SuiteTest } from './profile-suite';
-import { outcomeProblems, suiteReportProblems, type StagedRun } from './profile-suite-outcome';
+import { isReadableReport, outcomeProblems, type StagedRun } from './profile-suite-outcome';
 
 /** One staged run, finished or not, as the caller found it. */
 export interface FinishedRun {
@@ -41,10 +41,9 @@ export interface MatrixResult extends MatrixVerdict {
   seconds: number;
 }
 
-/** The tests a report lists; none from one that is not a sound report. */
+/** The tests a report lists; none from one that does not say which tests they are. */
 function testsOf({ staged, root }: FinishedRun): SuiteTest[] {
-  const isSound = suiteReportProblems(staged.report).length === 0;
-  return isSound ? readSuiteReport(staged.report!, root) : [];
+  return isReadableReport(staged.report) ? readSuiteReport(staged.report!, root) : [];
 }
 
 function resultOf(

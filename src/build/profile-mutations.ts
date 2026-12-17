@@ -3,9 +3,9 @@
  * §4.5): the nine changes, what each must make fail, and the verdict on a run.
  *
  * A guard that passes good content proves little; these show each one failing for its own
- * reason. A run counts only if the failing tests are EXACTLY the ones listed, each with
- * the listed problems and no other, and every guard ran. An unrelated failure, a second
- * one, or a bare non-zero exit fails the matrix.
+ * reason. A run counts only if the failing tests are EXACTLY the ones listed, each once,
+ * with the listed problems and no other, and the tests that ran are the control's, one for
+ * one. An unrelated failure, a second one, or a bare non-zero exit fails the matrix.
  *
  * SOME CHANGES FAIL MORE THAN ONE TEST, and each such test is listed with what it must
  * say; the change's own guard is the first letter of its id. A lesson that cannot load
@@ -331,7 +331,26 @@ export interface MatrixVerdict {
   guards: Record<string, number>;
 }
 
-const nameOf = (test: SuiteTest): string => `${test.file} › ${test.title}`;
+const partsOf = (test: SuiteTest) => [test.file, ...(test.groups ?? []), test.title];
+/** A test for a reader. */
+const nameOf = (test: SuiteTest): string => partsOf(test).join(' › ');
+/** A test for comparing: its title alone, or the joined name, could be another's too. */
+const keyOf = (test: SuiteTest): string => JSON.stringify(partsOf(test));
+
+/** Every test in `tests` that is not the only one of its name. */
+function repeatProblems(tests: readonly SuiteTest[], did = 'ran'): string[] {
+  const keys = tests.map(keyOf);
+  const times = (key: string) => keys.filter((other) => other === key).length;
+  return tests
+    .filter((_, i) => keys.indexOf(keys[i]) === i && times(keys[i]) > 1)
+    .map((test) => `${did} ${times(keyOf(test))} times, not once: ${nameOf(test)}`);
+}
+
+/** The tests of `tests` that `others` does not have. */
+function notIn(tests: readonly SuiteTest[], others: readonly SuiteTest[]): SuiteTest[] {
+  const keys = new Set(others.map(keyOf));
+  return tests.filter((test) => !keys.has(keyOf(test)));
+}
 
 function verdictOf(tests: readonly SuiteTest[], problems: readonly string[]): MatrixVerdict {
   return {
@@ -344,18 +363,19 @@ function verdictOf(tests: readonly SuiteTest[], problems: readonly string[]): Ma
   };
 }
 
-/** The control: the unchanged profile passes every test, and every guard ran. */
+/** The control: the unchanged profile passes every test, each once, and every guard ran. */
 export function controlVerdict(tests: readonly SuiteTest[]): MatrixVerdict {
-  return verdictOf(tests, suitePassProblems(tests));
+  return verdictOf(tests, [...suitePassProblems(tests), ...repeatProblems(tests)]);
 }
 
 /**
  * How many problems a suite test reported, from its first line (`profile-suite.test.ts`);
- * undefined for a failure of any other shape, which is never the expected one.
+ * undefined for two such counts, or a failure of any other shape, which is never the
+ * expected one.
  */
 function reportedCount(message: string): number | undefined {
-  const count = /(?:^|\s)(\d+) problem\(s\):/.exec(message)?.[1];
-  return count === undefined ? undefined : Number(count);
+  const counts = [...message.matchAll(/(?:^|\s)(\d+) problem\(s\):/g)].map((match) => match[1]);
+  return counts.length === 1 ? Number(counts[0]) : undefined;
 }
 
 /** Why an expected failure is not the one listed. */
@@ -373,33 +393,51 @@ function reportProblems(test: SuiteTest, entry: ExpectedFailure): string[] {
       ];
 }
 
-/** One mutation's run: exactly the expected tests fail, each with exactly its problems. */
+/** The control's one test that `entry` means, group and all; or why that is not settled. */
+function expectedTest(entry: ExpectedFailure, control: readonly SuiteTest[]): SuiteTest | string {
+  const title = `guard ${entry.guard}: ${entry.test}`;
+  const named = control.filter((test) => test.file === PROFILE_SUITE_FILE && test.title === title);
+  return named.length === 1
+    ? named[0]
+    : `the control has ${named.length} tests, not one, called ${title}`;
+}
+
+/**
+ * One mutation's run: exactly the expected tests fail, each once and with exactly its
+ * problems, among exactly the control's tests. With no test repeated on either side and as
+ * many failures as expectations, each failure answers one expectation and each is answered.
+ */
 export function mutationVerdict(
   mutation: ProfileMutation,
   tests: readonly SuiteTest[],
   control: readonly SuiteTest[],
 ): MatrixVerdict {
-  const expected = new Map(
-    mutation.expected.map((entry) => [
-      `${PROFILE_SUITE_FILE} › guard ${entry.guard}: ${entry.test}`,
-      entry,
-    ]),
-  );
+  const wanted = mutation.expected.map((entry) => ({ entry, test: expectedTest(entry, control) }));
   const failed = tests.filter((test) => test.status === 'failed');
-  const missing = [...expected.keys()]
-    .filter((title) => !failed.some((test) => nameOf(test) === title))
-    .map((title) => `did not fail: ${title}`);
-  const wrong = failed.flatMap((test) => {
-    const entry = expected.get(nameOf(test));
-    return entry === undefined
-      ? [`unexpected failure: ${nameOf(test)}`]
-      : reportProblems(test, entry);
+  const missing = wanted.flatMap(({ test }) => {
+    if (typeof test === 'string') return [test];
+    return notIn([test], failed).map((absent) => `did not fail: ${nameOf(absent)}`);
   });
-  const lost = control
-    .map(nameOf)
-    .filter((name) => !tests.some((test) => nameOf(test) === name))
-    .map((name) => `ran in the control but not here: ${name}`);
-  return verdictOf(tests, [...suiteRunProblems(tests), ...missing, ...wrong, ...lost]);
+  const wrong = failed.flatMap((test) => {
+    const match = wanted.find(
+      (one) => typeof one.test !== 'string' && keyOf(one.test) === keyOf(test),
+    );
+    return match === undefined
+      ? [`unexpected failure: ${nameOf(test)}`]
+      : reportProblems(test, match.entry);
+  });
+  const count =
+    failed.length === wanted.length ? [] : [`${failed.length} tests failed, not ${wanted.length}`];
+  return verdictOf(tests, [
+    ...suiteRunProblems(tests),
+    ...missing,
+    ...wrong,
+    ...count,
+    ...repeatProblems(failed, 'failed'),
+    ...repeatProblems(tests),
+    ...notIn(control, tests).map((test) => `ran in the control but not here: ${nameOf(test)}`),
+    ...notIn(tests, control).map((test) => `ran here but not in the control: ${nameOf(test)}`),
+  ]);
 }
 
 /** The whole matrix: the control and every mutation, each once, each as required. */

@@ -17,7 +17,9 @@ const ROOT = '/stages/run/root';
 const SPANS = 'i-arabic-spans-removed';
 
 interface JsonTest {
+  ancestorTitles: string[];
   title: string;
+  fullName: string;
   status: string;
   failureMessages: string[];
 }
@@ -27,8 +29,30 @@ interface JsonReport {
   numTotalTests: number;
   numPassedTests: number;
   numFailedTests: number;
-  testResults: { name: string; status: string; message: string; assertionResults: JsonTest[] }[];
+  numPendingTests: number;
+  numTodoTests: number;
+  numTotalTestSuites: number;
+  numPassedTestSuites: number;
+  numFailedTestSuites: number;
+  numPendingTestSuites: number;
+  testResults: JsonFile[];
 }
+
+interface JsonFile {
+  name: string;
+  status: string;
+  message: string;
+  assertionResults: JsonTest[];
+}
+
+const OWN_GROUP = 'profile suite (explicit rtl-ar)';
+
+/** A test's name as Vitest writes it: its groups, its title, and the two joined. */
+const named = (ancestorTitles: string[], title: string) => ({
+  ancestorTitles,
+  title,
+  fullName: [...ancestorTitles, title].join(' '),
+});
 
 /** The report a run of `mutation` writes: the listed tests fail, each saying what it must. */
 function reportOf(mutation?: ProfileMutation): JsonReport {
@@ -42,14 +66,14 @@ function reportOf(mutation?: ProfileMutation): JsonReport {
     const title = `guard ${guard}: ${name}`;
     const message = messages.get(title);
     return {
-      title,
+      ...named([OWN_GROUP], title),
       status: message ? 'failed' : 'passed',
       failureMessages: message ? [message] : [],
     };
   });
   const shared = Object.values(SHARED_GUARD_FILES).map((file) => ({
     file,
-    tests: [{ title: 'its own test', status: 'passed', failureMessages: [] }],
+    tests: [{ ...named(['its group'], 'its own test'), status: 'passed', failureMessages: [] }],
   }));
   const testResults = [{ file: PROFILE_SUITE_FILE, tests: own }, ...shared].map(
     ({ file, tests }) => ({
@@ -64,6 +88,13 @@ function reportOf(mutation?: ProfileMutation): JsonReport {
     numTotalTests: own.length + shared.length,
     numPassedTests: own.length + shared.length - messages.size,
     numFailedTests: messages.size,
+    numPendingTests: 0,
+    numTodoTests: 0,
+    // Each of the five files has one group; a failure fails its group and its file.
+    numTotalTestSuites: 10,
+    numPassedTestSuites: messages.size === 0 ? 10 : 8,
+    numFailedTestSuites: messages.size === 0 ? 0 : 2,
+    numPendingTestSuites: 0,
     testResults,
   };
 }
@@ -337,6 +368,270 @@ describe('runMatrix', () => {
       vitest: { reason: 'failed' },
     });
     expect(byId('a-wrong-language')?.process).toMatchObject({ exit: { code: 1, signal: null } });
+  });
+});
+
+// ------------------------------------------------- the report itself (Codex, finding B1)
+
+/** The report with the file at `index` changed: 0 is the profile suite, 1 a shared guard's. */
+const withFile = (
+  report: JsonReport,
+  index: number,
+  change: (file: JsonFile) => object,
+): JsonReport => ({
+  ...report,
+  testResults: report.testResults.map((file, i) =>
+    i === index ? ({ ...file, ...change(file) } as JsonFile) : file,
+  ),
+});
+
+/** The report with `test` added to a file, and counted. */
+const withTest = (report: JsonReport, index: number, test: JsonTest): JsonReport => ({
+  ...withFile(report, index, (file) => ({ assertionResults: [...file.assertionResults, test] })),
+  numTotalTests: report.numTotalTests + 1,
+  numPassedTests: report.numPassedTests + (test.status === 'passed' ? 1 : 0),
+  numFailedTests: report.numFailedTests + (test.status === 'failed' ? 1 : 0),
+});
+
+/** The report with the first test of a file changed. */
+const withFirstTest = (report: JsonReport, index: number, change: object): JsonReport =>
+  withFile(report, index, ({ assertionResults: [first, ...rest] }) => ({
+    assertionResults: [{ ...first, ...change }, ...rest],
+  }));
+
+const UNWRITABLE = { toString: null };
+
+const failedIn = (report: JsonReport): JsonTest =>
+  report.testResults[0].assertionResults.find((test) => test.status === 'failed')!;
+
+/** The report with its first failure under another group, and nothing else changed. */
+const movedFailure = (report: JsonReport): JsonReport =>
+  withFile(report, 0, (file) => ({
+    assertionResults: file.assertionResults.map((test) =>
+      test === failedIn(report) ? { ...test, ...named(['second group'], test.title) } : test,
+    ),
+  }));
+
+const inAnotherGroup = (test: JsonTest): JsonTest => ({
+  ...test,
+  ...named(['second group'], test.title),
+});
+
+describe('the report of a mutated run', () => {
+  it.each<[string, (report: JsonReport) => JsonReport, string]>([
+    [
+      'the expected failure is there twice',
+      (report) => withTest(report, 0, failedIn(report)),
+      'failed 2 times, not once: src/guards/profile-suite.test.ts › profile suite',
+    ],
+    [
+      'a second test of the same title fails in another group',
+      (report) => withTest(report, 0, inAnotherGroup(failedIn(report))),
+      'unexpected failure: src/guards/profile-suite.test.ts › second group › guard i: ',
+    ],
+    [
+      'the failure is in another group than the control’s test',
+      movedFailure,
+      'did not fail: src/guards/profile-suite.test.ts › profile suite (explicit rtl-ar) › guard i: ',
+    ],
+    [
+      'a test ran that the control does not have',
+      (report) =>
+        withTest(report, 1, {
+          ...named(['its group'], 'one more'),
+          status: 'passed',
+          failureMessages: [],
+        }),
+      'ran here but not in the control: src/guards/asset-path.test.ts › its group › one more',
+    ],
+    [
+      'a passing test is there again in another group',
+      (report) => withTest(report, 1, inAnotherGroup(report.testResults[1].assertionResults[0])),
+      'ran here but not in the control: src/guards/asset-path.test.ts › second group › its own test',
+    ],
+    [
+      'a passing test is there twice',
+      (report) => withTest(report, 1, report.testResults[1].assertionResults[0]),
+      'ran 2 times, not once: src/guards/asset-path.test.ts › its group › its own test',
+    ],
+    [
+      'a test of the control is missing, though the counts agree',
+      (report) => ({
+        ...withFile(report, 0, (file) => ({ assertionResults: file.assertionResults.slice(1) })),
+        numTotalTests: report.numTotalTests - 1,
+        numPassedTests: report.numPassedTests - 1,
+      }),
+      'ran in the control but not here: src/guards/profile-suite.test.ts › profile suite',
+    ],
+    ...[undefined, null, '', 'skipped', 'pending', 1].map(
+      (status): [string, (report: JsonReport) => JsonReport, string] => [
+        `a passing file has the status ${JSON.stringify(status)}`,
+        (report) => withFile(report, 1, () => ({ status })),
+        `asset-path.test.ts has the status ${JSON.stringify(status)}, not passed or failed`,
+      ],
+    ),
+    [
+      'the failing file has no status',
+      (report) => withFile(report, 0, () => ({ status: undefined })),
+      'profile-suite.test.ts has the status undefined, not passed or failed',
+    ],
+    [
+      'the failing file says it passed',
+      (report) => withFile(report, 0, () => ({ status: 'passed' })),
+      'is passed, but its tests say otherwise',
+    ],
+    [
+      'a file is the one of another folder',
+      (report) => withFile(report, 1, () => ({ name: `/other/${SHARED_GUARD_FILES.c}` })),
+      'guard c ran no test',
+    ],
+    [
+      'a file lists no test',
+      (report) => ({
+        ...withFile(report, 1, () => ({ assertionResults: [] })),
+        numTotalTests: report.numTotalTests - 1,
+        numPassedTests: report.numPassedTests - 1,
+      }),
+      'asset-path.test.ts lists no test',
+    ],
+    [
+      'a test has no status',
+      (report) => withFirstTest(report, 1, { status: undefined }),
+      'its own test has the status undefined, not passed or failed',
+    ],
+    [
+      'a test was skipped',
+      (report) => ({
+        ...withFirstTest(report, 1, { status: 'skipped' }),
+        numPassedTests: report.numPassedTests - 1,
+        numPendingTests: 1,
+      }),
+      'its own test has the status "skipped", not passed or failed',
+    ],
+    [
+      'a passing test carries a failure',
+      (report) => withFirstTest(report, 1, { failureMessages: ['Error: x'] }),
+      'its own test passed, but reports a failure',
+    ],
+    [
+      'a failure is not text',
+      (report) => withFirstTest(report, 1, { failureMessages: [{}] }),
+      'not a complete Vitest report',
+    ],
+    ...[
+      { ancestorTitles: undefined },
+      { ancestorTitles: 'its group' },
+      { ancestorTitles: [1] },
+      { title: undefined },
+      { title: '', fullName: 'its group ' },
+      { fullName: undefined },
+      { fullName: 'another group its own test' },
+    ].map((change): [string, (report: JsonReport) => JsonReport, string] => [
+      `a test is not named in full: ${JSON.stringify(change, (_key, value) => value ?? null)}`,
+      (report) => withFirstTest(report, 1, change),
+      'asset-path.test.ts has a test that is not named in full: ',
+    ]),
+    ...(
+      [
+        ['numPendingTests', 1],
+        ['numPendingTests', undefined],
+        ['numTodoTests', 1],
+        ['numPendingTestSuites', 1],
+        ['numTotalTestSuites', 11],
+        ['numFailedTestSuites', 0],
+        ['numPassedTestSuites', undefined],
+        ['numTotalTestSuites', '10'],
+        ['numFailedTestSuites', '2'],
+      ] as const
+    ).map(([count, value]): [string, (report: JsonReport) => JsonReport, string] => [
+      `${count} is ${JSON.stringify(value)}`,
+      (report) => ({ ...report, [count]: value }),
+      'counts do not agree with its tests',
+    ]),
+    ...[
+      { numPassedTestSuites: -1, numFailedTestSuites: 11 },
+      { numPassedTestSuites: 0, numFailedTestSuites: 10 },
+      { numTotalTestSuites: 999, numPassedTestSuites: 997 },
+    ].map((totals): [string, (report: JsonReport) => JsonReport, string] => [
+      `its totals add up but are not its groups: ${JSON.stringify(totals)}`,
+      (report) => ({ ...report, ...totals }),
+      'counts do not agree with its tests',
+    ]),
+    // Valid JSON that cannot be put into a sentence: it must not stop the matrix.
+    [
+      'a file’s status cannot be written as text',
+      (report) => withFile(report, 1, () => ({ status: UNWRITABLE })),
+      'has the status {"toString":null}, not passed or failed',
+    ],
+    [
+      'a test’s status cannot be written as text',
+      (report) => withFirstTest(report, 1, { status: UNWRITABLE }),
+      'has the status {"toString":null}, not passed or failed',
+    ],
+    [
+      'a file’s message is not text',
+      (report) => withFile(report, 1, () => ({ message: UNWRITABLE })),
+      'not a complete Vitest report',
+    ],
+    [
+      'failed groups are counted as passed',
+      (report) => ({ ...report, numPassedTestSuites: 10, numFailedTestSuites: 0 }),
+      'counts do not agree with its tests',
+    ],
+  ])('is refused when %s', async (_name, edit, problem) => {
+    const { results, ok, problems } = await matrixWith(SPANS, (good) => edited(good, edit));
+    const result = results.find(({ id }) => id === SPANS)!;
+    expect(result.problems.join('\n')).toContain(problem);
+    expect(result.ok).toBe(false);
+    expect(ok).toBe(false);
+    expect(problems).toEqual([`${SPANS}: failed`]);
+  });
+
+  it.each(PROFILE_MUTATIONS.map(({ id }) => id))(
+    'of %s is refused with any one of its failures doubled, in its own group or another',
+    async (id) => {
+      const { expected } = PROFILE_MUTATIONS.find((mutation) => mutation.id === id)!;
+      for (const { guard, test } of expected) {
+        for (const change of [(same: JsonTest) => same, inAnotherGroup]) {
+          const { ok } = await matrixWith(id, (good) =>
+            edited(good, (report) => {
+              const title = `guard ${guard}: ${test}`;
+              const own = report.testResults[0].assertionResults;
+              return withTest(report, 0, change(own.find((one) => one.title === title)!));
+            }),
+          );
+          expect(ok).toBe(false);
+        }
+      }
+    },
+  );
+
+  it('keeps every failure it lists, so a doubled one is seen', async () => {
+    const { results } = await matrixWith(SPANS, (good) =>
+      edited(good, (report) => withTest(report, 0, inAnotherGroup(failedIn(report)))),
+    );
+    expect(results.find(({ id }) => id === SPANS)!.failures.map(({ test }) => test)).toEqual([
+      `${PROFILE_SUITE_FILE} › ${OWN_GROUP} › guard i: an explicit Arabic span resolves to rtl`,
+      `${PROFILE_SUITE_FILE} › second group › guard i: an explicit Arabic span resolves to rtl`,
+    ]);
+  });
+});
+
+describe('the report of the control', () => {
+  it.each<[string, (report: JsonReport) => JsonReport]>([
+    [
+      'lists a test twice',
+      (report) => withTest(report, 1, report.testResults[1].assertionResults[0]),
+    ],
+    ['has a file with no status', (report) => withFile(report, 1, () => ({ status: undefined }))],
+    [
+      'has a test without its groups',
+      (report) => withFirstTest(report, 1, { ancestorTitles: undefined }),
+    ],
+  ])('stops the matrix when it %s', async (_name, edit) => {
+    await expect(matrixWith('control', (good) => edited(good, edit))).rejects.toThrow(
+      'the control failed',
+    );
   });
 });
 
