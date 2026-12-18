@@ -284,6 +284,8 @@ export default function DragFillGapsExercise({ config }: ExerciseComponentProps)
     <div className="drag-fill-gaps" style={rootStyle}>
       <div
         className="drag-fill-gaps-bank"
+        // A group, so the label is allowed: aria-label on a plain div is prohibited.
+        role="group"
         aria-label="Word bank"
         onDragOver={handleBankDragOver}
         onDrop={handleBankDrop}

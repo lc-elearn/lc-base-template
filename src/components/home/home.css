@@ -160,6 +160,22 @@
     backdrop-filter: blur(3px);
   }
 
+  /* The title's own plate: near-solid --card behind every glyph, fading only in the
+     1.5rem past the text. The strip alone faded under long titles, which then ran onto
+     bare picture (2.50:1, validate run 2026-12-10). Shrink-to-fit, so a short title's
+     plate is short and the strip's fade still shows the picture beside it. */
+  .lo-card-title {
+    display: inline-block;
+    max-inline-size: calc(100% + 1.5rem);
+    margin-inline-end: -1.5rem;
+    padding-inline-end: 1.5rem;
+    background-image: linear-gradient(
+      to right,
+      color-mix(in oklab, var(--card) 94%, transparent) calc(100% - 1.5rem),
+      transparent
+    );
+  }
+
   .lo-card-blurb {
     /* Clamped to four lines, opening up on hover: the grid stays an even rhythm
        while a full blurb is still reachable without leaving the page. */

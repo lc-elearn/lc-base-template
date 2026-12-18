@@ -180,8 +180,10 @@
     --destructive: var(--cam-dark-crest);
     --destructive-foreground: var(--white);
 
-    /* Toward the light foreground here: 5.08:1 on the 20% tint, 4.59:1 on hover. */
-    --destructive-text: color-mix(in oklab, var(--destructive) 60%, var(--foreground));
+    /* Toward the light foreground here, far enough to clear AA on the Button's dark tint
+       over --card as well as the page: 4.93:1 at rest, 4.66:1 hovered (validate run,
+       2026-12-10; token-contrast.test.ts). */
+    --destructive-text: color-mix(in oklab, var(--destructive) 40%, var(--foreground));
 
     /* Dark surface: lightened green reads as text on the dark card (4.9:1); dark ink
        on it clears AA for the solid success button. */

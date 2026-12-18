@@ -29,7 +29,9 @@ const props = {
 
 /** The radiogroup's class list. */
 function groupClasses(html: string): string[] {
-  return (/<div[^>]*class="([^"]*)"[^>]*role="radiogroup"/.exec(html)?.[1] ?? '').split(' ');
+  return (/<(?:div|span)[^>]*class="([^"]*)"[^>]*role="radiogroup"/.exec(html)?.[1] ?? '').split(
+    ' ',
+  );
 }
 
 const css = readFileSync(path.join(import.meta.dirname, 'choice-pill-group.css'), 'utf8');
@@ -149,5 +151,21 @@ describe('ChoicePillGroup description', () => {
 
   test('without describedBy the group has no aria-describedby', () => {
     expect(renderToStaticMarkup(<ChoicePillGroup {...props} />)).not.toContain('aria-describedby');
+  });
+});
+
+// W3C Nu (validate run, 2026-12-10): inline-choice puts the row group inside a sentence's
+// <span>, and a <div> there is invalid ("Element div not allowed as child of element
+// span"). The row is inline-flex already, so it is a <span>; the stacking group, which
+// only block-level engines use, stays a <div>.
+describe('the element each layout renders', () => {
+  test('the row group is a span, so it can sit inside a sentence', () => {
+    const html = renderToStaticMarkup(<ChoicePillGroup {...props} />);
+    expect(html).toMatch(/^<span[^>]*role="radiogroup"/);
+  });
+
+  test('the stacking group stays a div', () => {
+    const html = renderToStaticMarkup(<ChoicePillGroup {...props} stacksWhenNarrow />);
+    expect(html).toMatch(/<div[^>]*role="radiogroup"/);
   });
 });

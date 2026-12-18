@@ -83,3 +83,19 @@ describe('LineMatchExercise logical sides', () => {
     for (const word of words) expect(word).toMatch(/class="[^"]*\btext-start\b/);
   });
 });
+
+// Validate run, 2026-12-10: an empty mobile dropdown showed nothing at all. Its value was
+// '' (base-ui counts that as chosen) and the renderer returned null for it, so the
+// "Choose the matching word" placeholder never appeared. The select exercise's pattern
+// (issue fixed 9 Dec): no answer is null, and the renderer draws the muted placeholder.
+describe('LineMatchExercise mobile dropdown', () => {
+  test('an empty dropdown shows its placeholder', () => {
+    const triggers = html.match(/<button[^>]*data-slot="select-trigger"[\s\S]*?<\/button>/g) ?? [];
+    expect(triggers.length).toBe(items.length);
+    for (const trigger of triggers) {
+      expect(trigger).toMatch(
+        /<span data-select-placeholder=""[^>]*>Choose the matching word<\/span>/,
+      );
+    }
+  });
+});

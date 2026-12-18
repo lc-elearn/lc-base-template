@@ -408,11 +408,25 @@ export default function LineMatchExercise({ config }: ExerciseComponentProps) {
               ? `Word matching picture: ${item.localLanguage ?? key}`
               : `Word matching: ${item.prompt}`}
           </label>
-          <Select value={picked} onValueChange={(next) => handleSelectChange(key, next ?? '')}>
-            <SelectTrigger id={selectId} className="w-full">
-              <SelectValue placeholder="Choose the matching word">
+          {/* No answer is null, not '': base-ui counts '' as chosen. The renderer draws
+              the muted placeholder itself, as the select exercise does. */}
+          <Select
+            value={picked === '' ? null : picked}
+            onValueChange={(next) => handleSelectChange(key, next ?? '')}
+          >
+            <SelectTrigger
+              id={selectId}
+              className="w-full hover:[&_[data-select-placeholder]]:text-foreground data-popup-open:[&_[data-select-placeholder]]:text-foreground"
+            >
+              <SelectValue>
                 {(value) =>
-                  value ? <span lang={TARGET_LANG}>{wordLabel(String(value))}</span> : null
+                  value == null || value === '' ? (
+                    <span data-select-placeholder="" className="text-muted-foreground">
+                      Choose the matching word
+                    </span>
+                  ) : (
+                    <span lang={TARGET_LANG}>{wordLabel(String(value))}</span>
+                  )
                 }
               </SelectValue>
             </SelectTrigger>

@@ -71,3 +71,25 @@ test('the dropdown value holds a segmented label as one inline run, a plain one 
   const plain = renderToStaticMarkup(<TabSet label="Parts" tabs={TABS} />);
   expect(plain).toMatch(/data-slot="select-value"[^>]*>Part 1<\/span>/);
 });
+
+// W3C Nu (validate run, 2026-12-10): Base UI links a tab to its panel only once the page
+// has hydrated, so the prerendered page had tabs with no aria-controls ("Every active
+// role=tab element must have a corresponding role=tabpanel element"). The links are
+// in the markup from the start, both ways.
+test('prerenders each tab linked to its panel, and each panel to its tab', () => {
+  const html = renderToStaticMarkup(<TabSet label="Parts" tabs={TABS} />);
+  const attr = (tag: string, name: string): string[] =>
+    [...html.matchAll(new RegExp(`<[^>]*role="${tag}"[^>]*>`, 'g'))].map(
+      (m) => new RegExp(`${name}="([^"]+)"`).exec(m[0])?.[1] ?? '',
+    );
+
+  const tabIds = attr('tab', 'id');
+  const controls = attr('tab', 'aria-controls');
+  const panelIds = attr('tabpanel', 'id');
+  const labelledBy = attr('tabpanel', 'aria-labelledby');
+
+  expect(controls).toEqual(panelIds);
+  expect(labelledBy).toEqual(tabIds);
+  expect(new Set([...tabIds, ...panelIds]).size).toBe(4);
+  expect(panelIds.every(Boolean)).toBe(true);
+});

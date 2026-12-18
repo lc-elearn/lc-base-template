@@ -22,6 +22,13 @@ describe('inline-gap.css', () => {
     );
   });
 
+  // Validate run, 2026-12-11: at 375px a 28ch blank ("the kitchen and sitting room")
+  // ran out of its card. The input's maxWidth: 100% only means something when the
+  // blank around it is capped by the line it sits on.
+  test('the blank is never wider than its line, so a long answer box cannot overflow', () => {
+    expect(css).toMatch(/\.gap-blank\s*\{[^}]*max-inline-size: 100%;/);
+  });
+
   test('the hang adds no width to the blank', () => {
     expect(css).toMatch(/\.gap-hang\s*\{[^}]*contain: inline-size;/);
   });

@@ -58,10 +58,11 @@ describe('ReadingExercise', () => {
     // card runs as tall as the row and leaves no empty band under shorter text.
     test('puts the image inside the passage card, before the text', () => {
       const html = renderToStaticMarkup(<ReadingExercise config={withImage} />);
-      const card = html.indexOf('<article class="reading-passage');
+      const card = html.indexOf('<div class="reading-passage');
       const image = html.indexOf('reading-image');
       const text = html.indexOf('<div class="reading-text px-4 py-3" lang=');
-      const close = html.indexOf('</article>');
+      // The card closes after the last paragraph of the text.
+      const close = html.indexOf('</p></div></div>', text);
 
       expect(html).toMatch(/^<div class="reading flex flex-col gap-4">/);
       expect(card).toBeGreaterThan(-1);
@@ -72,13 +73,20 @@ describe('ReadingExercise', () => {
       expect(html.indexOf('role="radiogroup"')).toBeGreaterThan(close);
     });
 
+    // W3C Nu (validate run, 2026-12-10): "Article lacks heading". A passage has no
+    // title of its own, so it is not an <article>; the card is a plain box.
+    test('the passage card is not a heading-less article', () => {
+      const html = renderToStaticMarkup(<ReadingExercise config={withImage} />);
+      expect(html).not.toContain('<article');
+    });
+
     // An authored alt describes the picture in the course's UI language, so only the
     // passage text carries the target-language tag, not the card around the image.
     test('tags the passage text, not the card, with the target language', () => {
       const html = renderToStaticMarkup(<ReadingExercise config={withImage} />);
 
       expect(html).toContain(`<div class="reading-text px-4 py-3" lang="${TARGET_LANG}">`);
-      expect(html).toMatch(/<article class="reading-passage[^"]*">/);
+      expect(html).toMatch(/<div class="reading-passage[^"]*">/);
     });
 
     test("draws the image in the outcomes block's 3:2 contain box", () => {

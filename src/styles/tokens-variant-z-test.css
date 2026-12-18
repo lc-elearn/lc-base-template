@@ -124,7 +124,11 @@
     --accent-foreground: var(--white);
     --destructive: var(--cam-dark-crest);
     --destructive-foreground: var(--white);
-    --destructive-text: color-mix(in oklab, var(--destructive) 60%, var(--foreground));
+
+    /* Toward the light foreground here, far enough to clear AA on the Button's dark tint
+       over --card as well as the page: 4.93:1 at rest, 4.66:1 hovered (validate run,
+       2026-12-10; token-contrast.test.ts). */
+    --destructive-text: color-mix(in oklab, var(--destructive) 40%, var(--foreground));
     --success: var(--cam-green-soft);
     --success-foreground: var(--cam-dark-blue);
     --warning: var(--amber-soft);

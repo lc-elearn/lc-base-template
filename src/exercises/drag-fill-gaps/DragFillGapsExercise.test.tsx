@@ -37,3 +37,12 @@ describe('DragFillGapsExercise drop targets', () => {
     );
   });
 });
+
+// W3C Nu and axe (validate run, 2026-12-10): aria-label is prohibited on a plain <div>
+// (role generic), so "Word bank" named nothing. As a group, the label is allowed and a
+// screen reader announces it on entering the bank.
+describe('DragFillGapsExercise word bank', () => {
+  test('the word bank is a named group', () => {
+    expect(html).toMatch(/<div class="drag-fill-gaps-bank" role="group" aria-label="Word bank"/);
+  });
+});

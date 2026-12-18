@@ -200,7 +200,9 @@ export default function ReadingExercise({ config }: ExerciseComponentProps) {
           row with no empty band under shorter text (maintainer, 2026-10-08). The image
           runs edge to edge; only the text is padded. Image first: the phone order. At a wide exercise width reading.css puts the
           text left and the image right. */}
-      <article className="reading-passage rounded-lg border border-border/60 bg-muted/30 text-base leading-relaxed text-foreground">
+      {/* A <div>, not an <article>: a passage has no title of its own, and an article
+          without a heading is flagged by the W3C validator. */}
+      <div className="reading-passage rounded-lg border border-border/60 bg-muted/30 text-base leading-relaxed text-foreground">
         {content.image === undefined ? null : (
           <div className="reading-image aspect-[3/2] w-full">
             <img
@@ -226,7 +228,7 @@ export default function ReadingExercise({ config }: ExerciseComponentProps) {
             </p>
           ))}
         </div>
-      </article>
+      </div>
 
       <div className="space-y-3">{cards}</div>
 

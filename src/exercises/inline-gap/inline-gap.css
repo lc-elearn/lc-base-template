@@ -20,6 +20,9 @@
   .gap-blank {
     --gap-input-chrome: calc(2 * 0.625rem + 2px);
 
+    /* Capped by its line, so the input's own maxWidth: 100% holds on a phone: a 28ch
+       answer box ran out of its card at 375px (validate run, 2026-12-11). */
+    max-inline-size: 100%;
     vertical-align: baseline;
   }
 
