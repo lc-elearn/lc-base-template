@@ -238,14 +238,21 @@ const TOKEN_PATTERN = /^[0-9a-f]{16}$/;
 /**
  * Aside copies in `base` with this namespace's exact aside name, `<id>.removing-<token>`,
  * that are real folders. A name that only starts that way is not one, and is never
- * looked at again (Codex CP1 corrective, C2).
+ * looked at again (Codex CP1 corrective, C2). Under the guard, `assertBase` runs before the
+ * listing and each entry's lookup: nothing in a changed base is looked at (Codex C1-2, N1).
  */
-function asideCandidates(base: string, id: string): { dir: string; token: string }[] {
+function asideCandidates(
+  base: string,
+  id: string,
+  assertBase: () => void = () => {},
+): { dir: string; token: string }[] {
   const prefix = `${id}.removing-`;
+  assertBase();
   return readdirSync(base)
     .filter((name) => name.startsWith(prefix) && TOKEN_PATTERN.test(name.slice(prefix.length)))
     .map((name) => ({ dir: path.join(base, name), token: name.slice(prefix.length) }))
     .filter(({ dir }) => {
+      assertBase();
       const stat = lstatSync(dir);
       return stat.isDirectory() && !stat.isSymbolicLink();
     });
@@ -501,7 +508,7 @@ interface RemovalTarget {
  * Why `target` may not be removed now, re-checked right before its recursive removal:
  * the base is still the one the clean established; the folder is still the very folder
  * it checked (identity carried across the rename), a real folder directly in the base;
- * this user's, resolving to itself and apart from the checkout (`asideProblems`).
+ * this user's, resolving to itself and apart from the checkout (`asideProblems`); base first (N1).
  */
 function removalProblems(
   target: FolderId,
@@ -509,7 +516,8 @@ function removalProblems(
   checkoutReal: string,
   uid: number | undefined,
 ): string[] {
-  const moved = [...anchorProblems(base), ...replacedFolders([target])];
+  const unanchored = anchorProblems(base);
+  const moved = unanchored.length > 0 ? unanchored : replacedFolders([target]);
   if (moved.length > 0) return moved;
   if (path.dirname(target.path) !== base[0].path) {
     return [`${target.path} is not directly in ${base[0].path}`];
@@ -554,9 +562,12 @@ export function cleanNamespace({
   // nothing is written, renamed or removed once it has moved or been redirected
   // (Codex CP1 corrective-6, finding 1).
   const baseAnchor = recordAnchor(base);
+  // In order, the base first: once a folder fails, nothing after it, inside it, is checked (N1).
   const assertAnchored = (anchor: readonly FolderId[]) => {
-    const problems = anchorProblems(anchor);
-    if (problems.length > 0) throw refusal(problems);
+    for (const folder of anchor) {
+      const problems = anchorProblems([folder]);
+      if (problems.length > 0) throw refusal(problems);
+    }
   };
   const assertBase = () => assertAnchored(baseAnchor);
   const mine = takeCleaningGuard(
@@ -597,6 +608,7 @@ export function cleanNamespace({
   let failed: Error | undefined;
   try {
     onPhase('guarded');
+    assertBase(); // after every phase, the base before anything in it (N1)
     // Sampled again under the guard: a clean that won meanwhile may have removed it (R7).
     const stillThere = entryExists(namespace);
     if (stillThere) {
@@ -610,8 +622,10 @@ export function cleanNamespace({
     const checked = stillThere ? recordFolders([namespace]) : [];
     assertAnchored([...baseAnchor, ...checked]);
     onPhase('checked');
+    assertAnchored([...baseAnchor, ...checked]);
     const toRemove: RemovalTarget[] = [];
-    for (const { dir, token: theirs } of asideCandidates(base, id)) {
+    for (const { dir, token: theirs } of asideCandidates(base, id, assertBase)) {
+      assertBase();
       const unsafe = asideProblems(dir, checkoutReal, uid);
       if (unsafe.length > 0) throw new Error(`Refusing to clean: ${unsafe.join('; ')}`);
       if (asideUnproven(dir, theirs) === null) {
