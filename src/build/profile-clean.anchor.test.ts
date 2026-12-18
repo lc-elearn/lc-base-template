@@ -325,7 +325,11 @@ describe('profile:clean acts only on the folders it checked (Codex CP1 correctiv
     expect(existsSync(join(movedBase, `${id}.clean`))).toBe(true);
     expect(readFileSync(sentinel, 'utf8')).toBe(SENTINEL);
     expect(error).toContain('a person must recover');
-    expect(error).toContain('is left in place'); // the guard, reported
+    // The guard, reported by its last known path only, its location unverified (R1).
+    expect(error).toContain('skipped releasing its guard');
+    expect(error).toContain(`Last known path of the guard: ${join(base, `${id}.clean`)}`);
+    expect(error).toContain('current location and ownership are unverified');
+    expect(error).not.toContain('is left in place');
   });
 
   it('control: a new namespace made by a run after the rename is left alone', () => {

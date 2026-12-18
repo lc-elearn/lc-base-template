@@ -448,6 +448,22 @@ function guardAdvice(guard: string): string {
   return `This clean did not remove ${guard}; check that path by hand before the next profile:clean.`;
 }
 
+/**
+ * What a person is told when the clean could no longer verify its staging folder (Codex C1
+ * corrective-1 review, R1). It released nothing there: the guard moved with the base, so
+ * its old path may now hold nothing, or an unrelated file of the same name. The path is
+ * given only as the guard's last known one, and nobody is told to act through it.
+ */
+function untrustedGuardNotice(guard: string): string {
+  return (
+    'The clean could no longer verify its staging folder, so it skipped releasing its guard. ' +
+    `Last known path of the guard: ${guard}; its current location and ownership are ` +
+    'unverified. Before any recovery, establish that no profile:clean or profile:run of this ' +
+    'checkout is still running, and do not delete or change anything through that path ' +
+    'while the staging folder may still be redirected.'
+  );
+}
+
 const NOT_RETRIED =
   "Nothing was retried, and nothing found in a removed folder's place was touched: a later " +
   'profile:clean removes a leftover it can still prove is its own; anything else, a person ' +
@@ -673,8 +689,9 @@ export function cleanNamespace({
     }
     throw error;
   } finally {
-    // The guard is removed only through the base the clean established; otherwise it is
-    // left, and the error says so. A failed release never hides the clean's own error.
+    // The guard is removed only through the base the clean established; otherwise its
+    // release is skipped, and the error names its last known path only (R1). A failed
+    // release never hides the clean's own error.
     const moved = anchorProblems(baseAnchor);
     let releaseProblem: string | undefined;
     if (moved.length === 0) {
@@ -686,13 +703,13 @@ export function cleanNamespace({
     }
     // The clean's own error first; a failed release is added after it, never instead.
     if (failed) {
-      if (moved.length > 0) failed.message += ` The clean's guard ${guard} is left in place.`;
+      if (moved.length > 0) failed.message += ` ${untrustedGuardNotice(guard)}`;
       if (releaseProblem) failed.message += ` Then ${releaseProblem}. ${guardAdvice(guard)}`;
       if (failed instanceof CleanFailure) failed.message += ` ${NOT_RETRIED}`;
     } else if (moved.length > 0) {
       fillNotAttempted();
-      const error = refusal([...moved, `the clean's guard ${guard} is left in place`]);
-      error.message += ` ${describeAccount(account)}`;
+      const error = refusal(moved);
+      error.message += ` ${untrustedGuardNotice(guard)} ${describeAccount(account)}`;
       // eslint-disable-next-line no-unsafe-finally -- the clean must not report success
       throw error;
     } else if (releaseProblem) {

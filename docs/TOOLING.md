@@ -1560,7 +1560,8 @@ them". 10 tests cover the edges.
   created, a guard already there is read and named in an error, and a dead clean's guard
   is removed during recovery, only through that same base. If any of this fails, the
   clean stops and changes nothing more, keeps what it found, says that a person must
-  recover, and names its guard if it had to leave it. A namespace a new run makes after
+  recover, and, if it could no longer verify the staging folder, says it skipped releasing
+  its guard and names only the guard's last known path, its location and ownership unverified. A namespace a new run makes after
   the rename is left alone. A removal counts only once it is confirmed: a recursive
   removal that returns is not proof (Bun's `rmSync` has returned with thousands of files
   left while another process deleted part of the tree). After each one the clean checks

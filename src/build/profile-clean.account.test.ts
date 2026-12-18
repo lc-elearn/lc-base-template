@@ -168,7 +168,11 @@ describe('B1: a failure after the rename names every folder the clean meant to r
     expect(error?.message).toContain('Removed: nothing');
     expect(error?.message).toContain(`Not attempted: ${own} (last known path`);
     expect(error?.message).toContain('a person must recover');
-    expect(error?.message).toContain('is left in place');
+    // The guard, by its last known path only, its location unverified (R1).
+    expect(error?.message).toContain('skipped releasing its guard');
+    expect(error?.message).toContain(`Last known path of the guard: ${join(base, `${id}.clean`)}`);
+    expect(error?.message).toContain('current location and ownership are unverified');
+    expect(error?.message).not.toContain('is left in place');
   });
 
   it('Codex’s reproduction: an earlier proven aside and the new copy, both named, neither removed', () => {

@@ -236,7 +236,11 @@ describe('profile:clean confirms each removal (C1)', () => {
     expect(readdirSync(alternate)).toEqual(['sentinel']);
     expect(error?.message).toContain(`State unknown: ${target}`);
     expect(error?.message).toContain('redirected');
-    expect(error?.message).toContain('is left in place');
+    // The guard, by its last known path only, its location unverified (R1).
+    expect(error?.message).toContain('skipped releasing its guard');
+    expect(error?.message).toContain(`Last known path of the guard: ${join(base, `${id}.clean`)}`);
+    expect(error?.message).toContain('current location and ownership are unverified');
+    expect(error?.message).not.toContain('is left in place');
     // The guard is left where the move put it, for a person.
     expect(existsSync(join(movedBase, `${id}.clean`))).toBe(true);
   });
