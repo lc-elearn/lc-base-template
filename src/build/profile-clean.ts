@@ -31,6 +31,15 @@
  * clean removes a leftover it can still prove is its own. The same rule applies to its
  * first looks: an entry that cannot be inspected is never taken for an absent one.
  *
+ * NOTHING DROPS OUT OF THE ACCOUNT (Codex C1 review, B1 and B2). A folder is in the
+ * clean's ledger from the moment it is validated, or renamed, until it is classified, so
+ * an error at any point names it; after the staging folder changed, a folder never
+ * attempted is named by its last known path and is not inspected. A removal that throws
+ * while its target is confirmed gone counts as removed, by the ENOENT rule, but its error
+ * is kept: printed as a note when the clean otherwise succeeds (exit 0), and first in the
+ * message when anything else fails. A failed release of the guard is added after the
+ * clean's own error, with no promise about what a later clean can recover.
+ *
  * A run takes its variant lock, then refuses while a guard exists, then checks that the
  * lock it took is still there and still its own, and only then changes anything. Every
  * order of the two is safe: a run that took its lock before step 2 makes the clean
@@ -318,6 +327,12 @@ export interface CleanResult {
   asides: string[];
   /** Aside copies with an aside's name that were not provably a clean's own, kept (C2). */
   kept: string[];
+  /**
+   * Errors a removal raised although its target is confirmed gone (Codex C1 review, B2).
+   * The target counts as removed, since only ENOENT decides that; the error is kept and
+   * printed as a note. Absent when there were none.
+   */
+  notes?: string[];
 }
 
 /**
@@ -335,6 +350,8 @@ export interface CleanAccount {
   kept: string[];
   /** Never handed to a removal, because an earlier step failed. */
   notAttempted: string[];
+  /** Errors from removals whose targets are confirmed gone (B2): `<path>: <message>`. */
+  raised: string[];
 }
 
 /** The account in one sentence per kind, for an error a person reads. */
@@ -346,6 +363,9 @@ export function describeAccount(account: CleanAccount): string {
     ...(account.kept.length > 0 ? [`Kept: ${account.kept.join(', ')}`] : []),
     ...(account.notAttempted.length > 0
       ? [`Not attempted: ${account.notAttempted.join(', ')}`]
+      : []),
+    ...(account.raised.length > 0
+      ? [`Errors from removals confirmed gone: ${account.raised.join('; ')}`]
       : []),
   ];
   return `${parts.join('. ')}.`;
@@ -417,6 +437,15 @@ function confirmGone(target: FolderId, base: readonly FolderId[]): Leftover | nu
       ? 'another folder'
       : 'another entry';
   return { kind: 'unknown', text: `${target.path} (replaced: ${what} is there now, left alone)` };
+}
+
+/**
+ * What a person is told when the guard could not be released (B2). The clean knows only
+ * that it did not remove the guard: not whether anything is at that path, nor whether a
+ * later clean will be able to recover it.
+ */
+function guardAdvice(guard: string): string {
+  return `This clean did not remove ${guard}; check that path by hand before the next profile:clean.`;
 }
 
 const NOT_RETRIED =
@@ -524,7 +553,28 @@ export function cleanNamespace({
   let removed: string | null = null;
   const asides: string[] = [];
   const kept: string[] = [];
-  const account: CleanAccount = { removed: [], residue: [], unknown: [], kept, notAttempted: [] };
+  const account: CleanAccount = {
+    removed: [],
+    residue: [],
+    unknown: [],
+    kept,
+    notAttempted: [],
+    raised: [],
+  };
+  // The ledger (Codex C1 review, B1): every folder the clean means to remove, from the
+  // moment it is validated or renamed until it is classified. An error at any point names
+  // what is still in it as not attempted.
+  const pending: string[] = [];
+  // Errors from removals whose targets are confirmed gone (B2), kept as they were raised.
+  const raisedErrors: { path: string; message: string }[] = [];
+  const settle = (path: string) => pending.splice(pending.indexOf(path), 1);
+  // Never inspects a folder: after the base changed, a pending folder is named by the path
+  // it last had, and nothing is claimed about where it is now.
+  const fillNotAttempted = () => {
+    const changed = anchorProblems(baseAnchor).length > 0;
+    const note = ' (last known path; not inspected, because the staging folder changed)';
+    account.notAttempted.splice(0, Infinity, ...pending.map((p) => (changed ? p + note : p)));
+  };
   // Set once anything has been renamed or handed to a removal: from then on, every error
   // says what became of each folder (C1).
   let begun = false;
@@ -550,6 +600,7 @@ export function cleanNamespace({
       if (unsafe.length > 0) throw new Error(`Refusing to clean: ${unsafe.join('; ')}`);
       if (asideUnproven(dir, theirs) === null) {
         toRemove.push({ folder: recordFolders([dir])[0], token: theirs, own: false });
+        pending.push(dir);
       } else kept.push(dir);
     }
     if (stillThere) {
@@ -558,6 +609,8 @@ export function cleanNamespace({
       assertAnchored([...baseAnchor, ...checked]);
       const own = `${namespace}.removing-${token}`;
       renameSync(namespace, own);
+      // In the ledger before anything else can throw (B1).
+      pending.push(own);
       begun = true;
       onPhase('moved');
       // A rename keeps the folder's identity: the aside is the namespace that was checked.
@@ -566,18 +619,18 @@ export function cleanNamespace({
       assertBase();
       if (asideUnproven(own, token) === null) {
         toRemove.push({ folder: ownFolder, token, own: true });
-      } else kept.push(own);
+      } else {
+        kept.push(own);
+        settle(own);
+      }
     }
-    for (const [index, target] of toRemove.entries()) {
-      const notYet = () => toRemove.slice(index).map(({ folder }) => folder.path);
+    for (const target of toRemove) {
       // Every recursive removal re-checks its target first: base, identity, location.
       const problems = removalProblems(target.folder, baseAnchor, checkoutReal, uid);
-      if (problems.length > 0) {
-        account.notAttempted.push(...notYet());
-        throw refusal(problems);
-      }
+      if (problems.length > 0) throw refusal(problems);
       if (asideUnproven(target.folder.path, target.token) !== null) {
         kept.push(target.folder.path);
+        settle(target.folder.path);
         continue;
       }
       begun = true;
@@ -589,7 +642,13 @@ export function cleanNamespace({
       }
       // Confirmed or not, never retried (C1).
       const left = confirmGone(target.folder, baseAnchor);
+      settle(target.folder.path);
       if (left === null) {
+        // Removed, since only ENOENT decides that; its error is kept, never dropped (B2).
+        if (removalError) {
+          raisedErrors.push({ path: target.folder.path, message: removalError.message });
+          account.raised.push(`${target.folder.path}: ${removalError.message}`);
+        }
         if (target.own) {
           removed = namespace;
           account.removed.push(`${namespace} (renamed to ${target.folder.path})`);
@@ -600,7 +659,7 @@ export function cleanNamespace({
         continue;
       }
       (left.kind === 'residue' ? account.residue : account.unknown).push(left.text);
-      account.notAttempted.push(...notYet().slice(1));
+      fillNotAttempted();
       const why = removalError
         ? `Removing ${target.folder.path} failed: ${removalError.message}.`
         : `Removing ${target.folder.path} returned, but it is not confirmed gone.`;
@@ -608,7 +667,8 @@ export function cleanNamespace({
     }
   } catch (error) {
     failed = error as Error;
-    if (begun && !(failed instanceof CleanFailure)) {
+    if (!(failed instanceof CleanFailure) && (begun || pending.length > 0 || kept.length > 0)) {
+      fillNotAttempted();
       failed.message += ` ${describeAccount(account)}`;
     }
     throw error;
@@ -624,25 +684,37 @@ export function cleanNamespace({
         releaseProblem = `releasing the clean's guard failed: ${(error as Error).message}`;
       }
     }
+    // The clean's own error first; a failed release is added after it, never instead.
     if (failed) {
       if (moved.length > 0) failed.message += ` The clean's guard ${guard} is left in place.`;
-      if (releaseProblem) failed.message += ` Then ${releaseProblem}; it is left in place.`;
+      if (releaseProblem) failed.message += ` Then ${releaseProblem}. ${guardAdvice(guard)}`;
       if (failed instanceof CleanFailure) failed.message += ` ${NOT_RETRIED}`;
     } else if (moved.length > 0) {
+      fillNotAttempted();
       const error = refusal([...moved, `the clean's guard ${guard} is left in place`]);
       error.message += ` ${describeAccount(account)}`;
       // eslint-disable-next-line no-unsafe-finally -- the clean must not report success
       throw error;
     } else if (releaseProblem) {
+      // A removal's own error, if any, comes first (B2).
+      const first = raisedErrors.map(
+        ({ path: at, message }) => `Removing ${at} raised: ${message}.`,
+      );
       // eslint-disable-next-line no-unsafe-finally -- the clean must not report success
       throw new CleanFailure(
-        `profile:clean removed what it set out to, but ${releaseProblem}; the guard is left ` +
-          `in place, and a later clean recovers it once this process has ended.`,
+        ['profile:clean removed what it set out to, but not cleanly.', ...first]
+          .concat(`Then ${releaseProblem}.`, guardAdvice(guard))
+          .join(' '),
         account,
       );
     }
   }
-  return { removed, asides, kept };
+  if (raisedErrors.length === 0) return { removed, asides, kept };
+  const notes = raisedErrors.map(
+    ({ path: at, message }) =>
+      `removing ${at} raised an error, but it is confirmed gone: ${message}`,
+  );
+  return { removed, asides, kept, notes };
 }
 
 /** The lines `profile:clean` prints for a clean that succeeded (C1). */
@@ -652,7 +724,7 @@ export interface CleanSummary {
   err: string[];
 }
 
-export function cleanSummary({ removed, asides, kept }: CleanResult): CleanSummary {
+export function cleanSummary({ removed, asides, kept, notes = [] }: CleanResult): CleanSummary {
   const done = [
     ...(removed ? [`profile:clean — removed ${removed}`] : []),
     ...asides.map((dir) => `profile:clean — removed ${dir}, left by an earlier profile:clean`),
@@ -661,9 +733,13 @@ export function cleanSummary({ removed, asides, kept }: CleanResult): CleanSumma
     kept.length > 0 ? 'profile:clean — removed nothing' : 'profile:clean — nothing to remove';
   return {
     out: done.length > 0 ? done : [nothing],
-    err: kept.map(
-      (dir) => `profile:clean — kept ${dir}: not provably left by profile:clean; check it by hand`,
-    ),
+    err: [
+      ...kept.map(
+        (dir) =>
+          `profile:clean — kept ${dir}: not provably left by profile:clean; check it by hand`,
+      ),
+      ...notes.map((note) => `profile:clean — note: ${note}`),
+    ],
   };
 }
 

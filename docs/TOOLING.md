@@ -1572,7 +1572,12 @@ them". 10 tests cover the edges.
   A later clean removes such a leftover only while its token file still proves it is a
   clean's own; one that lost it is kept and reported, for a person. An entry it cannot
   inspect is never taken for an absent one, and a failure to release its guard is added
-  to the clean's own error, never put in its place. It reports the namespace as removed
+  after the clean's own error, never put in its place, with no promise about what a later
+  clean can recover. Every folder it means to remove is in its account from the moment it
+  is validated or renamed, so an error at any point names it; after the staging folder
+  changed, a folder never attempted is named by its last known path, uninspected. A
+  removal that raises an error while its target is confirmed gone counts as removed: the
+  error is printed as a note (exit 0), and comes first if anything else then fails. It reports the namespace as removed
   only once its renamed copy is gone, and names each dead clean's copy it removed. Other
   checkouts and parallel variants are not serialised (`src/build/profile-clean.ts`).
 - **Proof:** `bun run profile:isolation` runs the plan's §3.7 checks with real builds in
