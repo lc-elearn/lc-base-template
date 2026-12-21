@@ -45,3 +45,18 @@ test('a hover term and a link set their own colour, so they keep it inside an em
   expect(ruleFor('.hover-term')).toContain('color: var(--hover-term);');
   expect(ruleFor('.modal-link')).toContain('color: var(--primary);');
 });
+
+// E68 P2: the card's arrow and its one-line layout are CSS, drawn from tokens.
+test('the hover card has a decorative arrow that follows the nudge', () => {
+  const arrow = ruleFor('.hover-card::before');
+  expect(arrow).toContain("content: ''");
+  expect(arrow).toContain('--hover-card-shift');
+  expect(arrow).toContain('var(--popover)');
+  expect(arrow).toContain('var(--border)');
+});
+
+test('the inline card is a row, with a dash after the title that screen readers skip', () => {
+  expect(ruleFor('.hover-card-inline')).toContain('flex-direction: row;');
+  const dash = ruleFor('.hover-card-inline .hover-card-title::after');
+  expect(dash).toContain("content: '—' / ''");
+});

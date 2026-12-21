@@ -6,7 +6,13 @@
  * focus; Enter and Space toggle what the reader sees; Escape closes it.
  */
 import { describe, expect, test } from 'vitest';
-import { CLOSED, hoverCardReducer, pathTree, type HoverCardEvent } from './hover-card';
+import {
+  CLOSED,
+  hoverCardReducer,
+  isInlineCard,
+  pathTree,
+  type HoverCardEvent,
+} from './hover-card';
 
 describe('pathTree', () => {
   test('draws one line per folder, the file last, each nested under the one before', () => {
@@ -79,5 +85,21 @@ describe('hoverCardReducer', () => {
     expect(dismissed.isOpen).toBe(false);
     expect(hoverCardReducer(dismissed, { type: 'hoverEnd' }).isOpen).toBe(false);
     expect(hoverCardReducer(dismissed, { type: 'hoverStart' }).isOpen).toBe(true);
+  });
+});
+
+// E68 P2: a simple gloss — a title and one line, no path — reads on one line.
+describe('isInlineCard', () => {
+  const line = [{ kind: 'text', value: 'stinginess' }] as const;
+
+  test('a title and exactly one line, no path: one row', () => {
+    expect(isInlineCard({ title: 'la lésine', content: [line] })).toBe(true);
+  });
+
+  test('two lines, a path, or no title stays stacked', () => {
+    expect(isInlineCard({ title: 'la lésine', content: [line, line] })).toBe(false);
+    expect(isInlineCard({ title: 'la lésine', path: 'a/b.json', content: [line] })).toBe(false);
+    expect(isInlineCard({ title: 'la lésine', content: [] })).toBe(false);
+    expect(isInlineCard({ content: [line] })).toBe(false);
   });
 });

@@ -14,6 +14,18 @@
  * closed until a trigger starts again.
  */
 
+/**
+ * A simple gloss (E68 P2): a title and exactly one line, no path (so no tree). It lays
+ * out as one row — "la lésine — stinginess" — instead of a stack. Anything else stacks.
+ */
+export function isInlineCard(card: {
+  readonly title?: unknown;
+  readonly path?: string;
+  readonly content: readonly unknown[];
+}): boolean {
+  return card.title !== undefined && card.path === undefined && card.content.length === 1;
+}
+
 /** One drawn line of a path's folder tree. */
 export interface TreeLine {
   readonly text: string;

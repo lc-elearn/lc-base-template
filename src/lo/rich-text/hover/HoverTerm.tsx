@@ -22,7 +22,7 @@ import { useEffect, useId, useLayoutEffect, useReducer, useRef, type ReactNode }
 import { LangProvider } from '@/components/lang/LangProvider';
 import { TitleText } from '@/components/lang/TitleText';
 import { RichText } from '../RichText';
-import { CLOSED, hoverCardReducer, pathTree, PINNED } from './hover-card';
+import { CLOSED, hoverCardReducer, isInlineCard, pathTree, PINNED } from './hover-card';
 import { useHoverCard } from './hover-context';
 
 /** Pointer leaves → close after this long, so the pointer can cross into the card. */
@@ -59,6 +59,7 @@ export function HoverTerm({ target, children, defaultOpen = false }: HoverTermPr
     const element = cardRef.current;
     if (!state.isOpen || !element) return;
     element.style.insetInlineStart = '';
+    element.style.removeProperty('--hover-card-shift');
     const rect = element.getBoundingClientRect();
     // The layout viewport, not innerWidth: a phone zoomed out to show an overflow
     // reports the zoomed width there, and the card would be nudged short of the edge.
@@ -67,7 +68,11 @@ export function HoverTerm({ target, children, defaultOpen = false }: HoverTermPr
     const shift = Math.min(Math.max(overflow, 0), Math.max(rect.left - EDGE_GAP_PX, 0));
     // Moved by its offset, not a transform: a transformed box still widens the page's
     // scroll area on a phone by its untransformed position.
-    if (shift > 0) element.style.insetInlineStart = `-${shift}px`;
+    if (shift > 0) {
+      element.style.insetInlineStart = `-${shift}px`;
+      // The arrow keeps pointing at the term: it moves right by as much as the card moved left.
+      element.style.setProperty('--hover-card-shift', `${shift}px`);
+    }
   }, [state.isOpen]);
 
   useLayoutEffect(() => () => clearTimeout(closeTimer.current), []);
@@ -117,7 +122,12 @@ export function HoverTerm({ target, children, defaultOpen = false }: HoverTermPr
         {children}
       </button>
       {state.isOpen ? (
-        <span ref={cardRef} id={cardId} className="hover-card" lang={card.lang}>
+        <span
+          ref={cardRef}
+          id={cardId}
+          className={isInlineCard(card) ? 'hover-card hover-card-inline' : 'hover-card'}
+          lang={card.lang}
+        >
           <CardLang lang={card.lang}>
             {card.title === undefined ? null : (
               <strong className="hover-card-title">
