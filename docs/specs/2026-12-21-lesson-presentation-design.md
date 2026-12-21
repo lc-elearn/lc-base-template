@@ -1,6 +1,6 @@
 # Lesson presentation fixes from the Reading Baudelaire review (E68)
 
-**Date:** 2026-12-21 · **Status:** design for approval, not built · **Plan:** not yet written
+**Date:** 2026-12-21 · **Status:** built 2026-12-21 on `feat/lesson-presentation`, not yet merged · **Plan:** none (built from this spec)
 **TODO:** §E68 · **Found in:** French Academic Reading PR 9, _Reading Baudelaire_, reviewed by the maintainer in the browser
 
 ## 1. Why
@@ -28,7 +28,7 @@ a feature see no change.
 - **P3:** schema accepts and renders an intro image caption and a text-block caption, rejects an empty caption; captions are rich text (an `<em>` and a link work); markup is a `<figcaption>` in a `<figure>`, and a caption paragraph after the text.
 - **P4:** the panel shows "Poem 1: Au lecteur"; the row shows "Poem 1"; a section without `navLabel` shows its label in both.
 - **P5:** a popup link renders the icon first, hidden from assistive tech; its accessible name is unchanged.
-- **P6:** with 6 sections the header carries the "long menu" class and stays folded at 768px (browser test); with 5 it shows the row at 768px as today.
+- **P6:** with 6 sections the header carries the "long menu" class and stays folded at 768px (unit tests: the class and the CSS rule; the example lesson has five sections, so no browser test); with 5 it shows the row at 768px as today.
 - **Browser:** the example lesson shows P2, P3 and P5; axe passes in light and dark.
 
 ## 4. Docs
