@@ -20,7 +20,7 @@
  * icon in a tinted chip give the list the structure a run of citations lacks.
  *
  * NO STYLESHEET. `OutcomesBlock` is the precedent: utilities only. The CSS cap was
- * raised to 19 kB for this (docs/TOOLING.md, "Bundle budget").
+ * raised for this (docs/TOOLING.md, "Bundle budget").
  */
 import { BookOpenIcon, Globe } from 'lucide-react';
 import { resolveLabel } from '@/config/ui-strings';

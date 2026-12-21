@@ -312,7 +312,7 @@ is too low`, and the guard fails closed, so every Claude edit was blocked — an
   the prerender pass will later write — see _Dev-server LO pages_ below.
 - **Rejected:** Create-React-App (deprecated), Webpack (slower, heavier config).
 
-### Bundle budget — JS < 141 kB, CSS < 19 kB gzipped _(decisions 2026-10-05, 2026-10-06, 2026-10-07, 2026-10-08, 2026-10-13, 2026-12-11)_
+### Bundle budget — JS < 141 kB, CSS < 25 kB gzipped _(decisions 2026-10-05, 2026-10-06, 2026-10-07, 2026-10-08, 2026-10-13, 2026-12-11, 2026-12-21)_
 
 **This is the one place the budget is written down.** Every other doc and comment that
 needs the number points here rather than restating it.
@@ -320,7 +320,7 @@ needs the number points here rather than restating it.
 | Asset                                                  | Budget (gzipped) | Measured 2026-12-21 | Headroom |
 | ------------------------------------------------------ | ---------------- | ------------------- | -------- |
 | `main-*.js`                                            | **< 141 kB**     | 140.89 kB           | 0.11 kB  |
-| `main-*.css`                                           | **< 19 kB**      | 18.98 kB            | 0.02 kB  |
+| `main-*.css`                                           | **< 25 kB**      | 18.98 kB            | 6.02 kB  |
 | `lo-schema-*.js`, the shared chunk every page preloads | tracked, no cap  | 44.30 kB            | —        |
 
 **How it is measured:** the gzip size Vite prints for a plain `bun run build` (default
@@ -329,10 +329,15 @@ same day; record `main` and the shared preloaded chunk together, since every pag
 both. Nothing tests the budget yet, so green CI does not mean it is met; an automated
 check is a follow-up (TODO E67).
 
+- **CSS cap 19 → 25 kB (2026-12-21, maintainer): no build change, CSS 18.98 kB.**
+  The lesson presentation work (below) left 0.02 kB of headroom, so every further rule
+  in the main sheet would have needed another trimmed. The maintainer raised the cap to
+  25 kB rather than trim working rules or split the sheet. A lazy per-block sheet stays
+  the lever if this headroom runs out too.
 - **Lesson presentation (2026-12-21, TODO §E68): JS 140.89 kB, CSS 18.98 kB (from 18.96
   at the review, 19.01 after the review fixes, then 18.98 after merging the emphasis
   override rules), shared chunk 44.30 kB.** Measured on the branch's last commit. The CSS
-  has 0.02 kB of headroom: the next rule added to the main sheet needs another trimmed.
+  had 0.02 kB of headroom under the 19 kB cap then; the cap is now 25 kB (above).
 - **RTL PR 4, logical properties and guard j (2026-12-13, TODO §E67): JS 140.35 →
   140.36 kB (+0.01), CSS 18.73 → 18.67 kB (−0.06), shared chunk 44.23 kB unchanged.**
   Measured against `0b39510`, at the branch's last code commit `ef40eb4` (`f3fb56b` on `main`); the `/course/`
