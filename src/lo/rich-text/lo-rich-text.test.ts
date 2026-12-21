@@ -15,13 +15,13 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { listLoSlugs, loadLo } from '../load-lo-disk';
-import { TextBlockContentSchema } from '../blocks/text-block-schema';
+import { IntroBlockContentSchema, TextBlockContentSchema } from '../blocks/text-block-schema';
 import {
   collectEntryAudioPaths,
   collectEntryHoverTargets,
   collectEntryModalTargets,
 } from './rich-text-nodes';
-import type { RichTextEntry } from './rich-text-nodes';
+import type { RichTextEntry, RichTextNode } from './rich-text-nodes';
 
 const PUBLIC_DIR = path.resolve(import.meta.dirname, '../../../public');
 
@@ -29,6 +29,26 @@ const PUBLIC_DIR = path.resolve(import.meta.dirname, '../../../public');
 // `intro` added 2026-10-09 (TODO §D17): it shares TextBlockContentSchema, and its
 // links and hover terms went unchecked before.
 const RICH_TEXT_BLOCK_TYPES = new Set(['prose', 'grammar', 'intro']);
+
+/**
+ * The rich text of ONE block: its paragraphs, and its captions (a text block's credit
+ * line, an intro image's figcaption), which carry links and hover terms like any text.
+ * Exported-looking but local: the fixture tests below pin the captions.
+ */
+function richTextOfBlock(type: string, content: unknown, where: string): readonly RichTextEntry[] {
+  const schema = type === 'intro' ? IntroBlockContentSchema : TextBlockContentSchema;
+  const result = schema.safeParse(content);
+  if (!result.success) throw new Error(`${where} has invalid rich text`);
+  const data = result.data as {
+    text: RichTextEntry[];
+    caption?: RichTextNode[];
+    image?: { caption?: RichTextNode[] };
+  };
+  const captions = [data.caption, data.image?.caption].flatMap((nodes) =>
+    nodes === undefined ? [] : [{ kind: 'paragraph' as const, children: nodes }],
+  );
+  return [...data.text, ...captions];
+}
 
 /**
  * Every rich-text paragraph in one LO — from its modals (already parsed by the
@@ -44,17 +64,42 @@ function richTextOf(slug: string): readonly RichTextEntry[] {
     .flatMap((section) => section.blocks)
     .filter(({ config }) => RICH_TEXT_BLOCK_TYPES.has(config.type))
     .flatMap(({ ref, config }) => {
-      const result = TextBlockContentSchema.safeParse(config.content);
-      if (!result.success) {
-        throw new Error(`lo-config/${slug}/blocks/${ref}/block.json has invalid rich text`);
-      }
-      return result.data.text;
+      return richTextOfBlock(
+        config.type,
+        config.content,
+        `lo-config/${slug}/blocks/${ref}/block.json`,
+      );
     });
 
   return [...fromModals, ...fromBlocks];
 }
 
 const SLUGS = listLoSlugs();
+
+describe('captions are swept like any other rich text', () => {
+  const link = '<span class="hover-term" data-hover-target="nowhere">term</span>';
+  const hover = (html: string) =>
+    collectEntryHoverTargets(
+      richTextOfBlock(
+        'intro',
+        {
+          text: ['plain'],
+          ...JSON.parse(html),
+        },
+        'fixture',
+      ),
+    );
+
+  test('an intro image caption is swept', () => {
+    expect(hover(JSON.stringify({ image: { src: 'x.png', alt: '', caption: link } }))).toContain(
+      'nowhere',
+    );
+  });
+
+  test('a text block caption is swept', () => {
+    expect(hover(JSON.stringify({ caption: link }))).toContain('nowhere');
+  });
+});
 
 describe('every LO', () => {
   test('there is at least one LO to check, so these guards cannot pass vacuously', () => {
