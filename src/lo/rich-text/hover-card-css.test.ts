@@ -37,7 +37,7 @@ test('the inline card wraps like a sentence, with a dash after the title that sc
 });
 
 test('the card sits clear of the term, so the arrow tip does not cover its underline', () => {
-  expect(ruleFor('.hover-card')).toContain('inset-block-start: calc(100% + 0.5rem);');
+  expect(ruleFor('.hover-card')).toContain('inset-block-start: calc(100% + 0.75rem);');
 });
 
 test('the dash keeps the card foreground colour', () => {
