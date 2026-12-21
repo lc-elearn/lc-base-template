@@ -3,8 +3,9 @@
   "presentation": "plain",
   "content": {
     "text": [
-      "Placeholder vocabulary introduction. This optional quote sits directly under a section heading — use it to set the scene for the words that follow, or leave it out.",
+      "Placeholder vocabulary introduction. This optional quote sits directly under a section heading — use it to set the scene for the words that follow, or leave it out. A hover term such as <span class=\"hover-term\" data-hover-target=\"gloss\">la lésine</span> shows a one-line gloss.",
       "It is a block like any other: list \"05-intro\" first in the section's blocks in lo.json to show it, and remove it from that list to hide it."
-    ]
+    ],
+    "caption": "Placeholder credit: from <em>A placeholder poem</em>, tr. <a href=\"https://example.org/translation\">A. Translator</a>"
   }
 }

@@ -8,7 +8,8 @@
     ],
     "image": {
       "src": "images/lo-00-example/06-intro/illustration.svg",
-      "alt": ""
+      "alt": "",
+      "caption": "Placeholder caption for the illustration, with <em>an emphasised word</em>."
     }
   }
 }

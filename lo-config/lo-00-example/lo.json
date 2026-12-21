@@ -52,6 +52,6 @@
     }
   ],
   "modals": ["example-popup", "conjugation", "credits"],
-  "hovers": ["lo-json"],
+  "hovers": ["lo-json", "gloss"],
   "credits": "credits"
 }
