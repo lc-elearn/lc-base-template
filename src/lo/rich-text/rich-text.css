@@ -145,6 +145,16 @@
     color: var(--emphasis);
   }
 
+  /* A popup link's information icon, BEFORE its words (E68 P5): sized to the text and
+     drawn in the link's colour (lucide strokes with currentColor). */
+  .modal-link-icon {
+    display: inline-block;
+    inline-size: 0.9em;
+    block-size: 0.9em;
+    margin-inline-end: 0.25em;
+    vertical-align: -0.1em;
+  }
+
   /* A plain link opens in a new tab; the icon says so, sized to the text. */
   .rich-text-link-icon {
     display: inline-block;

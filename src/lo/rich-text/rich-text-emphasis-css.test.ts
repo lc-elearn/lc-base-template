@@ -56,7 +56,7 @@ test('the hover card has a decorative arrow that follows the nudge', () => {
 });
 
 test('the inline card is a row, with a dash after the title that screen readers skip', () => {
-  expect(ruleFor('.hover-card-inline')).toContain('flex-direction: row;');
+  expect(ruleFor('.hover-card-inline')).toContain('flex-flow: row wrap;');
   const dash = ruleFor('.hover-card-inline .hover-card-title::after');
   expect(dash).toContain("content: '—' / ''");
 });

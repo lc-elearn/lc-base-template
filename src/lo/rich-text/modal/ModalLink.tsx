@@ -12,6 +12,7 @@
  *
  * Spec: docs/specs/lo-rich-text-modals.md §7, §8.
  */
+import { Info } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useModal } from './modal-context';
 import '../rich-text.css';
@@ -27,6 +28,8 @@ export function ModalLink({ target, children }: ModalLinkProps) {
 
   return (
     <button className="modal-link" onClick={() => open(target)} type="button">
+      {/* E68 P5: says "this opens a window". Decorative; the name stays the link's text. */}
+      <Info className="modal-link-icon" aria-hidden="true" />
       {children}
     </button>
   );

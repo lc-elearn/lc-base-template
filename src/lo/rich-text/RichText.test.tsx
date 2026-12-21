@@ -101,6 +101,16 @@ describe('modal links', () => {
     expect(html).not.toContain('href');
   });
 
+  // E68 P5: the icon says "this opens a window", before the words, hidden from assistive
+  // tech so the accessible name stays the link's text.
+  test('an information icon comes first, hidden from assistive tech; the name is the text', () => {
+    const html = renderAuthored('<a class="modal-link" data-modal-target="t">vous</a>');
+    expect(html).toMatch(
+      /<button[^>]*class="modal-link"[^>]*><svg[^>]*class="[^"]*modal-link-icon[^"]*"[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/svg>vous<\/button>/,
+    );
+    expect(html).toContain('lucide-info');
+  });
+
   test('is an explicit type="button" so it never submits a surrounding form', () => {
     const html = renderAuthored('<a class="modal-link" data-modal-target="t">v</a>');
     expect(html).toContain('type="button"');
