@@ -59,7 +59,7 @@
      span with block layout, because it sits inside a paragraph. */
   .hover-card {
     position: absolute;
-    inset-block-start: calc(100% + 0.5rem);
+    inset-block-start: calc(100% + 0.75rem);
     inset-inline-start: 0;
     z-index: 30;
     display: flex;
