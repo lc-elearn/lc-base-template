@@ -113,14 +113,15 @@ describe('the destructive Button label in dark mode, in every token file', () =>
   }
 });
 
-// E68 P1: emphasis (<em>, <strong> in lesson text) is Cambridge purple, darkened in the
-// light theme and lightened in the dark one until it reads as text on the page (the
-// measured pair: 6.34:1 light, 6.58:1 dark). Every token file carries it.
+// E68 P1: emphasis (<em>, <strong> in lesson text) is Cambridge purple, mixed towards
+// --slate-4 in the light theme and towards white in the dark one until it reads as text on
+// the page, the card, the popover and a table header's --muted (measured on the page:
+// 5.43:1 light, 8.67:1 dark; on --muted 4.91:1 light, 4.96:1 dark). Every token file carries it.
 describe('the emphasis colour, in every token file', () => {
   for (const file of TOKEN_FILES) {
     for (const block of ['root', 'dark'] as const) {
-      // The page, and the card and popover surfaces an emphasised word can sit on.
-      for (const surface of ['--background', '--card', '--popover']) {
+      // The page, and the card, popover and muted (a table header) surfaces an emphasised word can sit on.
+      for (const surface of ['--background', '--card', '--popover', '--muted']) {
         it(`${file} ${block}: --emphasis clears AA on ${surface}`, () => {
           const tokens = readTokenBlock(palette, read(file), block);
           const ratio = contrastRatio(
