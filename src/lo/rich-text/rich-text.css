@@ -97,6 +97,22 @@
     overflow-wrap: anywhere;
   }
 
+  /* Emphasis (E68, maintainer 2026-12-21): <em> and <strong> in lesson text are Cambridge
+     purple (--emphasis, 5.4:1 light, 6.6:1 dark on the page), still italic and bold. Amber
+     is the glossary word, blue the link, green and red right and wrong. Scoped to rich
+     text, not the app chrome. A hover term or link inside keeps its own colour: each sets
+     `color` on its own element, which beats what it would inherit from here. */
+  .rich-text-paragraph em,
+  .rich-text-paragraph strong,
+  .rich-text-list em,
+  .rich-text-list strong,
+  .rich-text-table em,
+  .rich-text-table strong,
+  .hover-card-line em,
+  .hover-card-line strong {
+    color: var(--emphasis);
+  }
+
   /* A plain link opens in a new tab; the icon says so, sized to the text. */
   .rich-text-link-icon {
     display: inline-block;

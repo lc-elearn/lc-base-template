@@ -54,6 +54,9 @@
     --input: var(--cam-purple);
     --ring: var(--cam-indigo);
     --hover-term: var(--amber-deep);
+
+    /* Emphasis (E68): <em> and <strong> in lesson text. Cambridge purple darkened towards the ink, 5.4:1 on the page. */
+    --emphasis: color-mix(in oklab, var(--cam-purple) 70%, var(--slate-4));
     --flip-cue: var(--cam-light-blue);
     --flip-cue-foreground: var(--cam-dark-blue);
     --chart-1: var(--cam-crest);
@@ -137,6 +140,9 @@
     --input: color-mix(in oklab, var(--cam-purple) 60%, transparent);
     --ring: var(--cam-crest);
     --hover-term: var(--amber-soft);
+
+    /* Emphasis, dark theme: Cambridge purple lightened, 6.6:1 on the page. */
+    --emphasis: color-mix(in oklab, var(--cam-purple) 65%, var(--white));
     --chart-1: var(--cam-crest);
     --chart-2: var(--cam-indigo);
     --chart-3: var(--cam-green);
