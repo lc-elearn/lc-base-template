@@ -9,6 +9,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { test, expect } from 'vitest';
 import { getBlockRenderer } from './block-renderers';
 import { TARGET_LANG } from '@/lib/lang';
+import { ModalProvider } from '@/lo/rich-text/modal/ModalProvider';
+import { HoverProvider } from '@/lo/rich-text/hover/hover-context';
 
 /** Render one block body through the registry, as the adapter does. */
 function renderBlock(type: string, content: unknown): string {
@@ -128,4 +130,30 @@ test('intro block opts out of the reading measure; prose does not', () => {
     /^<div class="[^"]*\brich-text-full\b/,
   );
   expect(renderBlock('prose', { text: ['Commentary.'] })).not.toContain('rich-text-full');
+});
+
+// Template issue 223: a poem in the course language inside a `prose` block, with
+// glossary hovers and note links inside its lines, is marked with a language span so
+// a screen reader voices it in French (WCAG 3.1.2). The block itself stays UI-language.
+test('prose block carries a course-language span round a stanza with hovers and notes', () => {
+  const stanza =
+    "<span lang='fr'>La sottise, l'erreur, le péché, la " +
+    "<span class='hover-term' data-hover-target='lesine'>lésine</span>,<br>" +
+    "Occupent nos esprits <a class='modal-link' data-modal-target='note-1'>[1]</a></span>";
+  const Renderer = getBlockRenderer('prose');
+  if (!Renderer) throw new Error('no renderer for "prose"');
+  const html = renderToStaticMarkup(
+    <ModalProvider modals={{}}>
+      <HoverProvider hovers={{ lesine: { id: 'lesine', content: [] } }}>
+        <Renderer content={{ text: ['The opening stanza:', stanza] }} />
+      </HoverProvider>
+    </ModalProvider>,
+  );
+
+  // One span round the whole stanza, holding the hover, the line break and the note.
+  expect(html).toMatch(
+    /<span lang="fr">La sottise[\s\S]*lésine[\s\S]*<br\/>[\s\S]*\[1\][\s\S]*<\/span><\/p>/,
+  );
+  // The English line before it, and the block wrapper, stay UI-language.
+  expect(html.match(/lang="/g)).toHaveLength(1);
 });
