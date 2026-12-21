@@ -30,9 +30,7 @@ describe('RichTextShowcase', () => {
     expect(html).toMatch(/<table/);
     expect(html).toMatch(/<audio[^>]*controls/);
     expect(html).toContain('super-compact-speaker');
-    expect(html).toMatch(
-      /<button[^>]*type="button"[^>]*>(?:<svg[\s\S]*?<\/svg>)?[^<]*Open[^<]*popup/i,
-    );
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*><svg[\s\S]*?<\/svg>[^<]*Open[^<]*popup/i);
   });
 
   test('shows authors the source they would write', () => {
