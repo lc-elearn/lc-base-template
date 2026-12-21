@@ -134,7 +134,7 @@
   }
 
   /* Emphasis (E68, maintainer 2026-12-21): <em> and <strong> in lesson text are Cambridge
-     purple (--emphasis, 5.4:1 light, 6.6:1 dark on the page), still italic and bold. Amber
+     purple (--emphasis, 5.4:1 light, 8.7:1 dark on the page; 4.9:1 and 5.0:1 on a table header), still italic and bold. Amber
      is the glossary word, blue the link, green and red right and wrong. Scoped to rich
      text, not the app chrome. A hover term or link inside keeps its own colour: each sets
      `color` on its own element, which beats what it would inherit from here. */
