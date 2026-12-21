@@ -23,6 +23,14 @@ function ruleWhole(needle: string): string {
   return '';
 }
 
+/** The declarations of the first rule whose selector text contains `needle`. */
+function ruleHas(needle: string): string {
+  for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if ((match[1] as string).replace(/\s+/g, ' ').includes(needle)) return match[2] as string;
+  }
+  return '';
+}
+
 /** The declarations of the first rule whose selector list contains `needle`. */
 function ruleFor(needle: string): string {
   for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -34,18 +42,15 @@ function ruleFor(needle: string): string {
 }
 
 test('em and strong in rich text use the emphasis token', () => {
-  for (const scope of ['.rich-text-paragraph', '.rich-text-list', '.rich-text-table']) {
-    for (const tag of ['em', 'strong']) {
-      expect(ruleFor(`${scope} ${tag}`)).toContain('color: var(--emphasis);');
-    }
-  }
+  // Lesson paragraphs, lists and table cells; one rule covers both tags and all scopes.
+  expect(
+    ruleWhole(':is(.rich-text-paragraph, .rich-text-list, .rich-text-table) :is(em, strong)'),
+  ).toContain('color: var(--emphasis);');
 });
 
 test('emphasis does not reach the app chrome: every selector sits under a rich-text scope', () => {
   for (const match of css.matchAll(/([^{}]+)\{[^{}]*var\(--emphasis\)[^{}]*\}/g)) {
-    for (const selector of (match[1] as string).split(',')) {
-      expect(selector.trim()).toMatch(/^(\.rich-text-|\.hover-card )/);
-    }
+    expect((match[1] as string).trim()).toMatch(/^(:is\(\.rich-text-|\.hover-card )/);
   }
 });
 
@@ -58,19 +63,22 @@ test('a hover term and a link set their own colour, so they keep it inside an em
 // come AFTER the emphasis rule (same specificity, so order decides).
 test('em and strong inside a control inherit the control colour', () => {
   const selector = ':is(.modal-link, .rich-text-link, .hover-term) :is(em, strong)';
-  expect(ruleWhole(selector)).toContain('color: inherit;');
-  expect(css.indexOf(selector)).toBeGreaterThan(css.indexOf('.rich-text-paragraph strong'));
+  const emphasis = ':is(.rich-text-paragraph, .rich-text-list, .rich-text-table) :is(em, strong)';
+  expect(ruleHas(selector)).toContain('color: inherit;');
+  expect(css.indexOf(selector)).toBeGreaterThan(css.indexOf(emphasis));
 });
 
 test('a bold control name (with its glyph) stays ink, not purple', () => {
   const selector =
     ':is(.rich-text-paragraph, .rich-text-list, .rich-text-table) strong.rich-text-control';
-  expect(ruleWhole(selector)).toContain('color: inherit;');
+  expect(ruleHas(selector)).toContain('color: inherit;');
 });
 
 test('emphasis inside a hover card line still applies, after the control override', () => {
-  expect(ruleFor('.hover-card .hover-card-line em')).toContain('color: var(--emphasis);');
-  expect(css.indexOf('.hover-card .hover-card-line em')).toBeGreaterThan(
+  expect(ruleHas('.hover-card .hover-card-line :is(em, strong)')).toContain(
+    'color: var(--emphasis);',
+  );
+  expect(css.indexOf('.hover-card .hover-card-line :is(em, strong)')).toBeGreaterThan(
     css.indexOf(':is(.modal-link, .rich-text-link, .hover-term) :is(em, strong)'),
   );
 });

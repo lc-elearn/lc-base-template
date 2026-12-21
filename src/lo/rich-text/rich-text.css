@@ -106,10 +106,10 @@
     content: '—' / '';
     margin-inline-start: 0.375rem;
     font-weight: 400;
-    color: var(--popover-foreground);
   }
 
-  /* The card title is a <strong> inside a paragraph: it keeps the card's own colour. */
+  /* The card title is a <strong> inside a paragraph: it keeps the card's own colour, and
+     its dash (generated content) inherits it. */
   .hover-card .hover-card-title {
     color: var(--popover-foreground);
   }
@@ -138,29 +138,20 @@
      is the glossary word, blue the link, green and red right and wrong. Scoped to rich
      text, not the app chrome. A hover term or link inside keeps its own colour: each sets
      `color` on its own element, which beats what it would inherit from here. */
-  .rich-text-paragraph em,
-  .rich-text-paragraph strong,
-  .rich-text-list em,
-  .rich-text-list strong,
-  .rich-text-table em,
-  .rich-text-table strong {
+  :is(.rich-text-paragraph, .rich-text-list, .rich-text-table) :is(em, strong) {
     color: var(--emphasis);
   }
 
   /* A control keeps its own colour for what is inside it, and a bold control name (with
-     its glyph) stays ink. These come AFTER the emphasis rule: equal specificity, order
-     decides. */
-  :is(.modal-link, .rich-text-link, .hover-term) :is(em, strong) {
-    color: inherit;
-  }
-
+     its glyph) stays ink. This comes AFTER the emphasis rule: equal specificity, order
+     decides (the control name's selector is the more specific). */
+  :is(.modal-link, .rich-text-link, .hover-term) :is(em, strong),
   :is(.rich-text-paragraph, .rich-text-list, .rich-text-table) strong.rich-text-control {
     color: inherit;
   }
 
   /* Emphasis inside a card's line is still emphasis (the card is inside a hover term). */
-  .hover-card .hover-card-line em,
-  .hover-card .hover-card-line strong {
+  .hover-card .hover-card-line :is(em, strong) {
     color: var(--emphasis);
   }
 

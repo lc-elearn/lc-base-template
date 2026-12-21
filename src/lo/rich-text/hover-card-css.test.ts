@@ -40,8 +40,6 @@ test('the card sits clear of the term, so the arrow tip does not cover its under
   expect(ruleFor('.hover-card')).toContain('inset-block-start: calc(100% + 0.75rem);');
 });
 
-test('the dash keeps the card foreground colour', () => {
-  expect(ruleFor('.hover-card-inline .hover-card-title::after')).toContain(
-    'color: var(--popover-foreground);',
-  );
+test('the dash inherits the card title colour, which is the card foreground', () => {
+  expect(ruleFor('.hover-card-inline .hover-card-title::after')).not.toContain('color:');
 });
