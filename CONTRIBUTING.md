@@ -143,6 +143,13 @@ Rich text in `text` fields takes the tags listed in
 authors most often trip on: a link, popup link, hover term or audio icon cannot sit
 inside another one. Put them side by side; the build names both if you forget.
 
+**Course language in English text.** A `prose`, `intro` or tabs text is English, so a
+screen reader voices it in English. Wrap anything in the course language, a quoted phrase
+or a whole poem, in `<span lang="fr">…</span>` (the course's own code), or it is read in
+the wrong voice (WCAG 3.1.2). The span may hold the rest: hover terms, popup links and
+`<br>` for a poem's lines. For a block that is all course language, use `grammar`, which
+marks itself.
+
 **Captions.** An `intro` block's `image` takes an optional `caption`, shown as a
 `<figcaption>` under the picture; a `prose`, `intro` or `grammar` block takes an optional
 `caption` at the top of its `content`: one line of small muted text after its paragraphs, for
