@@ -143,11 +143,27 @@ Rich text in `text` fields takes the tags listed in
 authors most often trip on: a link, popup link, hover term or audio icon cannot sit
 inside another one. Put them side by side; the build names both if you forget.
 
+**Captions.** An `intro` block's `image` takes an optional `caption`, shown as a
+`<figcaption>` under the picture; a `prose`, `intro` or `grammar` block takes an optional
+`caption` at the top of its `content`: one line of small muted text after its paragraphs, for
+a credit such as a poem's source and translator. Both are one line of inline rich text (the
+tags above: `<em>`, a link, a hover term), non-empty, in the **UI language**, even in a
+`grammar` block: mark a course-language word with `<span lang="…">`. Neither is a card, and
+neither is read as a heading. `lo-00-example` has both (`blocks/05-intro/`, `blocks/06-intro/`).
+A popup link (`class="modal-link"`) shows a small information icon before its words; you
+write nothing for it.
+
 **Credits.** A lesson can end the footer's © line with a "Credits" link: write the credits
 as one of its popups (`modals/<id>/modal.json`) and name it in `lo.json` with
 `"credits": "<id>"`. The build refuses an id that `modals` does not list. Popups, and only
 popups, may use `<h3>` for a heading such as "Team". `lo-00-example` has one to copy
 ([`docs/specs/2026-11-11-footer-credits-design.md`](docs/specs/2026-11-11-footer-credits-design.md)).
+
+**The menu.** A section's `label` is its heading; an optional `navLabel` is a shorter name
+for the header row. The ☰ panel has room, so it shows "navLabel: label" ("Poem 1: Au
+lecteur"), or the label alone when the label already starts with the navLabel ("Grammar" and
+"Grammar: formal and informal address"). A page with more than five sections keeps the ☰
+menu up to 1024px (64rem), not 640px, because its row would not fit a tablet.
 
 ### What an LO's card on the landing page reads from
 
