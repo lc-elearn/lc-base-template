@@ -23,6 +23,7 @@
  */
 import { resolveAsset } from '@/lib/assets';
 import { TARGET_LANG } from '@/lib/lang';
+import { RichText } from '../rich-text/RichText';
 import { RichTextEntries } from '../rich-text/RichTextEntries';
 import { parseBlockContent } from './parse-block-content';
 import { IntroBlockContentSchema, TextBlockContentSchema } from './text-block-schema';
@@ -37,13 +38,18 @@ interface TextBlockProps {
 }
 
 export function TextBlock({ content, type, lang }: TextBlockProps) {
-  const { text } = parseBlockContent(type, TextBlockContentSchema, content);
+  const { text, caption } = parseBlockContent(type, TextBlockContentSchema, content);
 
   return (
     <div className="space-y-3" lang={lang}>
       {/* Paragraphs and blocks (lists, tables, the audio player) the author wrote,
           already parsed to a validated tree — spec §14. */}
       <RichTextEntries entries={text} paragraphClassName="text-foreground" />
+      {caption === undefined ? null : (
+        <p className="mt-1 text-sm text-muted-foreground">
+          <RichText nodes={caption} />
+        </p>
+      )}
     </div>
   );
 }
@@ -79,20 +85,32 @@ export function IntroBlock({ content }: { content: unknown }) {
   // first, so a screen reader meets the words before the picture. `lg:grid` is the one
   // rule this adds to the main sheet; moving the image first in the DOM and placing it
   // back with `lg:col-start-2 lg:row-start-1` would have cost two.
+  const picture = (
+    <div className="aspect-[3/2] w-full">
+      <img
+        src={resolveAsset(image.src)}
+        alt={image.alt}
+        // An empty alt is the author saying "decoration"; take it out of the tree.
+        aria-hidden={image.alt === '' ? true : undefined}
+        loading="lazy"
+        decoding="async"
+        className="size-full object-contain"
+      />
+    </div>
+  );
   return (
     <div className="flex flex-col-reverse gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
       {ruled}
-      <div className="aspect-[3/2] w-full">
-        <img
-          src={resolveAsset(image.src)}
-          alt={image.alt}
-          // An empty alt is the author saying "decoration"; take it out of the tree.
-          aria-hidden={image.alt === '' ? true : undefined}
-          loading="lazy"
-          decoding="async"
-          className="size-full object-contain"
-        />
-      </div>
+      {image.caption === undefined ? (
+        picture
+      ) : (
+        <figure>
+          {picture}
+          <figcaption className="mt-1 text-sm text-muted-foreground">
+            <RichText nodes={image.caption} />
+          </figcaption>
+        </figure>
+      )}
     </div>
   );
 }
