@@ -87,8 +87,11 @@ const ENVELOPE: readonly FieldRule[] = [
   english('content.instructions', 'InstructionsCallout / ExerciseInstructions.tsx:74'),
 ];
 
+// The caption (E68, P3) is UI-language text in every text block, outside the grammar
+// block's `lang` wrapper (TextBlock.tsx); a course-language word in it takes <span lang>.
 const textBlock = (bodyLanguage: 'english' | 'course', source: string): FieldRule[] => [
   rule('content.text[]', bodyLanguage, 'entries', source),
+  rule('content.caption', 'english', 'inline', 'TextBlock.tsx (caption <p>, outside the lang div)'),
 ];
 
 /** Block content by `type` (BLOCK_RENDERERS). */
@@ -98,6 +101,7 @@ export const BLOCK_FIELDS: Readonly<Record<string, readonly FieldRule[]>> = {
     ...textBlock('english', 'TextBlock.tsx:65-69'),
     none('content.image.src', 'outcomes-block-schema.ts:27 (asset)'),
     english('content.image.alt', 'TextBlock.tsx:88'),
+    rule('content.image.caption', 'english', 'inline', 'TextBlock.tsx (figcaption)'),
   ],
   grammar: textBlock('course', 'TextBlock.tsx:102 (div lang={TARGET_LANG})'),
   vocabulary: [

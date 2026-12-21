@@ -68,6 +68,37 @@ describe('check 3 — every fixture classifies', () => {
     },
   );
 
+  // E68 P3: captions are classified, so a block that carries one does not fail guard i.
+  it('classifies a text block caption and an intro image caption', () => {
+    const where = 'lo-config/lo-x/blocks/01-x/block.json';
+    for (const type of ['prose', 'grammar', 'intro']) {
+      const result = walkFile(where, {
+        type,
+        title: 'T',
+        content: { text: ['A.'], caption: 'Credit <em>x</em>' },
+      });
+      expect(result.leaves.filter((leaf) => leaf.rule === undefined).map((l) => l.pattern)).toEqual(
+        [],
+      );
+      expect(ruleFor(rulesFor('block', type) ?? [], 'content.caption')).toMatchObject({
+        language: 'english',
+        format: 'inline',
+      });
+    }
+    const intro = walkFile(where, {
+      type: 'intro',
+      title: 'T',
+      content: { text: ['A.'], image: { src: 'a.svg', alt: 'x', caption: 'Un <em>duo</em>' } },
+    });
+    expect(intro.leaves.filter((leaf) => leaf.rule === undefined).map((l) => l.pattern)).toEqual(
+      [],
+    );
+    expect(ruleFor(rulesFor('block', 'intro') ?? [], 'content.image.caption')).toMatchObject({
+      language: 'english',
+      format: 'inline',
+    });
+  });
+
   // Blocks have no showcase fixtures of their own beyond BLOCK_FIXTURES, so the example
   // lesson carries the rest: between them, every block type is classified against content.
   it('meets every block type in the example lesson or a block fixture', () => {

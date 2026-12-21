@@ -162,6 +162,19 @@ const LISTEN_ALONG_SEED = (() => {
  * fixture leaves out, or a value it must not hold at the same time. Field → change.
  */
 const SEEDS: Readonly<Record<string, (config: Loose) => void>> = {
+  // E68 P3: captions, which the fixtures do not carry.
+  'block:prose:content.caption': (c) => {
+    c.content.caption = 'x';
+  },
+  'block:grammar:content.caption': (c) => {
+    c.content.caption = 'x';
+  },
+  'block:intro:content.caption': (c) => {
+    c.content.caption = 'x';
+  },
+  'block:intro:content.image.caption': (c) => {
+    c.content.image = { src: 'images/placeholders/figure.svg', alt: 'x', caption: 'x' };
+  },
   'block:intro:content.image.alt': (c) => {
     c.content.image = { src: 'images/placeholders/figure.svg', alt: 'x' };
   },
