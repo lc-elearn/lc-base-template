@@ -162,14 +162,26 @@
   }
 
   /* Tailwind's `sm` breakpoint, which the header was built against: the row of
-     section links replaces the toggle and its panel. */
+     section links replaces the toggle and its panel. A long menu (more than five
+     sections, `.site-header-long`) waits for 64rem instead (E68, P6). */
   @media (width >= 40rem) {
-    .site-header-links {
+    .site-header:not(.site-header-long) .site-header-links {
       display: flex;
     }
 
-    .site-header-toggle,
-    .site-header-panel {
+    .site-header:not(.site-header-long) .site-header-toggle,
+    .site-header:not(.site-header-long) .site-header-panel {
+      display: none;
+    }
+  }
+
+  @media (width >= 64rem) {
+    .site-header-long .site-header-links {
+      display: flex;
+    }
+
+    .site-header-long .site-header-toggle,
+    .site-header-long .site-header-panel {
       display: none;
     }
   }

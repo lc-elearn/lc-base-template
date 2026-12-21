@@ -62,6 +62,9 @@ interface HeaderProps {
 
 const MOBILE_PANEL_ID = 'mobile-nav-panel';
 
+/** A page with more sections than this keeps the ☰ menu until 64rem, not 40rem. */
+const LONG_MENU_SECTIONS = 5;
+
 /** The section links, shared verbatim by the desktop nav and the mobile panel so
  *  the entries are authored exactly once (spec §1). */
 function NavLinks({
@@ -112,6 +115,9 @@ export default function Header({
 }: HeaderProps) {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  // More than five links do not fit a tablet's row: stay folded to 64rem (E68, P6).
+  // From the count at render, so the prerender equals the first client render.
+  const isLongMenu = sections.length > LONG_MENU_SECTIONS;
 
   // Escape closes the mobile panel and returns focus to the toggle (spec §5).
   useEffect(() => {
@@ -128,7 +134,7 @@ export default function Header({
 
   return (
     // Painted `--card`, not `--background` — header.css says why.
-    <header className="site-header">
+    <header className={isLongMenu ? 'site-header site-header-long' : 'site-header'}>
       <nav aria-label="Main navigation" className="site-header-nav">
         {/* The brand links HOME, to the course landing page (Phase D) — not to
             #content as it once did. That was a second skip link, and PageLayout

@@ -279,3 +279,24 @@ describe('Header — full names in the menu panel (E68, P4)', () => {
     expect(panel).not.toContain(': Plain');
   });
 });
+
+describe('Header — a long menu stays folded up to 64rem (E68, P6)', () => {
+  const many = (count: number): readonly NavSection[] =>
+    Array.from({ length: count }, (_, index) => ({ id: `s${index}`, label: `Section ${index}` }));
+
+  test('six sections put the long-menu class on the header; five do not', () => {
+    const six = renderToStaticMarkup(<Header sections={many(6)} />);
+    const five = renderToStaticMarkup(<Header sections={many(5)} />);
+    expect(six).toMatch(/<header class="site-header site-header-long"/);
+    expect(five).toMatch(/<header class="site-header"/);
+    expect(five).not.toContain('site-header-long');
+  });
+
+  test('the css switches a long menu at 64rem and the others at 40rem', () => {
+    const at40 = /@media \(width >= 40rem\)\s*\{([\s\S]*?)\n {2}\}/.exec(HEADER_CSS)?.[1] ?? '';
+    const at64 = /@media \(width >= 64rem\)\s*\{([\s\S]*?)\n {2}\}/.exec(HEADER_CSS)?.[1] ?? '';
+    expect(at40).toContain(':not(.site-header-long)');
+    expect(at64).toContain('.site-header-long .site-header-links');
+    expect(at64).toMatch(/display:\s*flex/);
+  });
+});
