@@ -78,6 +78,38 @@
     line-height: 1.5;
   }
 
+  /* The arrow (E68 P2): a rotated square on the card's top edge, pointing up at the term.
+     Decorative, so a pseudo-element. --hover-card-shift is set in HoverTerm when the card
+     is nudged left at the viewport edge, so the arrow stays under the term. */
+  .hover-card::before {
+    content: '';
+    position: absolute;
+    inset-block-start: -0.3125rem;
+    inset-inline-start: calc(0.75rem + var(--hover-card-shift, 0rem));
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border-block-start: 1px solid var(--border);
+    border-inline-start: 1px solid var(--border);
+    background-color: var(--popover);
+    transform: rotate(45deg);
+  }
+
+  /* A simple gloss on one row: title, a dash, the line. The dash is generated content
+     with empty alt text (after the slash), so a screen reader reads title then line
+     with no "em dash" between; the first declaration is the fallback for older browsers. */
+  .hover-card-inline {
+    flex-flow: row wrap;
+    align-items: baseline;
+    column-gap: 0.375rem;
+  }
+
+  .hover-card-inline .hover-card-title::after {
+    content: '—';
+    content: '—' / '';
+    margin-inline-start: 0.375rem;
+    font-weight: 400;
+  }
+
   .hover-card-tree {
     display: flex;
     flex-direction: column;

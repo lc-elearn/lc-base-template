@@ -121,3 +121,39 @@ describe('an English hover card inside an Arabic span', () => {
     expect(title.innerHTML).toBe('Term');
   });
 });
+
+// E68 P2: a simple gloss is one row with an arrow; everything else is stacked.
+describe('the hover card layout and its arrow', () => {
+  const line = [{ kind: 'text', value: 'stinginess' }] as const;
+  const cardHtml = (card: object) =>
+    renderToStaticMarkup(
+      <HoverProvider hovers={{ t: { id: 't', ...card } as never }}>
+        <HoverTerm target="t" defaultOpen>
+          la lésine
+        </HoverTerm>
+      </HoverProvider>,
+    );
+
+  test('a title and one line is the inline card, line keeps its rich text', () => {
+    const html = cardHtml({
+      title: 'la lésine',
+      content: [[{ kind: 'em', children: [{ kind: 'text', value: 'stinginess' }] }]],
+    });
+    expect(html).toMatch(/class="hover-card hover-card-inline"/);
+    expect(html).toContain('<em>stinginess</em>');
+  });
+
+  test('two lines, a path, or no title stays stacked', () => {
+    expect(cardHtml({ title: 'x', content: [line, line] })).not.toContain('hover-card-inline');
+    expect(cardHtml({ title: 'x', path: 'a/b.json', content: [line] })).not.toContain(
+      'hover-card-inline',
+    );
+    expect(cardHtml({ content: [line] })).not.toContain('hover-card-inline');
+  });
+
+  test('the dash and the arrow are pseudo-elements, so no markup for a screen reader', () => {
+    const html = cardHtml({ title: 'la lésine', content: [line] });
+    expect(html).not.toContain('—');
+    expect(html).not.toContain('hover-card-arrow');
+  });
+});
