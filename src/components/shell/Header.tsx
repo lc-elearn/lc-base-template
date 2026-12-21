@@ -14,7 +14,8 @@
  *
  * Nav text is `navLabel ?? label` (LO decision D3, 2026-08-04): the section's `label`
  * is its `<h2>`, and a section whose heading is too long for a nav bar supplies the
- * shorter `navLabel` instead. Nothing here is hardcoded — including the introduction,
+ * shorter `navLabel` instead. The ☰ panel has room, so it shows "navLabel: label" where
+ * a section has both (E68, P4). Nothing here is hardcoded — including the introduction,
  * which is an ordinary declared section like any other.
  *
  * A11y contract (spec §5): the closed mobile panel uses the `hidden` attribute
@@ -68,11 +69,14 @@ function NavLinks({
   activeSectionId,
   onNavigate,
   className,
+  fullNames,
 }: {
   sections: readonly NavSection[];
   activeSectionId?: string;
   onNavigate?: () => void;
   className?: string;
+  /** Show "navLabel: label" where a section has both (the ☰ panel has room; the row not). */
+  fullNames?: boolean;
 }) {
   return (
     <ul className={className}>
@@ -84,7 +88,15 @@ function NavLinks({
             onClick={onNavigate}
             className="site-header-link"
           >
-            <TitleText value={section.navLabel ?? section.label} />
+            {fullNames && section.navLabel !== undefined ? (
+              <>
+                <TitleText value={section.navLabel} />
+                {': '}
+                <TitleText value={section.label} />
+              </>
+            ) : (
+              <TitleText value={section.navLabel ?? section.label} />
+            )}
           </a>
         </li>
       ))}
@@ -195,6 +207,7 @@ export default function Header({
           sections={sections}
           activeSectionId={activeSectionId}
           onNavigate={() => setIsMobileNavOpen(false)}
+          fullNames
           className="site-header-panel-links"
         />
       </div>

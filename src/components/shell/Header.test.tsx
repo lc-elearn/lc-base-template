@@ -56,8 +56,10 @@ describe('Header', () => {
   test('nav text is navLabel when given, otherwise label', () => {
     const html = renderToStaticMarkup(<Header sections={SECTIONS} />);
     // The grammar section's heading is too long for a nav bar, so it sets navLabel.
-    expect(html).toContain('>Grammar<');
-    expect(html).not.toContain('Grammar: formal and informal address');
+    // The row; the ☰ panel shows the full name too (E68, P4, tested below).
+    const row = html.slice(0, html.indexOf('site-header-panel-links'));
+    expect(row).toContain('>Grammar<');
+    expect(row).not.toContain('Grammar: formal and informal address');
     // Sections without an override keep their label.
     expect(html).toContain('>Vocabulary<');
   });
@@ -248,5 +250,32 @@ describe('the mobile panel', () => {
   test('paints a solid --card background', () => {
     const panel = /\.site-header-panel\s*\{([^}]*)\}/.exec(HEADER_CSS)?.[1] ?? '';
     expect(panel).toContain('background-color: var(--card);');
+  });
+});
+
+describe('Header — full names in the menu panel (E68, P4)', () => {
+  const POEMS: readonly NavSection[] = [
+    { id: 'poem-1', label: 'Au lecteur', navLabel: 'Poem 1' },
+    { id: 'plain', label: 'Plain' },
+  ];
+
+  function rowAndPanel(sections: readonly NavSection[]) {
+    const html = renderToStaticMarkup(<Header sections={sections} />);
+    const at = html.indexOf('site-header-panel-links');
+    return { row: html.slice(0, at), panel: html.slice(at) };
+  }
+
+  test('the panel shows "navLabel: label"; the row keeps the short navLabel', () => {
+    const { row, panel } = rowAndPanel(POEMS);
+    expect(panel).toContain('Poem 1: Au lecteur');
+    expect(row).toContain('>Poem 1<');
+    expect(row).not.toContain('Au lecteur');
+  });
+
+  test('a section without a navLabel shows its label in both', () => {
+    const { row, panel } = rowAndPanel(POEMS);
+    expect(row).toContain('>Plain<');
+    expect(panel).toContain('>Plain<');
+    expect(panel).not.toContain(': Plain');
   });
 });
