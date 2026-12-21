@@ -272,6 +272,17 @@ describe('Header — full names in the menu panel (E68, P4)', () => {
     expect(row).not.toContain('Au lecteur');
   });
 
+  test('a label that already starts with its navLabel is shown alone in the panel', () => {
+    const { panel } = rowAndPanel(SECTIONS);
+    expect(panel).toContain('Grammar: formal and informal address');
+    expect(panel).not.toContain('Grammar: Grammar');
+  });
+
+  test('the comparison ignores case and surrounding space', () => {
+    const { panel } = rowAndPanel([{ id: 'a', label: 'grammar basics', navLabel: ' Grammar ' }]);
+    expect(panel).not.toContain(': grammar basics');
+  });
+
   test('a section without a navLabel shows its label in both', () => {
     const { row, panel } = rowAndPanel(POEMS);
     expect(row).toContain('>Plain<');
