@@ -43,6 +43,7 @@ describe('text and emphasis', () => {
     expect(html).toMatch(
       /<strong class="[^"]*whitespace-nowrap[^"]*"><svg[^>]*lucide-layers[^>]*>[\s\S]*?<\/svg>Semantic<\/strong>/,
     );
+    expect(html).toContain('rich-text-control');
     expect(html).toMatch(/<svg[^>]*lucide-eye-off[^>]*>[\s\S]*?<\/svg>Hide Russian<\/strong>/);
   });
 

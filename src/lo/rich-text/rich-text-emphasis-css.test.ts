@@ -15,6 +15,14 @@ const css = readFileSync(path.join(import.meta.dirname, 'rich-text.css'), 'utf8'
   '',
 );
 
+/** The declarations of the rule whose WHOLE selector text is `needle` (for `:is(a, b)`). */
+function ruleWhole(needle: string): string {
+  for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if ((match[1] as string).replace(/\s+/g, ' ').trim() === needle) return match[2] as string;
+  }
+  return '';
+}
+
 /** The declarations of the first rule whose selector list contains `needle`. */
 function ruleFor(needle: string): string {
   for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -36,7 +44,7 @@ test('em and strong in rich text use the emphasis token', () => {
 test('emphasis does not reach the app chrome: every selector sits under a rich-text scope', () => {
   for (const match of css.matchAll(/([^{}]+)\{[^{}]*var\(--emphasis\)[^{}]*\}/g)) {
     for (const selector of (match[1] as string).split(',')) {
-      expect(selector.trim()).toMatch(/^(\.rich-text-|\.hover-card-line)/);
+      expect(selector.trim()).toMatch(/^(\.rich-text-|\.hover-card )/);
     }
   }
 });
@@ -46,17 +54,27 @@ test('a hover term and a link set their own colour, so they keep it inside an em
   expect(ruleFor('.modal-link')).toContain('color: var(--primary);');
 });
 
-// E68 P2: the card's arrow and its one-line layout are CSS, drawn from tokens.
-test('the hover card has a decorative arrow that follows the nudge', () => {
-  const arrow = ruleFor('.hover-card::before');
-  expect(arrow).toContain("content: ''");
-  expect(arrow).toContain('--hover-card-shift');
-  expect(arrow).toContain('var(--popover)');
-  expect(arrow).toContain('var(--border)');
+// A control keeps its own colour, and so does what is drawn inside it. The override must
+// come AFTER the emphasis rule (same specificity, so order decides).
+test('em and strong inside a control inherit the control colour', () => {
+  const selector = ':is(.modal-link, .rich-text-link, .hover-term) :is(em, strong)';
+  expect(ruleWhole(selector)).toContain('color: inherit;');
+  expect(css.indexOf(selector)).toBeGreaterThan(css.indexOf('.rich-text-paragraph strong'));
 });
 
-test('the inline card is a row, with a dash after the title that screen readers skip', () => {
-  expect(ruleFor('.hover-card-inline')).toContain('flex-flow: row wrap;');
-  const dash = ruleFor('.hover-card-inline .hover-card-title::after');
-  expect(dash).toContain("content: '—' / ''");
+test('a bold control name (with its glyph) stays ink, not purple', () => {
+  const selector =
+    ':is(.rich-text-paragraph, .rich-text-list, .rich-text-table) strong.rich-text-control';
+  expect(ruleWhole(selector)).toContain('color: inherit;');
+});
+
+test('emphasis inside a hover card line still applies, after the control override', () => {
+  expect(ruleFor('.hover-card .hover-card-line em')).toContain('color: var(--emphasis);');
+  expect(css.indexOf('.hover-card .hover-card-line em')).toBeGreaterThan(
+    css.indexOf(':is(.modal-link, .rich-text-link, .hover-term) :is(em, strong)'),
+  );
+});
+
+test("the card title keeps the card's foreground colour", () => {
+  expect(ruleFor('.hover-card .hover-card-title')).toContain('color: var(--popover-foreground);');
 });

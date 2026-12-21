@@ -46,7 +46,7 @@ function RichTextNodeView({ node }: { node: RichTextNode }) {
         );
       }
       return (
-        <strong className="whitespace-nowrap">
+        <strong className="rich-text-control whitespace-nowrap">
           <ControlGlyph glyph={glyph} />
           <RichText nodes={node.children} />
         </strong>
