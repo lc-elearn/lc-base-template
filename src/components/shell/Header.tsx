@@ -15,7 +15,8 @@
  * Nav text is `navLabel ?? label` (LO decision D3, 2026-08-04): the section's `label`
  * is its `<h2>`, and a section whose heading is too long for a nav bar supplies the
  * shorter `navLabel` instead. The ☰ panel has room, so it shows "navLabel: label" where
- * a section has both (E68, P4). Nothing here is hardcoded — including the introduction,
+ * a section has both, or the label alone when it already starts with the navLabel (E68, P4).
+ * Nothing here is hardcoded — including the introduction,
  * which is an ordinary declared section like any other.
  *
  * A11y contract (spec §5): the closed mobile panel uses the `hidden` attribute
@@ -62,6 +63,19 @@ interface HeaderProps {
 
 const MOBILE_PANEL_ID = 'mobile-nav-panel';
 
+/** A Title's plain text, segments joined. */
+function plainText(title: Title): string {
+  return typeof title === 'string' ? title : title.map((segment) => segment.text).join('');
+}
+
+/** True when the panel should print "navLabel: label": the label does not already begin
+ *  with the navLabel ("Grammar" + "Grammar: formal and informal address" is one name). */
+function showsBothNames(section: NavSection): boolean {
+  if (section.navLabel === undefined) return false;
+  const short = plainText(section.navLabel).trim().toLowerCase();
+  return !plainText(section.label).trim().toLowerCase().startsWith(short);
+}
+
 /** A page with more sections than this keeps the ☰ menu until 64rem, not 40rem. */
 const LONG_MENU_SECTIONS = 5;
 
@@ -91,14 +105,14 @@ function NavLinks({
             onClick={onNavigate}
             className="site-header-link"
           >
-            {fullNames && section.navLabel !== undefined ? (
+            {fullNames && section.navLabel !== undefined && showsBothNames(section) ? (
               <>
                 <TitleText value={section.navLabel} />
                 {': '}
                 <TitleText value={section.label} />
               </>
             ) : (
-              <TitleText value={section.navLabel ?? section.label} />
+              <TitleText value={fullNames ? section.label : (section.navLabel ?? section.label)} />
             )}
           </a>
         </li>
