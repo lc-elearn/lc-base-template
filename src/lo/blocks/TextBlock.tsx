@@ -41,12 +41,17 @@ export function TextBlock({ content, type, lang }: TextBlockProps) {
   const { text, caption } = parseBlockContent(type, TextBlockContentSchema, content);
 
   return (
-    <div className="space-y-3" lang={lang}>
+    <div className="space-y-3">
       {/* Paragraphs and blocks (lists, tables, the audio player) the author wrote,
           already parsed to a validated tree — spec §14. */}
-      <RichTextEntries entries={text} paragraphClassName="text-foreground" />
+      <div className="space-y-3" lang={lang}>
+        <RichTextEntries entries={text} paragraphClassName="text-foreground" />
+      </div>
+      {/* The caption is OUTSIDE the lang wrapper: it is UI-language text, and an author
+          marks a course-language word in it with <span lang>. `-mt-1` pulls it a little
+          closer than the 0.75rem the paragraphs keep between them. */}
       {caption === undefined ? null : (
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="-mt-1 text-sm text-muted-foreground">
           <RichText nodes={caption} />
         </p>
       )}

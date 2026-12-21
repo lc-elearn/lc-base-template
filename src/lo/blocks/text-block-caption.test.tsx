@@ -42,10 +42,20 @@ describe('text block caption', () => {
     ['intro', <IntroBlock key="i" content={{ text, caption }} />],
   ])('%s renders one small muted line after the paragraphs', (_name, element) => {
     const html = renderToStaticMarkup(element);
-    expect(html).toContain('<p class="mt-1 text-sm text-muted-foreground">');
+    expect(html).toContain('<p class="-mt-1 text-sm text-muted-foreground">');
     expect(html).toContain('<em>Les Fleurs du mal</em>');
     expect(html).toContain('href="https://example.org/t"');
     expect(html.indexOf('A paragraph.')).toBeLessThan(html.indexOf('text-muted-foreground'));
+  });
+
+  test('a grammar caption is outside the course-language wrapper, in the UI language', () => {
+    const html = renderToStaticMarkup(<GrammarBlock content={{ text, caption }} />);
+    const at = html.indexOf('<p class="-mt-1');
+    // Everything before the caption is the lang wrapper, already closed.
+    expect(html.slice(0, at)).toMatch(
+      /<div[^>]*lang="[^"]+"[^>]*>[\s\S]*A paragraph\.[\s\S]*<\/div>$/,
+    );
+    expect(html.slice(at)).not.toContain('lang=');
   });
 
   test('without a caption the markup is unchanged', () => {
