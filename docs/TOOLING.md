@@ -317,11 +317,11 @@ is too low`, and the guard fails closed, so every Claude edit was blocked — an
 **This is the one place the budget is written down.** Every other doc and comment that
 needs the number points here rather than restating it.
 
-| Asset                                                  | Budget (gzipped) | Measured 2026-12-13 | Headroom |
+| Asset                                                  | Budget (gzipped) | Measured 2026-12-21 | Headroom |
 | ------------------------------------------------------ | ---------------- | ------------------- | -------- |
-| `main-*.js`                                            | **< 141 kB**     | 140.36 kB           | 0.64 kB  |
-| `main-*.css`                                           | **< 19 kB**      | 18.67 kB            | 0.33 kB  |
-| `lo-schema-*.js`, the shared chunk every page preloads | tracked, no cap  | 44.23 kB            | —        |
+| `main-*.js`                                            | **< 141 kB**     | 140.89 kB           | 0.11 kB  |
+| `main-*.css`                                           | **< 19 kB**      | 18.98 kB            | 0.02 kB  |
+| `lo-schema-*.js`, the shared chunk every page preloads | tracked, no cap  | 44.30 kB            | —        |
 
 **How it is measured:** the gzip size Vite prints for a plain `bun run build` (default
 base, no `DEBUG`). Compare two builds made the same way, with the same toolchain, on the
@@ -329,6 +329,10 @@ same day; record `main` and the shared preloaded chunk together, since every pag
 both. Nothing tests the budget yet, so green CI does not mean it is met; an automated
 check is a follow-up (TODO E67).
 
+- **Lesson presentation (2026-12-21, TODO §E68): JS 140.89 kB, CSS 18.98 kB (from 18.96
+  at the review, 19.01 after the review fixes, then 18.98 after merging the emphasis
+  override rules), shared chunk 44.30 kB.** Measured on the branch's last commit. The CSS
+  has 0.02 kB of headroom: the next rule added to the main sheet needs another trimmed.
 - **RTL PR 4, logical properties and guard j (2026-12-13, TODO §E67): JS 140.35 →
   140.36 kB (+0.01), CSS 18.73 → 18.67 kB (−0.06), shared chunk 44.23 kB unchanged.**
   Measured against `0b39510`, at the branch's last code commit `ef40eb4` (`f3fb56b` on `main`); the `/course/`
