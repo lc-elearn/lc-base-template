@@ -416,3 +416,21 @@ describe('RU_LEGACY_RULE_4: the Russian stress-mark rule (decision R3, revision 
     expect(found(ru(audio))).toEqual([]);
   });
 });
+
+// E69: questionsLang moves an exercise's questions out of the course language.
+it('reads annotated-reading questions in questionsLang, and the text in the course language', () => {
+  const exercise = (questionsLang: object) => ({
+    [`${LO}/exercises/01-a/exercise.json`]: {
+      type: 'annotated-reading',
+      content: {
+        text: ['x'],
+        questions: [{ prompt: FA_YEH, options: ['*x', 'y'] }],
+        ...questionsLang,
+      },
+    },
+  });
+  expect(found(courseWith('ar', exercise({})))).toEqual([
+    'wrong-letter exercises/01-a/exercise.json#/content/questions/0/prompt',
+  ]);
+  expect(found(courseWith('ar', exercise({ questionsLang: 'fa' })))).toEqual([]);
+});

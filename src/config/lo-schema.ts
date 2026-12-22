@@ -30,7 +30,7 @@
  * `lazy-registry`. Ordinal+type ref naming (`01-grammar`) is validated structurally
  * here (non-empty string); the folder↔config render-mirror match is guard b's job
  * (steps 19–26), not pulled forward into the schema. `type` is now a Zod enum of the
- * 15 canonical keys (`exercise-types.ts`).
+ * 16 canonical keys (`exercise-types.ts`).
  *
  * SLUG: not a field. The folder name (`lo-01-salutations`) is the single source of
  * truth; the URL slug strips the `lo-NN-` ordinal prefix (`/salutations.html`) in
@@ -47,7 +47,7 @@ import { SetTabMediaSchema } from '../lo/blocks/media-schema';
 import { blockOptionsSchema } from '../lo/blocks/block-options-schemas';
 
 /**
- * Shared behavior switches for ANY exercise (spec §5/§6). One shape for all 15
+ * Shared behavior switches for ANY exercise (spec §5/§6). One shape for all 16
  * engines; every field optional; VALUES are set per instance, so two exercises of
  * the same `type` can behave differently (one shuffled, one not). Reset and the
  * show-after-wrong-check reveal are implicit (always on), so they are not fields.
@@ -163,7 +163,7 @@ export const BlockConfigSchema = z
 export type BlockConfig = z.infer<typeof BlockConfigSchema>;
 
 /**
- * Validates one exercise's `exercise.json`. `type` MUST be one of the 15 canonical
+ * Validates one exercise's `exercise.json`. `type` MUST be one of the 16 canonical
  * keys (an unknown key fails the build); `options` is the shared behavior block;
  * `content` stays loose here (per-type shape lands when that engine is ported).
  */

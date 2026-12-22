@@ -20,6 +20,7 @@
 import { ExerciseHost } from '@/exercises/lib/ExerciseHost';
 import { ExerciseSetBody } from '@/lo/ExerciseSet';
 import { TitleText } from '@/components/lang/TitleText';
+import { ShowcasePopups } from './ShowcasePopups';
 import { headingId } from '@/lib/heading-id';
 import { SHOWCASE_SETS } from './exercise-sets';
 import { SHOWCASE_FIXTURES } from './fixtures';
@@ -40,46 +41,48 @@ export default function Showcase() {
       />
 
       <main className="page-frame py-10">
-        <div className="mb-10">
-          <RichTextShowcase />
-        </div>
+        <ShowcasePopups>
+          <div className="mb-10">
+            <RichTextShowcase />
+          </div>
 
-        {SHOWCASE_FIXTURES.length === 0 ? (
-          <p className="rounded-md border border-dashed p-6 text-center text-muted-foreground">
-            No exercises registered yet. Each engine adds its card here as it is ported.
-          </p>
-        ) : (
-          <section aria-label="Exercise engines" className="flex flex-col gap-10">
-            {SHOWCASE_FIXTURES.map((fixture) => (
-              <article
-                key={fixture.id}
-                id={fixture.id}
-                className="scroll-mt-6 rounded-lg border p-6"
-              >
-                <h2 className="mb-4 text-xl font-semibold">{fixture.title}</h2>
-                <ExerciseHost
-                  type={fixture.type}
-                  config={fixture.config}
-                  progressId={`showcase/${fixture.id}`}
+          {SHOWCASE_FIXTURES.length === 0 ? (
+            <p className="rounded-md border border-dashed p-6 text-center text-muted-foreground">
+              No exercises registered yet. Each engine adds its card here as it is ported.
+            </p>
+          ) : (
+            <section aria-label="Exercise engines" className="flex flex-col gap-10">
+              {SHOWCASE_FIXTURES.map((fixture) => (
+                <article
+                  key={fixture.id}
+                  id={fixture.id}
+                  className="scroll-mt-6 rounded-lg border p-6"
+                >
+                  <h2 className="mb-4 text-xl font-semibold">{fixture.title}</h2>
+                  <ExerciseHost
+                    type={fixture.type}
+                    config={fixture.config}
+                    progressId={`showcase/${fixture.id}`}
+                  />
+                </article>
+              ))}
+            </section>
+          )}
+          <section aria-label="Exercise sets" className="mt-10 flex flex-col gap-10">
+            {SHOWCASE_SETS.map((set) => (
+              <article key={set.id} id={set.id} className="scroll-mt-6 rounded-lg border p-6">
+                <h2 id={headingId(set.id)} className="mb-4 text-xl font-semibold">
+                  <TitleText value={set.title} />
+                </h2>
+                <ExerciseSetBody
+                  labelledBy={headingId(set.id)}
+                  instructions={set.instructions}
+                  tabs={set.tabs}
                 />
               </article>
             ))}
           </section>
-        )}
-        <section aria-label="Exercise sets" className="mt-10 flex flex-col gap-10">
-          {SHOWCASE_SETS.map((set) => (
-            <article key={set.id} id={set.id} className="scroll-mt-6 rounded-lg border p-6">
-              <h2 id={headingId(set.id)} className="mb-4 text-xl font-semibold">
-                <TitleText value={set.title} />
-              </h2>
-              <ExerciseSetBody
-                labelledBy={headingId(set.id)}
-                instructions={set.instructions}
-                tabs={set.tabs}
-              />
-            </article>
-          ))}
-        </section>
+        </ShowcasePopups>
       </main>
     </div>
   );

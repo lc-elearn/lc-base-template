@@ -18,6 +18,7 @@
  */
 import { z } from 'zod';
 import type { ExerciseType } from '@/config/exercise-types';
+import { AnnotatedReadingExerciseConfigSchema } from './annotated-reading/annotated-reading-schema';
 import { ConjugationExerciseConfigSchema } from './conjugation/conjugation-schema';
 import { DictationExerciseConfigSchema } from './dictation/dictation-schema';
 import { DragFillGapsExerciseConfigSchema } from './drag-fill-gaps/drag-fill-gaps-schema';
@@ -55,6 +56,7 @@ export const EXERCISE_CONFIG_SCHEMAS: Readonly<Record<ExerciseType, z.ZodObject>
   flashcards: FlashcardsExerciseConfigSchema,
   conjugation: ConjugationExerciseConfigSchema,
   reading: ReadingExerciseConfigSchema,
+  'annotated-reading': AnnotatedReadingExerciseConfigSchema,
 };
 
 /**

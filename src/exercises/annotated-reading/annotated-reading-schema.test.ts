@@ -58,7 +58,7 @@ describe('refuses, naming the place', () => {
       { questions: [{ ...question, options: ['*a', 'a'] }] },
       /question 1 offers/,
     ],
-    ['an unknown language', { questionsLang: 'zz-nope' }, /content\.questionsLang/],
+    ['an unknown language', { questionsLang: '12-nope' }, /content\.questionsLang/],
     ['a translation with no popup', { translation: {} }, /content\.translation\.modal/],
   ])('%s', (_name, changes, expected) => {
     expect(messages(changes)).toMatch(expected);

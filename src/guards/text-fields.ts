@@ -37,6 +37,8 @@ export interface FieldRule {
   readonly format: FieldFormat;
   /** The view (or schema, for `none`) that decides it, `file:line` where one applies. */
   readonly source: string;
+  /** Path of a string in the same file that names the language instead, if present (E69). */
+  readonly langFrom?: string;
 }
 
 const rule = (
@@ -155,6 +157,18 @@ export const EXERCISE_FIELDS: Readonly<Record<string, readonly FieldRule[]>> = {
     none('content.items[].audio', 'inline-choice-schema.ts:41 (asset)'),
     english('content.items[].explanation', 'ItemExplanation.tsx:12-14 (no lang)'),
     FOOTNOTE,
+  ],
+  'annotated-reading': [
+    rule('content.text[]', 'course', 'inline', 'AnnotatedText.tsx (entry <p>)'),
+    rule('content.source', 'english', 'inline', 'AnnotatedText.tsx (source <p>, no lang)'),
+    none('content.questionsLang', 'annotated-reading-schema.ts (language code)'),
+    ...[
+      course('content.questions[].prompt', 'ChoiceQuestions.tsx (prompt)'),
+      course('content.questions[].options[]', 'ChoiceQuestions.tsx (options)'),
+      english('content.questions[].explanation', 'ItemExplanation.tsx'),
+    ].map((field) => ({ ...field, langFrom: 'content.questionsLang' })),
+    rule('content.questions[].hint[]', 'course', 'inline', 'HintControl.tsx (blockquote)'),
+    none('content.translation.modal', 'annotated-reading-schema.ts (popup id)'),
   ],
   'radio-quiz': [
     course('content.questions[].prompt', 'ChoiceQuestions.tsx (prompt)'),

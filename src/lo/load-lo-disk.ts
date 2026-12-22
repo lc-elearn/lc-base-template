@@ -14,6 +14,7 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { exerciseConfigSchema } from '@/exercises/exercise-schemas';
+import { exerciseLinkProblem } from '@/exercises/exercise-links';
 import { assembleLo, type AssembledLo, type LoFileTree } from './assemble-lo';
 import { LO_CONFIG_DIR, listLoSlugs } from './lo-folders';
 
@@ -78,5 +79,5 @@ export function loadLo(slug: string): AssembledLo {
   // Every exercise checked against its engine's schema: this reader feeds the prerender
   // and the dev pages, so a bad exercise stops both (assembleLo's header says why the
   // browser reader skips it).
-  return assembleLo(slug, tree, exerciseConfigSchema);
+  return assembleLo(slug, tree, exerciseConfigSchema, undefined, exerciseLinkProblem);
 }

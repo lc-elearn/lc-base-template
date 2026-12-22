@@ -46,7 +46,7 @@
  *     all four section `h2`s (the lesson-nav focus targets) — deliberate, and the correct
  *     way to make a non-interactive element programmatically focusable. Nothing below
  *     reads `tabindex="-1"` as a problem.
- *   - A FRAGMENT IS NOT A PAGE. This is what decision 3 costs: 24 of the 26 documents are
+ *   - A FRAGMENT IS NOT A PAGE. This is what decision 3 costs: 26 of the 28 documents are
  *     single engines, which have no `h1`, no landmarks and no `main`. `conjugation`
  *     legitimately opens at `h3`. So the page-scope rules — one `h1`, one
  *     `header > nav[aria-label]`, `main` present, `section` labelled — apply only when

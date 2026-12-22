@@ -33,6 +33,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import App from '@/App';
 import CourseHome from '@/components/home/CourseHome';
 import { EXERCISE_REGISTRY, type ExerciseComponentProps } from '@/exercises/lazy-registry';
+import AnnotatedReadingExercise from '@/exercises/annotated-reading/AnnotatedReadingExercise';
+import { ShowcasePopups } from '@/showcase/ShowcasePopups';
 import ConjugationExercise from '@/exercises/conjugation/ConjugationExercise';
 import DictationExercise from '@/exercises/dictation/DictationExercise';
 import DragFillGapsExercise from '@/exercises/drag-fill-gaps/DragFillGapsExercise';
@@ -101,6 +103,7 @@ const ENGINES: Readonly<Record<string, ComponentType<ExerciseComponentProps>>> =
   flashcards: FlashcardsExercise,
   conjugation: ConjugationExercise,
   reading: ReadingExercise,
+  'annotated-reading': AnnotatedReadingExercise,
 };
 
 /**
@@ -215,10 +218,16 @@ const starred =
 /** Fields whose sentinel must go in a particular way. Field → put for the sentinel. */
 const PUTS: Readonly<Record<string, (sentinel: string) => (old: unknown) => string>> = {
   'exercise:radio-quiz:content.questions[].options[]': starred,
+  'exercise:annotated-reading:content.questions[].options[]': starred,
+  // A hint must be a quotation, so the sentinel is the whole hint and the text holds it once.
+  'exercise:annotated-reading:content.questions[].hint[]': (sentinel) => () => sentinel,
 };
 
 /** Changes after the sentinel is in: a reading answer must still equal its option. */
 const AFTER_PUT: Readonly<Record<string, (config: Loose, sentinel: string) => void>> = {
+  'exercise:annotated-reading:content.questions[].hint[]': (c, sentinel) => {
+    c.content.text = [`${sentinel} texto`];
+  },
   'exercise:reading:content.questions[].options[]': (c, sentinel) => {
     for (const question of c.content.questions) {
       if (question.type === 'radio') question.answer = `${sentinel} ${question.answer}`;
@@ -272,6 +281,12 @@ function answerBlanksWrongly(items: readonly { text: string }[]): void {
 
 /** States a field needs that the generic ones cannot reach: a wrong answer. */
 const ACTIONS: Readonly<Record<string, (config: Loose) => void>> = {
+  'exercise:annotated-reading:content.questions[].explanation': (c) =>
+    answerWrongly(c.content.questions[0].options.find((o: string) => !o.startsWith('*'))),
+  'exercise:annotated-reading:content.questions[].hint[]': () => {
+    const hint = buttonNamed(/^hint$/i);
+    if (hint !== undefined) act(() => hint.click());
+  },
   'exercise:radio-quiz:content.questions[].explanation': (c) =>
     answerWrongly(c.content.questions[0].options.find((o: string) => !o.startsWith('*'))),
   'exercise:inline-choice:content.items[].explanation': (c) => answerBlanksWrongly(c.content.items),
@@ -417,6 +432,26 @@ const OTHER_PROBES: readonly Probe[] = [
       </ModalProvider>
     ),
   },
+  ...(['prompt', 'explanation'] as const).map(
+    (key): Probe => ({
+      field: `exercise:annotated-reading:content.questions[].${key} [questionsLang fr]`,
+      expected: 'fr',
+      render: (s) => {
+        const config = copy(exerciseFixture('annotated-reading')) as Loose;
+        config.content.questionsLang = 'fr';
+        config.content.questions[0][key] = s;
+        pendingAction = () =>
+          answerWrongly(
+            config.content.questions[0].options.find((o: string) => !o.startsWith('*')),
+          );
+        return (
+          <ShowcasePopups>
+            <AnnotatedReadingExercise config={config} />
+          </ShowcasePopups>
+        );
+      },
+    }),
+  ),
   // A modal opens in a portal: its own lang, else English, wherever it is opened from.
   {
     field: 'modal.json:title [lang es]',
@@ -574,7 +609,9 @@ const PROBES: readonly Probe[] = [
           pendingAction = config === undefined ? undefined : () => ACTIONS[field]?.(config);
           const Engine = ENGINES[type];
           return config === undefined || Engine === undefined ? undefined : (
-            <Engine config={config} />
+            <ShowcasePopups>
+              <Engine config={config} />
+            </ShowcasePopups>
           );
         },
       }),
@@ -698,11 +735,13 @@ async function resolveLazyEngines(): Promise<void> {
   const PENDING = 'lazy-engines-pending';
   await act(async () => {
     mount(
-      <Suspense fallback={<i data-testid={PENDING} />}>
-        {Object.entries(EXERCISE_REGISTRY).map(([type, Engine]) =>
-          Engine === undefined ? null : <Engine key={type} config={exerciseFixture(type)} />,
-        )}
-      </Suspense>,
+      <ShowcasePopups>
+        <Suspense fallback={<i data-testid={PENDING} />}>
+          {Object.entries(EXERCISE_REGISTRY).map(([type, Engine]) =>
+            Engine === undefined ? null : <Engine key={type} config={exerciseFixture(type)} />,
+          )}
+        </Suspense>
+      </ShowcasePopups>,
     );
   });
   for (

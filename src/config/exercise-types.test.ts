@@ -18,6 +18,7 @@ test('exercise-types: the 12 canonical kebab keys plus Phase C additions', () =>
     'flashcards',
     'conjugation',
     'reading',
+    'annotated-reading',
   ]);
 });
 

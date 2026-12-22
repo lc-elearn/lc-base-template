@@ -15,7 +15,7 @@ test('every engine renders, sized and without error, when its tab opens', async 
   await openShowcase(page);
   const set = card(page, SET);
   const tabs = set.getByRole('tab');
-  await expect(tabs).toHaveCount(15);
+  await expect(tabs).toHaveCount(16);
 
   for (const tab of await tabs.all()) {
     const name = (await tab.textContent()) ?? '';
