@@ -103,7 +103,11 @@ test('toPageSections: each exercise saves progress under its LO and exercise fol
   const ids = sections.flatMap((section) =>
     exerciseHosts(section.content).map((host) => host.props.progressId),
   );
-  expect(ids).toEqual(['lo-00-example/01-select', 'lo-00-example/02-radio-quiz']);
+  expect(ids).toEqual([
+    'lo-00-example/01-select',
+    'lo-00-example/02-radio-quiz',
+    'lo-00-example/05-annotated-reading',
+  ]);
 });
 
 // A deck saves progress only when its `srs` option reaches the page, through the LO
