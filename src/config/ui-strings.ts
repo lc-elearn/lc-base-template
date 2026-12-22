@@ -107,6 +107,14 @@ export const UiStringsSchema = z.strictObject({
   // The listen-along list (E66, spec 2026-11-20-listen-along-design §6): each row's
   // speaker. {row} is the row's cells, joined by spaces.
   listenAlongRow: labelWith('row'),
+  // Annotated reading (E69): the text's name, its views, hints and notes.
+  annotatedText: z.string().min(1),
+  annotatedComprehension: z.string().min(1),
+  annotatedGlossary: z.string().min(1),
+  annotatedTranslation: z.string().min(1),
+  annotatedHint: z.string().min(1),
+  annotatedShowNotes: z.string().min(1),
+  annotatedHideNotes: z.string().min(1),
 });
 
 /** Full required map (Layer 1). */
@@ -165,6 +173,14 @@ const raw: UiStrings = {
   vocabularyListen: 'Listen: {term}',
   vocabularyListenWord: 'Listen: word {number}',
   listenAlongRow: 'Play: {row}',
+  // Annotated reading (E69)
+  annotatedText: 'Text',
+  annotatedComprehension: 'Comprehension',
+  annotatedGlossary: 'Glossary',
+  annotatedTranslation: 'Translation',
+  annotatedHint: 'Hint',
+  annotatedShowNotes: 'Show annotations',
+  annotatedHideNotes: 'Hide annotations',
 };
 
 /** Validate at load. A missing/blank/typo key throws here → build dies immediately. */
