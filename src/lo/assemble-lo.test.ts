@@ -470,3 +470,19 @@ test("assembleLo: a tab's exercise is checked against its engine's schema", () =
     assembleLo('lo-01-salutations', { ...tree, exercises }, exerciseConfigSchema),
   ).toThrow(/exercises\/04-select\/exercise\.json is invalid/);
 });
+
+test('an exercise link problem stops the load, naming the file (E69)', () => {
+  const tree = {
+    manifest: {
+      title: 'T',
+      sections: [{ id: 's', label: 'S', exercises: ['01-select'] }],
+    },
+    blocks: {},
+    exercises: { '01-select': { type: 'select', title: 'E', content: {} } },
+  };
+  const check = () => 'it links to popup "x", which lo.json does not declare';
+  expect(() => assembleLo('lo-01-a', tree, undefined, undefined, check)).toThrow(
+    'lo-config/lo-01-a/exercises/01-select/exercise.json: it links to popup "x"',
+  );
+  expect(() => assembleLo('lo-01-a', tree)).not.toThrow();
+});
