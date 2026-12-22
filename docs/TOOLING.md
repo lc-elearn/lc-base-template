@@ -322,7 +322,7 @@ needs the number points here rather than restating it.
 | Asset                                                  | Budget (gzipped) | Measured 2026-12-22 | Headroom |
 | ------------------------------------------------------ | ---------------- | ------------------- | -------- |
 | `main-*.js`                                            | **< 145 kB**     | 142.97 kB           | 2.03 kB  |
-| `main-*.css`                                           | **< 25 kB**      | 19.56 kB            | 5.44 kB  |
+| `main-*.css`                                           | **< 25 kB**      | 19.66 kB            | 5.34 kB  |
 | `lo-schema-*.js`, the shared chunk every page preloads | tracked, no cap  | 44.49 kB            | —        |
 
 **How it is measured:** the gzip size Vite prints for a plain `bun run build` (default
@@ -331,7 +331,7 @@ same day; record `main` and the shared preloaded chunk together, since every pag
 both. Nothing tests the budget yet, so green CI does not mean it is met; an automated
 check is a follow-up (TODO E67).
 
-- **Annotated reading (2026-12-22, TODO §E69): JS 140.90 → 142.97 kB, CSS 18.98 → 19.56 kB,
+- **Annotated reading (2026-12-22, TODO §E69): JS 140.90 → 142.97 kB, CSS 18.98 → 19.66 kB,
   shared chunk 44.30 → 44.49 kB; the engine's own chunk is 2.98 kB.** The growth in `main` is
   the type's static part (`src/exercises/static-parts.ts`: what a type shows before its engine
   loads, and with no JavaScript), hover-card placement, labels and instructions. The checks on
