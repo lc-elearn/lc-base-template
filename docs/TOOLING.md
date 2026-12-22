@@ -321,8 +321,8 @@ needs the number points here rather than restating it.
 
 | Asset                                                  | Budget (gzipped) | Measured 2026-12-22 | Headroom |
 | ------------------------------------------------------ | ---------------- | ------------------- | -------- |
-| `main-*.js`                                            | **< 145 kB**     | 142.97 kB           | 2.03 kB  |
-| `main-*.css`                                           | **< 25 kB**      | 19.66 kB            | 5.34 kB  |
+| `main-*.js`                                            | **< 145 kB**     | 143.34 kB           | 1.66 kB  |
+| `main-*.css`                                           | **< 25 kB**      | 19.76 kB            | 5.24 kB  |
 | `lo-schema-*.js`, the shared chunk every page preloads | tracked, no cap  | 44.49 kB            | —        |
 
 **How it is measured:** the gzip size Vite prints for a plain `bun run build` (default
