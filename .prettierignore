@@ -23,3 +23,6 @@ graphify-out
 # the repo, so it is formatted like any other doc.
 docs/culp-syllabi/*
 !docs/culp-syllabi/README.md
+
+# The recorded markup of radio-quiz (E69): compared byte for byte.
+src/exercises/radio-quiz/__snapshots__
