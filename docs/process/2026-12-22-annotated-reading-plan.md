@@ -57,14 +57,11 @@ did not start for this first trial.
 
 The code in this plan was then tried in a throwaway copy of the repository:
 
-- **Sticky text in the accordion** (Task 1): passes in Chromium, Firefox and WebKit.
-- **Hover cards** (Task 2): pass in Chromium and WebKit; in Firefox one of the two tests passed and
-  the other timed out opening the page.
-- **Showcase spec** (Task 10): all 16 tests pass in Chromium.
+- **Browser tests:** the specs in Tasks 1, 2, 10 and 11 all pass in Chromium, Firefox and WebKit.
 - **Question markup** (Task 3): identical before and after the move.
-- **Still to prove:** the showcase spec in Firefox (many tests timed out opening the page on an
-  overloaded machine) and in WebKit (not run); and, after their last fixes, the second test in
-  Task 1, the lesson spec in Task 11 and the type-check.
+- **Type-check:** passes.
+- **Not run there:** the full gate, the rest of the browser suite, and the whole unit suite in one
+  go. Task 12 runs them.
 
 ## Deviations from the spec, decided while planning
 
