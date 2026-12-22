@@ -82,8 +82,11 @@
     grid-template-rows: 1fr;
   }
 
+  /* `clip`, not `hidden` (E69): `hidden` makes this the scroll container of anything
+     sticky inside, so a text column could not follow the window. `hidden` is the fallback. */
   .details-inner {
     overflow: hidden;
+    overflow: clip;
     min-height: 0;
   }
 }

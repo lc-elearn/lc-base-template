@@ -182,7 +182,7 @@ export default function LoAccordion({
         </summary>
 
         <div className="details-content">
-          {/* .details-inner is the collapsing grid item: overflow-hidden + min-h-0,
+          {/* .details-inner is the collapsing grid item: overflow clip + min-height 0,
               and NO padding of its own (padding on this element would leak past a
               0fr track). The padding lives on the nested wrapper it clips. It is also
               the element whose height is animated. pt-2 (maintainer, 2026-10-08): the
