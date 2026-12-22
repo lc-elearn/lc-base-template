@@ -26,20 +26,19 @@ The multiple-choice questions stay **exactly as they are today**: the same answe
 progress circles, Reset, Check and Show answers. Only their position changes. Task 3 proves it.
 If a `radio-quiz` test needs an edit to pass, the change is wrong: stop.
 
-## Decisions the maintainer must make
+## Decided by the maintainer
 
-- **M1, the JavaScript budget.** The cap on `main-*.js` is 141 kB (`docs/TOOLING.md`, "Bundle
-  budget"). A trial build of this plan's code came out **1.94 kB over it**:
+- **M1, the JavaScript budget.** The cap on `main-*.js` was 141 kB (`docs/TOOLING.md`, "Bundle
+  budget"). A trial build of this plan's code came out **1.94 kB over it**, so the maintainer raised it to **145 kB** on 2026-12-22:
 
   | Asset, gzipped                  | Before    | With this plan | Cap    |
   | ------------------------------- | --------- | -------------- | ------ |
-  | `main-*.js`                     | 140.90 kB | 142.94 kB      | 141 kB |
+  | `main-*.js`                     | 140.90 kB | 142.94 kB      | 145 kB |
   | `main-*.css`                    | 18.98 kB  | 19.56 kB       | 25 kB  |
   | `AnnotatedReadingExercise-*.js` | none      | 2.96 kB        | none   |
 
   The type has to add something there: its text must be in the page before the engine loads.
-  Recommended: raise the cap to 144 kB, with this as the reason. The other way is to find 2 kB to
-  remove first, in its own pull request. Tasks 1 to 6 do not depend on the answer; Task 7 does.
+  That leaves about 2 kB. If a build passes 145 kB, stop and ask.
 
 ## What was tested while planning
 
@@ -2062,11 +2061,7 @@ and the message
 - [ ] **Step 6: see it pass** — `bun run test -- src/exercises src/config src/guards && bun run lint && bun run lint:css`.
       Expected: pass, with `ExerciseHost.test.tsx` unedited.
 
-- [ ] **Step 7: check decision M1.** This task is where the main file starts to grow. If the
-      maintainer has not decided M1 yet, stop and ask. Do not raise the cap yourself. The final
-      sizes are measured in Task 12.
-
-- [ ] **Step 8: commit** `git add -A && git commit -m "feat(exercises): a static part shown before the engine loads (E69)"`
+- [ ] **Step 7: commit** `git add -A && git commit -m "feat(exercises): a static part shown before the engine loads (E69)"`
 
 ---
 
@@ -3353,7 +3348,7 @@ In `lo.json`: append `"05-annotated-reading"` to the exercises section, `"poesia
 - [ ] **Counts:** `docs/ROADMAP.md:177`, `docs/process/RIGHT-TO-LEFT.md:76` (16 engines, and "nine
       would remain unsupported" → ten), `docs/TOOLING.md:396,655,1032,1193`,
       `.claude/skills/add-exercise-engine/SKILL.md` (`toHaveCount(16)`).
-- [ ] **`docs/TOOLING.md`:** the measured bundle sizes and the outcome of decision M1; a paragraph on
+- [ ] **`docs/TOOLING.md`:** the measured bundle sizes, against the 145 kB cap; a paragraph on
       static parts and the loader's link checks.
 - [ ] **`STRUCTURE.md`:** `bun run docs:tree`, then read the diff.
 - [ ] **Spec header:** "built <date>", and D1–D6. **`docs/process/TODO.md` §E69:** what was built and
