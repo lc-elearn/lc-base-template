@@ -78,6 +78,21 @@ export interface LoFileTree {
  */
 export type ExerciseSchemaLookup = (type: ExerciseType) => z.ZodType;
 
+/** The lesson's popups and hover cards, as an exercise's links see them. */
+export interface ExercisePopups {
+  readonly modals: Readonly<Record<string, ModalContent>>;
+  readonly hovers: Readonly<Record<string, HoverContent>>;
+}
+
+/**
+ * What is wrong with the popups an exercise points at, if anything: `exerciseLinkProblem` from
+ * `src/exercises/exercise-links.ts`. Passed in for the same reason as `ExerciseSchemaLookup`.
+ */
+export type ExerciseLinkCheck = (
+  config: LoExerciseConfig,
+  popups: ExercisePopups,
+) => string | undefined;
+
 /** One resolved part: the ref it was named by, plus its validated config. */
 export interface AssembledPart<TConfig> {
   readonly ref: string;
@@ -186,6 +201,7 @@ function requireFile(
  * @param exerciseSchema the per-type content schemas; absent skips that check
  * @param rtl the right-to-left gate's policy: the course's `TARGET_DIR` and the shipped
  *   `RTL_SUPPORTED` unless a test passes its own; the readers never pass one
+ * @param exerciseLinks checks the popups an exercise points at; absent skips that check
  * @throws Error naming the offending file when any part is missing or invalid
  */
 export function assembleLo(
@@ -193,6 +209,7 @@ export function assembleLo(
   tree: LoFileTree,
   exerciseSchema?: ExerciseSchemaLookup,
   rtl: RtlPolicy = { dir: TARGET_DIR, supported: RTL_SUPPORTED },
+  exerciseLinks?: ExerciseLinkCheck,
 ): AssembledLo {
   const manifestPath = loPath(slug, 'lo.json');
   const manifest = parseFile(LoManifestSchema, tree.manifest, manifestPath);
@@ -271,6 +288,8 @@ export function assembleLo(
     // content and the options, here at load, so a bad exercise fails the build and not
     // the learner.
     if (exerciseSchema) parseFile(exerciseSchema(config.type), raw, filePath);
+    const problem = exerciseLinks?.(config, { modals, hovers });
+    if (problem !== undefined) throw new Error(`${filePath}: ${problem}`);
     return config;
   };
 
