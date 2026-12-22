@@ -314,14 +314,14 @@ is too low`, and the guard fails closed, so every Claude edit was blocked — an
   the prerender pass will later write — see _Dev-server LO pages_ below.
 - **Rejected:** Create-React-App (deprecated), Webpack (slower, heavier config).
 
-### Bundle budget — JS < 141 kB, CSS < 25 kB gzipped _(decisions 2026-10-05, 2026-10-06, 2026-10-07, 2026-10-08, 2026-10-13, 2026-12-11, 2026-12-21)_
+### Bundle budget — JS < 145 kB, CSS < 25 kB gzipped _(decisions 2026-10-05, 2026-10-06, 2026-10-07, 2026-10-08, 2026-10-13, 2026-12-11, 2026-12-21, 2026-12-22)_
 
 **This is the one place the budget is written down.** Every other doc and comment that
 needs the number points here rather than restating it.
 
 | Asset                                                  | Budget (gzipped) | Measured 2026-12-21 | Headroom |
 | ------------------------------------------------------ | ---------------- | ------------------- | -------- |
-| `main-*.js`                                            | **< 141 kB**     | 140.89 kB           | 0.11 kB  |
+| `main-*.js`                                            | **< 145 kB**     | 140.89 kB           | 4.11 kB  |
 | `main-*.css`                                           | **< 25 kB**      | 18.98 kB            | 6.02 kB  |
 | `lo-schema-*.js`, the shared chunk every page preloads | tracked, no cap  | 44.30 kB            | —        |
 
@@ -331,6 +331,9 @@ same day; record `main` and the shared preloaded chunk together, since every pag
 both. Nothing tests the budget yet, so green CI does not mean it is met; an automated
 check is a follow-up (TODO E67).
 
+- **JS cap 141 → 145 kB (2026-12-22, maintainer): no build change yet.** Room for the
+  annotated-reading exercise (TODO §E69): its text must be on the page before the engine
+  loads, so that part goes in `main`. A trial build of its plan measured 142.94 kB.
 - **CSS cap 19 → 25 kB (2026-12-21, maintainer): no build change, CSS 18.98 kB.**
   The lesson presentation work (below) left 0.02 kB of headroom, so every further rule
   in the main sheet would have needed another trimmed. The maintainer raised the cap to
