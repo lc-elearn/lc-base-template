@@ -8,7 +8,7 @@
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { domDir, domLang } from '@/components/lang/dom-lang.test-helpers';
 import type { Title } from '@/config/title-schema';
 import { parseRichTextEntry } from '../parse-rich-text-entry';
@@ -20,6 +20,7 @@ afterEach(() => {
   act(() => root?.unmount());
   root = undefined;
   document.body.innerHTML = '';
+  vi.restoreAllMocks();
 });
 
 function Opener() {
@@ -32,13 +33,16 @@ function Opener() {
 }
 
 /** Mounts the provider with one modal, opens it, and returns the dialog element. */
-function openModal(modal: Omit<ModalContent, 'id'>): HTMLElement {
+function openModal(
+  modal: Omit<ModalContent, 'id'>,
+  others: Record<string, ModalContent> = {},
+): HTMLElement {
   const container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
   act(() =>
     root?.render(
-      <ModalProvider modals={{ m: { id: 'm', ...modal } }}>
+      <ModalProvider modals={{ ...others, m: { id: 'm', ...modal } }}>
         <Opener />
       </ModalProvider>,
     ),
@@ -82,5 +86,44 @@ describe('ModalProvider titles and the body language', () => {
     expect(domDir(arabic)).toBe('rtl');
     expect(english.hasAttribute('dir')).toBe(false);
     expect(domDir(english)).toBe('ltr');
+  });
+});
+
+/** happy-dom lays nothing out, so the two heights the popup compares are given here. */
+function withHeights({ content, room }: { content: number; room: number }): void {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(content);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(room);
+}
+
+describe('ModalProvider with a body longer than the window (e2e/long-popup.spec.ts)', () => {
+  const modal = { title: 'Au lecteur', lang: 'fr', content: [parseRichTextEntry('Texte')] };
+
+  test('the body becomes a tab stop named by the title', () => {
+    withHeights({ content: 1000, room: 400 });
+    const dialog = openModal(modal);
+    const scroller = dialog.querySelector<HTMLElement>('[role="group"]')!;
+    expect(scroller.tabIndex).toBe(0);
+    expect(scroller.getAttribute('aria-labelledby')).toBe(titleOf(dialog).id);
+    expect(dialog.getAttribute('aria-labelledby')).toBe(titleOf(dialog).id);
+    expect(scroller.textContent).toBe('Texte');
+  });
+
+  test('a body that fits is no group and no tab stop', () => {
+    withHeights({ content: 400, room: 400 });
+    const dialog = openModal(modal);
+    expect(dialog.querySelector('[role="group"]')).toBeNull();
+    expect(dialog.querySelector('div[tabindex="0"]')).toBeNull();
+  });
+
+  test('a popup link to another long popup puts focus on the new text', () => {
+    withHeights({ content: 1000, room: 400 });
+    const link = '<a class="modal-link" data-modal-target="next">more</a>';
+    const dialog = openModal(
+      { title: 'First', content: [parseRichTextEntry(link)] },
+      { next: { id: 'next', title: 'Second', content: [parseRichTextEntry('Suite')] } },
+    );
+    act(() => dialog.querySelector<HTMLElement>('.modal-link')?.click());
+    expect(titleOf(dialog).textContent).toBe('Second');
+    expect(document.activeElement).toBe(dialog.querySelector('[role="group"]'));
   });
 });

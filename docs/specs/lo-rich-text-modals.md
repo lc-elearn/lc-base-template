@@ -313,6 +313,12 @@ This spec adds:
   accordion only when that accordion is open (native `<details>` handles this; no
   `aria-hidden` + CSS trap, per semantic-structure §5).
 - **Audio controls** keep the accessible name `AudioClip` already gives them.
+- **A popup longer than the window** (added 2026-12-22) stops 1rem short of its top and
+  bottom, and its text scrolls under the title and close button, which stay in place.
+  Only then is the text a tab stop, a `group` named by the title, and focus starts on it
+  (opened by keyboard or mouse, or from a link in another popup), so the arrow, Page and
+  End keys scroll at once. Opened by touch, Base UI focuses the popup itself. A popup that fits is unchanged. The
+  height is set in `ModalProvider`, not in the vendored `dialog.tsx`.
 
 ---
 
@@ -356,6 +362,8 @@ src/lo/rich-text/
                              react-refresh lint rule stays satisfied)
     ModalLink.tsx          ← <button> that opens a modal
     ModalProvider.tsx      ← open-id state + the single dialog host
+    ModalBody.tsx          ← the popup's text; scrolls when longer than the window (§8)
+    useOverflows.ts        ← is the text taller than its box?
 src/config/lo-schema.ts    ← ModalConfigSchema + manifest `modals[]` (and HoverConfigSchema + `hovers[]`)
 ```
 

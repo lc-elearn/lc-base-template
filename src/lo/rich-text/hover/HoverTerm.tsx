@@ -36,7 +36,7 @@ const CLOSE_DELAY_MS = 150;
 function CardLang({ lang, children }: { lang: string | undefined; children: ReactNode }) {
   return lang === undefined ? children : <LangProvider lang={lang}>{children}</LangProvider>;
 }
-/** The card keeps this far from the viewport's edges. */
+/** The card keeps this far from the edges of the viewport, or of a scrolling popup. */
 const EDGE_GAP_PX = 16;
 
 interface HoverTermProps {
@@ -61,11 +61,14 @@ export function HoverTerm({ target, children, defaultOpen = false }: HoverTermPr
     element.style.insetInlineStart = '';
     element.style.removeProperty('--hover-card-shift');
     const rect = element.getBoundingClientRect();
+    // The edges are the viewport's, or a scrolling popup's: it clips what passes its sides.
     // The layout viewport, not innerWidth: a phone zoomed out to show an overflow
     // reports the zoomed width there, and the card would be nudged short of the edge.
-    const viewportWidth = document.documentElement.clientWidth;
-    const overflow = rect.right - (viewportWidth - EDGE_GAP_PX);
-    const shift = Math.min(Math.max(overflow, 0), Math.max(rect.left - EDGE_GAP_PX, 0));
+    const scroller = element.closest('.modal-body-scroll');
+    const startEdge = (scroller?.getBoundingClientRect().left ?? 0) + EDGE_GAP_PX;
+    const boundsWidth = (scroller ?? document.documentElement).clientWidth;
+    const overflow = rect.right - (startEdge + boundsWidth - 2 * EDGE_GAP_PX);
+    const shift = Math.min(Math.max(overflow, 0), Math.max(rect.left - startEdge, 0));
     // Moved by its offset, not a transform: a transformed box still widens the page's
     // scroll area on a phone by its untransformed position.
     if (shift > 0) {
