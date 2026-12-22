@@ -60,7 +60,7 @@ export function parseStarredOptions(options: readonly string[]): {
 }
 
 /** Count how many options are marked correct (used by the single-correct refine). */
-const countStarred = (options: readonly string[]): number =>
+export const countStarred = (options: readonly string[]): number =>
   options.filter((option) => option.startsWith(STAR)).length;
 
 /**
@@ -82,6 +82,17 @@ export const RadioQuizQuestionSchema = z
   });
 export type RadioQuizQuestion = z.infer<typeof RadioQuizQuestionSchema>;
 
+/** What is wrong with question `index`'s options as the learner sees them (TODO §E42). */
+export function optionProblems(options: readonly string[], index: number): string[] {
+  return choiceLabelProblems(
+    `question ${index + 1}`,
+    options.map((option) => ({
+      label: option.startsWith(STAR) ? option.slice(STAR.length) : option,
+      marked: option.startsWith(STAR),
+    })),
+  );
+}
+
 /** The `content` block for a radio-quiz exercise. */
 export const RadioQuizContentSchema = z
   .object({
@@ -93,11 +104,7 @@ export const RadioQuizContentSchema = z
   // as the learner sees it: the `*` gone, the rest as written (TODO §E42).
   .superRefine((content, ctx) => {
     content.questions.forEach((question, index) => {
-      const options = question.options.map((option) => ({
-        label: option.startsWith(STAR) ? option.slice(STAR.length) : option,
-        marked: option.startsWith(STAR),
-      }));
-      for (const message of choiceLabelProblems(`question ${index + 1}`, options)) {
+      for (const message of optionProblems(question.options, index)) {
         ctx.addIssue({ code: 'custom', message, path: ['questions', index, 'options'] });
       }
     });
