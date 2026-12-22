@@ -157,8 +157,8 @@ export const EXERCISE_FIELDS: Readonly<Record<string, readonly FieldRule[]>> = {
     FOOTNOTE,
   ],
   'radio-quiz': [
-    course('content.questions[].prompt', 'RadioQuizExercise.tsx:211'),
-    course('content.questions[].options[]', 'RadioQuizExercise.tsx:216'),
+    course('content.questions[].prompt', 'ChoiceQuestions.tsx (prompt)'),
+    course('content.questions[].options[]', 'ChoiceQuestions.tsx (options)'),
     english('content.questions[].explanation', 'ItemExplanation.tsx:12-14 (no lang)'),
     none('content.questions[].audio', 'radio-quiz-schema.ts:77 (asset)'),
     FOOTNOTE,

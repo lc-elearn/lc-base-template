@@ -32,3 +32,10 @@ describe('ItemExplanation', () => {
     expect(renderToStaticMarkup(<ItemExplanation id="n" isShown />)).toBe('');
   });
 });
+
+test('carries a language only when the engine gives one (E69)', () => {
+  const withLang = renderToStaticMarkup(<ItemExplanation id="x" isShown text="note" lang="fr" />);
+  const without = renderToStaticMarkup(<ItemExplanation id="x" isShown text="note" />);
+  expect(withLang).toContain('lang="fr"');
+  expect(without).not.toContain('lang=');
+});

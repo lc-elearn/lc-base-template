@@ -12,6 +12,7 @@
  * No `lang`: the notes are the course author's own words ("на + Prep", "+ Dat"), in the
  * page's language. Marking them as the target language would read English in the
  * target language's voice (maintainer, 2026-11-24).
+ * `annotated-reading` may state a language for its questions, and then passes it here.
  */
 interface ItemExplanationProps {
   /** The id the item's radiogroup points at with aria-describedby. */
@@ -20,13 +21,15 @@ interface ItemExplanationProps {
   text?: string;
   /** True once Check has marked the item wrong. */
   isShown: boolean;
+  /** The note's language, only when the engine's config states one. */
+  lang?: string;
 }
 
-export function ItemExplanation({ id, text, isShown }: ItemExplanationProps) {
+export function ItemExplanation({ id, text, isShown, lang }: ItemExplanationProps) {
   if (!isShown || text === undefined || text === '') return null;
 
   return (
-    <p className="mt-2 text-sm text-muted-foreground" id={id}>
+    <p className="mt-2 text-sm text-muted-foreground" id={id} lang={lang}>
       {text}
     </p>
   );

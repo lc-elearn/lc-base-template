@@ -35,137 +35,19 @@
  * French's ProgressDots arrived later as the shared ProgressMeter (2026-10-09).
  *
  * Spec: docs/specs/2026-06-19-exercise-engines-design.md §2, §5, §7, §8.
+ *
+ * The question list, its state, progress and footer live in `lib/ChoiceQuestions.tsx`
+ * since E69, shared with `annotated-reading`. This file reads the config and adds the
+ * wrapper and the footnote.
  */
-import { useId, type ReactNode } from 'react';
-
-import { ExerciseOptionsSchema, type ExerciseOptions } from '@/config/lo-schema';
-import type { UiStringsOverride } from '@/config/ui-strings';
-import { canRevealAnswers } from '@/exercises/lib/reveal';
-import {
-  commitCheck,
-  commitCheckPress,
-  commitReveal,
-  countOwnCorrect,
-  getInitialScoringState,
-  type ScoringState,
-} from '@/exercises/lib/scoring';
-import { mulberry32, shuffle } from '@/exercises/lib/shuffle';
-import { ChoicePillGroup } from '@/exercises/lib/ChoicePillGroup';
-import { ItemExplanation } from '@/exercises/lib/ItemExplanation';
-import { hasLongOption } from '@/exercises/lib/long-options';
-import { ExerciseFooter } from '@/exercises/lib/ExerciseFooter';
-import { ResultSlot } from '@/exercises/lib/ResultSlot';
-import { useExerciseScaffold } from '@/exercises/lib/exercise-scaffold';
-import { ProgressMeter } from '@/exercises/lib/ProgressMeter';
+import { ExerciseOptionsSchema } from '@/config/lo-schema';
+import { ChoiceQuestions } from '@/exercises/lib/ChoiceQuestions';
 import type { ExerciseComponentProps } from '@/exercises/lazy-registry';
 import { TARGET_LANG } from '@/lib/lang';
-import {
-  RadioQuizExerciseConfigSchema,
-  parseStarredOptions,
-  type RadioQuizQuestion,
-} from './radio-quiz-schema';
-import { fillRadioAnswers, gradeRadioQuiz } from './radio-quiz-grading';
-
-/** One question after option-shuffle: the labels to render + where the winner landed. */
-interface PreparedQuestion {
-  prompt: string;
-  explanation?: string;
-  /** Display labels (the `*` already stripped), in render order. */
-  options: string[];
-  /** Index of the correct option WITHIN `options` (after any shuffle). */
-  winnerIndex: number;
-}
-
-interface RadioQuizState extends ScoringState {
-  /** questionIndex → selected option index (within the prepared/display order). */
-  values: Record<number, number>;
-  /** The questions to render after option-shuffle (re-derived on reset). */
-  preparedQuestions: PreparedQuestion[];
-  /** RNG seed; bumped on reset so an `options.shuffle` exercise re-shuffles. */
-  seed: number;
-}
-
-/**
- * Prepare one question for render: strip the `*`, then (if shuffling) reorder the
- * options with the injected RNG while tracking where the winner moves to.
- */
-const prepareQuestion = (
-  question: RadioQuizQuestion,
-  doShuffle: boolean,
-  rng: () => number,
-): PreparedQuestion => {
-  const { labels, winnerIndex } = parseStarredOptions(question.options);
-
-  if (!doShuffle) {
-    return {
-      prompt: question.prompt,
-      explanation: question.explanation,
-      options: labels,
-      winnerIndex,
-    };
-  }
-
-  // Carry a `win` flag through the shuffle so the winner is found at its new index.
-  const shuffled = shuffle(
-    labels.map((label, index) => ({ label, win: index === winnerIndex })),
-    rng,
-  );
-  return {
-    prompt: question.prompt,
-    explanation: question.explanation,
-    options: shuffled.map((entry) => entry.label),
-    winnerIndex: shuffled.findIndex((entry) => entry.win),
-  };
-};
-
-const buildState = (
-  questions: readonly RadioQuizQuestion[],
-  options: ExerciseOptions,
-  seed: number,
-): RadioQuizState => {
-  // One RNG stream for the whole exercise: each question consumes draws in order, so
-  // a given seed reproduces the same layout (and Reset's seed+1 gives a fresh one).
-  const rng = mulberry32(seed);
-  return {
-    ...getInitialScoringState(),
-    values: {},
-    preparedQuestions: questions.map((question) => prepareQuestion(question, options.shuffle, rng)),
-    seed,
-  };
-};
+import { RadioQuizExerciseConfigSchema } from './radio-quiz-schema';
 
 export default function RadioQuizExercise({ config }: ExerciseComponentProps) {
-  const uid = useId();
-
   const parsed = RadioQuizExerciseConfigSchema.safeParse(config);
-  const questions: readonly RadioQuizQuestion[] = parsed.success
-    ? parsed.data.content.questions
-    : [];
-  const labels: UiStringsOverride | undefined = parsed.success ? parsed.data.labels : undefined;
-  const options: ExerciseOptions = ExerciseOptionsSchema.parse(
-    parsed.success ? (parsed.data.options ?? {}) : {},
-  );
-
-  // Shared scaffold: seeds from a stable per-instance useId, wires the merge
-  // reducer, and gives reset() which rebuilds with seed + 1 for a fresh option order.
-  const { state, dispatch, reset } = useExerciseScaffold<RadioQuizState>((seed) =>
-    buildState(questions, options, seed),
-  );
-
-  const handleChoiceChange = (questionIndex: number, optionIndex: number) => {
-    dispatch((prev) => {
-      const values = { ...prev.values, [questionIndex]: optionIndex };
-      if (!prev.hasChecked) return { values };
-      // A changed answer after checking clears that question's old verdict (and, by
-      // derivation, its explanation).
-      const checkedResults = { ...prev.checkedResults };
-      delete checkedResults[questionIndex];
-      return { values, ...commitCheck(checkedResults) };
-    });
-  };
-
-  const handleReset = reset;
-
   if (!parsed.success) {
     return (
       <p className="text-sm text-destructive">
@@ -174,97 +56,18 @@ export default function RadioQuizExercise({ config }: ExerciseComponentProps) {
     );
   }
 
-  const nToSolve = state.preparedQuestions.length;
-
-  const handleCheck = () => {
-    dispatch(
-      commitCheckPress(state.failedChecks, gradeRadioQuiz(state.preparedQuestions, state.values)),
-    );
-  };
-
-  const handleShowAnswers = () => {
-    const { values, checkedResults } = fillRadioAnswers(state.preparedQuestions);
-    dispatch({ values, ...commitReveal(state, checkedResults) });
-  };
-
-  // One long answer stacks every question, so the exercise never mixes rows and lists.
-  const stacked = hasLongOption(state.preparedQuestions.map((question) => question.options));
-
-  const cards: ReactNode[] = state.preparedQuestions.map((question, questionIndex) => {
-    const selectedIndex = state.values[questionIndex] ?? -1;
-    const result = state.checkedResults[questionIndex];
-    const verdict = typeof result === 'boolean' ? result : undefined;
-    const hasResult = typeof result === 'boolean';
-    const groupId = `${uid}-q-${questionIndex}`;
-    // Explanation shows after a Check ONLY when this question is wrong (derived, no
-    // extra state) — Show-answers marks everything correct, so it hides there.
-    const showExplanation = result === false && Boolean(question.explanation);
-    const explanationId = `${groupId}-explanation`;
-
-    return (
-      <div
-        key={groupId}
-        className="rounded-lg border border-border/70 bg-card px-4 py-3 leading-relaxed"
-      >
-        <div className="grid grid-cols-[minmax(0,1fr)_2.5rem] items-start gap-2">
-          <div className="min-w-0">
-            <div className="text-base text-foreground" lang={TARGET_LANG}>
-              {question.prompt}
-            </div>
-            <div className="mt-2">
-              <ChoicePillGroup
-                contentLang={TARGET_LANG}
-                groupId={groupId}
-                groupLabel={`Choose answer for question ${questionIndex + 1}`}
-                onSelect={(optionIndex) => handleChoiceChange(questionIndex, optionIndex)}
-                options={question.options}
-                selectedIndex={selectedIndex}
-                stacked={stacked}
-                describedBy={showExplanation ? explanationId : undefined}
-                stacksWhenNarrow
-                verdict={verdict}
-              />
-            </div>
-            <ItemExplanation
-              id={explanationId}
-              isShown={showExplanation}
-              text={question.explanation}
-            />
-          </div>
-          <ResultSlot hasResult={hasResult} isCorrect={verdict === true} />
-        </div>
-      </div>
-    );
-  });
-
-  const hasSelections = Object.keys(state.values).length > 0;
-  const canReveal = canRevealAnswers({
-    allowShowAnswers: options.allowShowAnswers,
-    failedTries: state.failedChecks,
-    showAnswersAfter: options.showAnswersAfter,
-    total: nToSolve,
-    nCorrect: state.nCorrect,
-  });
-
+  const { content, labels, options } = parsed.data;
   return (
     <div className="flex flex-col gap-4">
-      <div className="space-y-3">{cards}</div>
-
-      <ProgressMeter correct={countOwnCorrect(state)} total={nToSolve} labels={labels} />
-
-      <ExerciseFooter
-        onCheck={handleCheck}
-        checkDisabled={!hasSelections}
-        onReset={handleReset}
-        showReset={hasSelections || state.hasChecked}
-        onShowAnswers={handleShowAnswers}
-        showAnswers={canReveal}
+      <ChoiceQuestions
+        questions={content.questions}
+        options={ExerciseOptionsSchema.parse(options ?? {})}
         labels={labels}
       />
 
-      {parsed.data.content.footnote ? (
+      {content.footnote ? (
         <p className="text-sm text-muted-foreground" lang={TARGET_LANG}>
-          {parsed.data.content.footnote}
+          {content.footnote}
         </p>
       ) : null}
     </div>
