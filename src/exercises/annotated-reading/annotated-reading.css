@@ -76,6 +76,11 @@
       padding-inline: 0.25rem 0.75rem;
     }
 
+    /* A text that fits must not clip a hover card hanging below it (useIsScrollable). */
+    .annotated-reading-text[data-fits] {
+      overflow: visible;
+    }
+
     .annotated-reading-text:focus-visible {
       outline: 2px solid var(--ring);
       outline-offset: -2px;

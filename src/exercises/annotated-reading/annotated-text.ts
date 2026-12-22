@@ -43,9 +43,9 @@ export function readText(nodes: TextEntry): string {
 const someNode = (nodes: TextEntry, test: (node: RichTextNode) => boolean): boolean =>
   nodes.some((node) => test(node) || (isParentNode(node) && someNode(node.children, test)));
 
-/** Whether any entry has a numbered note. */
-export const hasNotes = (text: readonly TextEntry[]): boolean =>
-  text.some((nodes) => someNode(nodes, isNote));
+/** Whether the text or its source line has a numbered note. */
+export const hasNotes = (text: readonly TextEntry[], source: TextEntry = []): boolean =>
+  [...text, source].some((nodes) => someNode(nodes, isNote));
 
 export interface GlossaryWord {
   /** The hover card's id. */

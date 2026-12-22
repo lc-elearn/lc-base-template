@@ -126,6 +126,12 @@ test('notes start hidden and are not in the page until shown', () => {
   expect(named('[1]')).toHaveLength(0);
 });
 
+test('a note in the source line alone still has its button', () => {
+  show({ ...plain, source: `Paris ${NOTE}` });
+  press('Show annotations');
+  expect(named('[1]')).toHaveLength(1);
+});
+
 test('a bad config says what is wrong', () => {
   show({ text: [] });
   expect(host.textContent).toContain('Invalid annotated-reading config');

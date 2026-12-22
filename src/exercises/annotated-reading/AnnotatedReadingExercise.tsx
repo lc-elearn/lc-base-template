@@ -93,7 +93,7 @@ function AnnotatedReading({ config }: { config: AnnotatedReadingExerciseConfig }
 
   const textSide = (
     <>
-      {hasNotes(text) ? (
+      {hasNotes(text, source) ? (
         <div className="annotated-reading-notes">
           <Button type="button" variant="outline" onClick={() => setShowNotes(!showNotes)}>
             {resolveLabel(showNotes ? 'annotatedHideNotes' : 'annotatedShowNotes', labels)}
@@ -108,6 +108,7 @@ function AnnotatedReading({ config }: { config: AnnotatedReadingExerciseConfig }
         {...(isScrollable
           ? { role: 'group', tabIndex: 0, 'aria-label': resolveLabel('annotatedText', labels) }
           : {})}
+        data-fits={isScrollable === false ? '' : undefined}
       >
         <AnnotatedText
           text={text}
@@ -182,12 +183,13 @@ function AnnotatedReading({ config }: { config: AnnotatedReadingExerciseConfig }
           </TabsList>
         </div>
         {views.map(({ id, className, body }) => (
-          // text-base: the panel's own text-sm would shrink the questions.
+          // The panel's own text-sm would shrink the questions. Not text-base, which also sets a
+          // line height radio-quiz does not have.
           <TabsContent
             key={id}
             value={id}
             keepMounted
-            className={`annotated-reading-panel text-base${className}`}
+            className={`annotated-reading-panel text-[1rem]${className}`}
           >
             {body}
           </TabsContent>

@@ -165,6 +165,52 @@ test('every hover card is fully inside the column', async ({ page }) => {
   }
 });
 
+test('a hover card in a two-line text is not cut off, and the text does not start to scroll', async ({
+  page,
+}) => {
+  const exercise = await open(page, WIDE);
+  const text = column(exercise);
+  await text.locator('p').evaluateAll((entries) => {
+    entries.slice(1).forEach((entry) => ((entry as HTMLElement).style.display = 'none'));
+  });
+  await expect(text).toHaveAttribute('data-fits', '');
+  await text.locator('.hover-term').first().click();
+  await expect(text.locator('.hover-card')).toBeVisible();
+  const { overflow, isWhole } = await text.locator('.hover-card').evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const last = document.elementFromPoint(box.left + box.width / 2, box.bottom - 3);
+    const around = element.closest('.annotated-reading-text') as HTMLElement;
+    return { overflow: getComputedStyle(around).overflowY, isWhole: element.contains(last) };
+  });
+  expect(overflow).toBe('visible');
+  expect(isWhole).toBe(true);
+});
+
+test('the Hint button that is on looks different from the others', async ({ page }) => {
+  const exercise = await open(page, WIDE);
+  const ground = (index: number) =>
+    hints(exercise)
+      .nth(index)
+      .evaluate((element) => getComputedStyle(element).backgroundColor);
+  await hints(exercise).first().click();
+  await page.mouse.move(0, 0);
+  await expect.poll(async () => (await ground(0)) === (await ground(1))).toBe(false);
+});
+
+test('the questions are set in the same type as radio-quiz', async ({ page }) => {
+  const exercise = await open(page, WIDE);
+  const typeOf = (root: Locator) =>
+    root.evaluate((element) =>
+      ['[role="status"]', '[role="radiogroup"]', '[role="radio"]'].map((selector) => {
+        const { fontSize, lineHeight } = getComputedStyle(
+          element.querySelector(selector) as Element,
+        );
+        return [selector, fontSize, lineHeight];
+      }),
+    );
+  expect(await typeOf(exercise)).toEqual(await typeOf(card(page, 'radio-quiz')));
+});
+
 for (const width of [320, 375, 768, 1024, 1440]) {
   test(`no sideways scroll at ${width}px, in any view`, async ({ page }) => {
     const exercise = await open(page, { width, height: 900 });

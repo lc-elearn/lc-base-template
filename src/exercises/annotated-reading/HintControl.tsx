@@ -33,6 +33,8 @@ export function HintControl({
       <Button
         type="button"
         variant="outline"
+        // The hint that is on: side by side, nothing else shows whose lines are highlighted.
+        className="aria-pressed:border-(--hint-mark-line) aria-pressed:bg-(--hint-mark) aria-pressed:hover:bg-(--hint-mark) dark:aria-pressed:border-(--hint-mark-line) dark:aria-pressed:bg-(--hint-mark)"
         size="sm"
         aria-pressed={isOn}
         aria-describedby={promptId}

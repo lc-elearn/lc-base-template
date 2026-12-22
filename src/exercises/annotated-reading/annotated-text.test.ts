@@ -11,6 +11,8 @@ const word = (id: string, label: string) =>
 test('only a popup link that is a number in brackets is a note', () => {
   expect(hasNotes([parseRichText(`a ${link('[12]')}`)])).toBe(true);
   expect(hasNotes([parseRichText(`a ${link('see [12]')}`)])).toBe(false);
+  // A note may stand in the source line alone.
+  expect(hasNotes([parseRichText('a')], parseRichText(`Paris ${link('[1]')}`))).toBe(true);
 });
 
 test('reads text without notes, a break as a new line', () => {
