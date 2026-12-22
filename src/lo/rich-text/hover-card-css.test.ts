@@ -43,3 +43,14 @@ test('the card sits clear of the term, so the arrow tip does not cover its under
 test('the dash inherits the card title colour, which is the card foreground', () => {
   expect(ruleFor('.hover-card-inline .hover-card-title::after')).not.toContain('color:');
 });
+
+// E69: a card with no room below opens above, its arrow on the lower edge.
+test('a card above its term swaps the offset and the arrow to its lower edge', () => {
+  const above = ruleFor('.hover-card[data-above]');
+  expect(above).toContain('inset-block: auto calc(100% + 0.75rem);');
+  expect(ruleFor('.hover-card[data-above]::before')).toContain('inset-block: auto -0.3125rem;');
+});
+
+test('a narrow column can cap the card with --hover-card-room', () => {
+  expect(ruleFor('.hover-card')).toContain('var(--hover-card-room, calc(100vw - 2rem))');
+});

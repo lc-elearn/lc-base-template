@@ -66,7 +66,7 @@
     flex-direction: column;
     gap: 0.375rem;
     inline-size: max-content;
-    max-inline-size: min(26rem, calc(100vw - 2rem));
+    max-inline-size: min(26rem, var(--hover-card-room, calc(100vw - 2rem)));
     padding: 0.75rem 0.875rem;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -103,6 +103,19 @@
     border-inline-start: 1px solid var(--border);
     background-color: var(--popover);
     transform: rotate(45deg);
+  }
+
+  /* No room below (HoverTerm sets data-above): the card and its arrow swap sides. */
+  .hover-card[data-above] {
+    inset-block: auto calc(100% + 0.75rem);
+  }
+
+  .hover-card[data-above]::before {
+    inset-block: auto -0.3125rem;
+    border-block-start: 0;
+    border-inline-start: 0;
+    border-block-end: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
   }
 
   /* A simple gloss on one row: title, a dash, the line. The dash is generated content
