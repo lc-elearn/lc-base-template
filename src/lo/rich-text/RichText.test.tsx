@@ -210,3 +210,17 @@ describe('language spans (RTL spec §4.4)', () => {
     );
   });
 });
+
+test('a text node with marks wraps exactly those parts in <mark>', () => {
+  const html = render([
+    {
+      kind: 'text',
+      value: 'uno dos tres',
+      marked: [
+        [0, 3],
+        [8, 12],
+      ],
+    },
+  ]);
+  expect(html).toBe('<mark class="hint-mark">uno</mark> dos <mark class="hint-mark">tres</mark>');
+});

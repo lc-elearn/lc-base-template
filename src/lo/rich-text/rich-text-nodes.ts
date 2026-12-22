@@ -16,6 +16,11 @@
 export interface TextNode {
   readonly kind: 'text';
   readonly value: string;
+  /**
+   * Parts of `value` to highlight, as [start, end) offsets in order. Never authored or parsed:
+   * `annotated-reading` adds them while a hint is on (E69).
+   */
+  readonly marked?: readonly (readonly [number, number])[];
 }
 
 /** `<strong>` — semantic emphasis. Never `<b>` (carry-forward anti-pattern #16). */

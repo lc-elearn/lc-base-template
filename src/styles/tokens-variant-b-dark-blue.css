@@ -64,6 +64,10 @@
        6.3:1 on the card. */
     --hover-term: var(--amber-deep);
 
+    /* A hint's highlight in a text (E69): hover words 5.7:1 and emphasis 5.1:1 on it. */
+    --hint-mark: color-mix(in oklab, var(--cam-blue) 30%, var(--white));
+    --hint-mark-line: var(--cam-dark-blue);
+
     /* Emphasis (E68): <em> and <strong> in lesson text. Cambridge purple darkened towards --slate-4, 5.4:1 on the page, 4.9:1 on --muted (a table header). */
     --emphasis: color-mix(in oklab, var(--cam-purple) 70%, var(--slate-4));
 
@@ -200,6 +204,10 @@
 
     /* The dark theme's amber: 7.2:1 on the page, 4.9:1 on the card. */
     --hover-term: var(--amber-soft);
+
+    /* A hint's highlight, dark theme: hover words 5.0:1 and emphasis 6.1:1 on it. */
+    --hint-mark: color-mix(in oklab, var(--amber-deep) 45%, var(--slate-4));
+    --hint-mark-line: var(--cam-blue);
 
     /* Emphasis, dark theme: Cambridge purple lightened towards white (45% purple), 8.7:1 on the page, 5.9:1 on the card, 5.0:1 on --muted. */
     --emphasis: color-mix(in oklab, var(--cam-purple) 45%, var(--white));

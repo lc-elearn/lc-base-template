@@ -134,3 +134,24 @@ describe('the emphasis colour, in every token file', () => {
     }
   }
 });
+
+// E69: a hint's highlight. Body text, a hover word and emphasis must all stay readable on it,
+// and its line must stand out from the page, since the tint alone is faint.
+describe('the hint highlight, in every token file', () => {
+  for (const file of TOKEN_FILES) {
+    for (const block of ['root', 'dark'] as const) {
+      const ratio = (on: string, ground: string): number => {
+        const tokens = readTokenBlock(palette, read(file), block);
+        return contrastRatio(toHex(resolveToken(on, tokens)), toHex(resolveToken(ground, tokens)));
+      };
+      for (const on of ['--foreground', '--hover-term', '--emphasis']) {
+        it(`${file} ${block}: ${on} clears AA on --hint-mark`, () => {
+          expect(ratio(on, '--hint-mark')).toBeGreaterThanOrEqual(AA_TEXT);
+        });
+      }
+      it(`${file} ${block}: the line under it clears 3:1 on --card`, () => {
+        expect(ratio('--hint-mark-line', '--card')).toBeGreaterThanOrEqual(3);
+      });
+    }
+  }
+});
