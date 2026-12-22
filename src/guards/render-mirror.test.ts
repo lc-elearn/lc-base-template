@@ -121,11 +121,14 @@ describe('presentParts — what is on disk', () => {
       '02-radio-quiz',
       '03-drag-fill-gaps',
       '04-inline-choice',
+      '05-annotated-reading',
     ]);
     expect(present.modals.map((part) => part.ref)).toEqual([
       'conjugation',
       'credits',
       'example-popup',
+      'poesia-note-1',
+      'poesia-translation',
     ]);
     expect(present.blocks.every((part) => part.hasConfig)).toBe(true);
   });

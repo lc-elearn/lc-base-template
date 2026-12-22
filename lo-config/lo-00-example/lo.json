@@ -42,7 +42,8 @@
             }
           ]
         },
-        "02-radio-quiz"
+        "02-radio-quiz",
+        "05-annotated-reading"
       ]
     },
     {
@@ -51,7 +52,7 @@
       "blocks": ["08-sources"]
     }
   ],
-  "modals": ["example-popup", "conjugation", "credits"],
-  "hovers": ["lo-json", "gloss"],
+  "modals": ["example-popup", "conjugation", "credits", "poesia-note-1", "poesia-translation"],
+  "hovers": ["lo-json", "gloss", "clavar"],
   "credits": "credits"
 }

@@ -1,0 +1,26 @@
+{
+  "type": "annotated-reading",
+  "title": "Placeholder poem with its questions",
+  "content": {
+    "text": [
+      "¿Qué es poesía? dices mientras <span class=\"hover-term\" data-hover-target=\"clavar\">clavas</span><br>en mi pupila tu pupila azul;<br>¿Qué es poesía? ¿Y tú me lo preguntas?<br>Poesía… eres tú.<a class=\"modal-link\" href=\"#content\" data-modal-target=\"poesia-note-1\">[1]</a>"
+    ],
+    "source": "Gustavo Adolfo Bécquer, <em>Rimas</em>, 1871 (Rima XXI); spelling modernised.",
+    "questionsLang": "en",
+    "questions": [
+      {
+        "prompt": "Who asks what poetry is?",
+        "options": ["*The person the poem speaks to", "The poet", "A stranger"],
+        "hint": ["¿Y tú me lo preguntas?"]
+      },
+      {
+        "prompt": "What is the poet’s answer?",
+        "options": ["*You are poetry", "Poetry is a blue eye", "Nobody knows"],
+        "hint": ["Poesía… eres tú."],
+        "explanation": "The last line answers the question directly."
+      }
+    ],
+    "translation": { "modal": "poesia-translation" }
+  },
+  "options": { "shuffle": true }
+}
