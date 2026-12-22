@@ -23,12 +23,12 @@ const full: AnnotatedReadingConfigInput = {
   type: 'annotated-reading',
   content: {
     text: [
-      `Volverán las oscuras ${word('golondrina', 'golondrinas')}<br>en tu balcón sus nidos a colgar,${note(1)}<br>y otra vez con el ala a sus cristales<br>jugando llamarán.`,
-      'Pero aquellas que el vuelo refrenaban<br>tu hermosura y mi dicha a contemplar,<br>aquellas que aprendieron nuestros nombres…<br>¡esas… no volverán!',
-      `Volverán las tupidas ${word('madreselva', 'madreselvas')}<br>de tu jardín las ${word('tapia', 'tapias')} a escalar,<br>y otra vez a la tarde aún más hermosas<br>sus flores se abrirán.`,
-      `Pero aquellas, cuajadas de ${word('rocio', 'rocío')}${note(2)}<br>cuyas gotas mirábamos temblar<br>y caer como lágrimas del día…<br>¡esas… no volverán!`,
+      `Volverán las oscuras ${word('golondrina', 'golondrinas')}<br>en tu balcón sus nidos a colgar,${note(1)}<br>y, otra vez, con el ala a sus cristales<br>jugando llamarán.`,
+      'Pero aquellas que el vuelo refrenaban<br>tu hermosura y mi dicha a contemplar,<br>aquellas que aprendieron nuestros nombres…<br>esas… ¡no volverán!',
+      `Volverán las tupidas ${word('madreselva', 'madreselvas')}<br>de tu jardín las ${word('tapia', 'tapias')} a escalar,<br>y otra vez a la tarde, aún más hermosas,<br>sus flores se abrirán;`,
+      `Pero aquellas, cuajadas de ${word('rocio', 'rocío')}${note(2)},<br>cuyas gotas mirábamos temblar<br>y caer, como lágrimas del día…<br>esas… ¡no volverán!`,
     ],
-    source: 'Gustavo Adolfo Bécquer, <em>Rimas</em>, 1871 (from Rima LIII).',
+    source: 'Gustavo Adolfo Bécquer, <em>Rimas</em>, 1871 (from Rima LIII); spelling modernised.',
     questions: [
       {
         prompt: '¿Qué harán las golondrinas en el balcón?',
@@ -61,7 +61,7 @@ const full: AnnotatedReadingConfigInput = {
       {
         prompt: '¿Con qué se comparan las gotas de rocío?',
         options: ['*Con lágrimas', 'Con cristales', 'Con estrellas'],
-        hint: ['cuyas gotas mirábamos temblar<br>y caer como lágrimas del día…'],
+        hint: ['cuyas gotas mirábamos temblar<br>y caer, como lágrimas del día…'],
       },
       {
         prompt: '¿Cuál es el tono del poema?',
@@ -77,7 +77,7 @@ const full: AnnotatedReadingConfigInput = {
 const minimal: AnnotatedReadingConfigInput = {
   type: 'annotated-reading',
   content: {
-    text: ['¿Qué es poesía?, dices mientras clavas<br>en mi pupila tu pupila azul.'],
+    text: ['¿Qué es poesía? dices mientras clavas<br>en mi pupila tu pupila azul;'],
     questionsLang: 'en',
     questions: [
       { prompt: 'What colour are the eyes?', options: ['*Blue', 'Green', 'Brown'] },
