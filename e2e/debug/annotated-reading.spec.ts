@@ -20,7 +20,6 @@ const boxOf = async (locator: Locator) => {
   if (box === null) throw new Error('no box');
   return box;
 };
-const scrollY = (page: Page): Promise<number> => page.evaluate(() => window.scrollY);
 
 async function open(page: Page, viewport: { width: number; height: number }): Promise<Locator> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -47,7 +46,9 @@ test('answers survive a change of view, and Check, Show answers and Reset work',
   await expect(exercise.getByText('They will hang their nests')).toBeVisible();
   await exercise.getByRole('button', { name: 'Show answers' }).click();
   await expect(exercise.getByRole('radio', { checked: true })).toHaveCount(6);
-  await exercise.getByRole('button', { name: 'Reset', exact: true }).click();
+  // By keyboard: Show answers hides an explanation above Reset, and WebKit on CI moved the page
+  // by that height just as a click landed, so the click missed the button.
+  await exercise.getByRole('button', { name: 'Reset', exact: true }).press('Enter');
   await expect(exercise.getByRole('radio', { checked: true })).toHaveCount(0);
   expect(problems).toEqual([]);
 });
@@ -56,14 +57,16 @@ test('side by side: a hint scrolls the column, not the page', async ({ page }) =
   const exercise = await open(page, SHORT);
   const last = hints(exercise).last();
   await last.scrollIntoViewIfNeeded();
-  const before = await scrollY(page);
+  const before = await boxOf(last);
   await last.click();
   await expect(exercise.locator('mark').first()).toHaveText('cuyas gotas mirábamos temblar');
   const mark = await boxOf(exercise.locator('mark').first());
   const text = await boxOf(column(exercise));
   expect(mark.y).toBeGreaterThanOrEqual(text.y);
   expect(mark.y + mark.height).toBeLessThanOrEqual(text.y + text.height);
-  expect(await scrollY(page)).toBe(before);
+  // Seen on screen, not as scrollY: a card above may still settle, and the browser then
+  // changes scrollY to keep the view where it is. 1px is the button's own press.
+  expect(Math.abs((await boxOf(last)).y - before.y)).toBeLessThanOrEqual(1);
   // Quoted for a screen reader only.
   expect((await boxOf(exercise.locator('blockquote'))).width).toBeLessThanOrEqual(1);
 });
@@ -83,13 +86,14 @@ test('stacked: a hint quotes its lines under the question, and the page stays pu
   page,
 }) => {
   const exercise = await open(page, PHONE);
-  await hints(exercise).first().scrollIntoViewIfNeeded();
-  const before = await scrollY(page);
-  await hints(exercise).first().click();
+  const first = hints(exercise).first();
+  await first.scrollIntoViewIfNeeded();
+  const before = await boxOf(first);
+  await first.click();
   const quote = exercise.locator('blockquote');
   await expect(quote).toContainText('en tu balcón sus nidos a colgar,');
   expect((await boxOf(quote)).width).toBeGreaterThan(100);
-  expect(await scrollY(page)).toBe(before);
+  expect(Math.abs((await boxOf(first)).y - before.y)).toBeLessThanOrEqual(1);
 });
 
 test('the text stays in view beside the last question, and the keyboard can scroll it', async ({
