@@ -12,6 +12,7 @@
  *
  * Spec: docs/specs/lo-rich-text-modals.md §4, §6, §10.
  */
+import { Fragment, type ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { AudioClip } from '@/components/audio/AudioClip';
 import { LangSpan } from '@/components/lang/LangSpan';
@@ -27,11 +28,22 @@ import { controlGlyph } from '@/components/shell/control-glyphs';
  *  speakers are 54px (maintainer, 2026-10-08). */
 const INLINE_SPEAKER_SIZE = 36;
 
+/** `value` with each marked part in a `<mark>` (a hint in annotated-reading, E69). */
+function markedText(value: string, marked: readonly (readonly [number, number])[]): ReactNode {
+  return marked.map(([start, end], index) => (
+    <Fragment key={start}>
+      {value.slice(index === 0 ? 0 : marked[index - 1][1], start)}
+      <mark className="hint-mark">{value.slice(start, end)}</mark>
+      {index === marked.length - 1 ? value.slice(end) : null}
+    </Fragment>
+  ));
+}
+
 /** Render one node. Split out so parents can recurse over their children. */
 function RichTextNodeView({ node }: { node: RichTextNode }) {
   switch (node.kind) {
     case 'text':
-      return node.value;
+      return node.marked === undefined ? node.value : markedText(node.value, node.marked);
     case 'strong': {
       // A bold control name ("<strong>Semantic</strong>") carries that control's glyph,
       // as in the exercise box, and stays on one line with it (template issue 184).
