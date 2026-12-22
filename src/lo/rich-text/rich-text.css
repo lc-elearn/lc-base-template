@@ -78,6 +78,17 @@
     line-height: 1.5;
   }
 
+  /* In a popup long enough to scroll (ModalBody) a card is never wider than the text: the
+     scrolling box would clip it. HoverTerm nudges it to the popup's edge, not the
+     viewport's. */
+  .modal-body-scroll {
+    container-type: inline-size;
+  }
+
+  .modal-body-scroll .hover-card {
+    max-inline-size: min(26rem, calc(100cqi - 2rem));
+  }
+
   /* The arrow (E68 P2): a rotated square on the card's top edge, pointing up at the term.
      Decorative, so a pseudo-element. --hover-card-shift is set in HoverTerm when the card
      is nudged left at the viewport edge, so the arrow stays under the term. */

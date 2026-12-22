@@ -229,7 +229,8 @@ is too low`, and the guard fails closed, so every Claude edit was blocked — an
   fails to load shows a reload notice while the other exercise still works
   (`exercise-failure.spec.ts`); `index.html` is the landing page or, with
   `"home": "lesson"`, the one lesson (`home-page.spec.ts`); a normal build carries none
-  of the palette preview (`preset-preview.spec.ts`). Shared helpers:
+  of the palette preview (`preset-preview.spec.ts`); a popup longer than the window fits
+  it and scrolls, from the keyboard too (`long-popup.spec.ts`). Shared helpers:
   `e2e/support.ts`.
 - **The debug pages (E12c), a second suite in `e2e/debug/`:** only a `DEBUG=1` build
   has the showcases and the sandbox (AGENTS.md hard constraint 6), so these specs run
@@ -252,7 +253,8 @@ is too low`, and the guard fails closed, so every Claude edit was blocked — an
   `e2e/debug/debug-support.ts`. Also (E12d): memory-match resized during "Show
   answers" leaves every card in the grid with no stray transform; sequence audio
   scrubbed while playing shows the time it plays (TODO §E23), and its scrubber seeks
-  from the keyboard (E25); and
+  from the keyboard (E25); a hover card stays inside a popup that scrolls
+  (`long-popup-hover`); and
   the brand board shows real HEX values, holds its tokens in the folds and passes axe
   in both themes.
 - **One exclusion, WebKit only** (maintainer's decision, 2026-10-15): Base UI's

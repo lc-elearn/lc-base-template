@@ -16,7 +16,7 @@
  *
  * Spec: docs/specs/lo-rich-text-modals.md §7, §8.
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   Dialog,
@@ -25,9 +25,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { LangProvider } from '@/components/lang/LangProvider';
 import { TitleText } from '@/components/lang/TitleText';
-import { RichTextEntries } from '../RichTextEntries';
+import { ModalBody } from './ModalBody';
 import { ModalContext, type ModalContent, type ModalContextValue } from './modal-context';
 
 interface ModalProviderProps {
@@ -36,21 +35,13 @@ interface ModalProviderProps {
   children: ReactNode;
 }
 
-/** The dialog body: one `<p>` per authored paragraph, `lang` only on the content. The
- * `div` writes `lang` and no `dir`, so its LangProvider passes no `dir` either: direction
- * is inherited, as the DOM inherits it (RTL plan, second review, item 1). */
-function ModalBody({ modal }: { modal: ModalContent }) {
-  const entries = <RichTextEntries entries={modal.content} />;
-  return (
-    <div className="space-y-3" lang={modal.lang}>
-      {modal.lang === undefined ? (
-        entries
-      ) : (
-        <LangProvider lang={modal.lang}>{entries}</LangProvider>
-      )}
-    </div>
-  );
-}
+/**
+ * Never taller than the window, less the 1rem the vendored popup already keeps at each
+ * side; the body scrolls inside (ModalBody). Overridden here, not in `src/components/ui/`,
+ * which belongs to the shadcn CLI (the `TabSet` precedent). A flex column, because the
+ * body has to shrink while the header keeps its height.
+ */
+const POPUP_CLASSES = 'flex max-h-[calc(100%-2rem)] flex-col';
 
 /**
  * The dialog's title. A plain string renders exactly as before, read as the modal's
@@ -58,21 +49,35 @@ function ModalBody({ modal }: { modal: ModalContent }) {
  * no `lang` and its segments follow the root context: untagged English is bare, a tagged
  * segment gets its span (RTL spec §4.3).
  */
-function ModalTitle({ modal }: { modal: ModalContent }) {
+function ModalTitle({ modal, id }: { modal: ModalContent; id: string }) {
   return typeof modal.title === 'string' ? (
-    <DialogTitle lang={modal.lang}>{modal.title}</DialogTitle>
+    <DialogTitle id={id} lang={modal.lang}>
+      {modal.title}
+    </DialogTitle>
   ) : (
-    <DialogTitle>
+    <DialogTitle id={id}>
       <TitleText value={modal.title} />
     </DialogTitle>
   );
 }
 
-export function ModalProvider({ modals, children }: ModalProviderProps) {
-  const [openId, setOpenId] = useState<string | null>(null);
+/** The open popup, and whether a link in another popup led to it. */
+interface OpenedModal {
+  openId: string | null;
+  isFollowed: boolean;
+}
 
-  const open = useCallback((id: string) => setOpenId(id), []);
-  const close = useCallback(() => setOpenId(null), []);
+const NONE_OPEN: OpenedModal = { openId: null, isFollowed: false };
+
+export function ModalProvider({ modals, children }: ModalProviderProps) {
+  const [{ openId, isFollowed }, setOpened] = useState<OpenedModal>(NONE_OPEN);
+  const titleId = useId();
+
+  const open = useCallback(
+    (id: string) => setOpened((last) => ({ openId: id, isFollowed: last.openId !== null })),
+    [],
+  );
+  const close = useCallback(() => setOpened(NONE_OPEN), []);
 
   const value = useMemo<ModalContextValue>(
     () => ({ modals, openId, open, close }),
@@ -89,14 +94,19 @@ export function ModalProvider({ modals, children }: ModalProviderProps) {
           modal's purpose instead of duplicating content. */}
       <Dialog open={openModal !== undefined} onOpenChange={(next) => !next && close()}>
         {openModal !== undefined && (
-          <DialogContent>
-            <DialogHeader>
-              <ModalTitle modal={openModal} />
+          <DialogContent className={POPUP_CLASSES}>
+            <DialogHeader className="shrink-0">
+              <ModalTitle modal={openModal} id={titleId} />
               <DialogDescription className="sr-only">
                 Extra information about <TitleText value={openModal.title} />
               </DialogDescription>
             </DialogHeader>
-            <ModalBody modal={openModal} />
+            <ModalBody
+              key={openModal.id}
+              modal={openModal}
+              titleId={titleId}
+              isFollowed={isFollowed}
+            />
           </DialogContent>
         )}
       </Dialog>
