@@ -479,6 +479,31 @@ Spec and plan:
 [`docs/specs/2026-11-20-listen-along-design.md`](docs/specs/2026-11-20-listen-along-design.md),
 [`docs/process/2026-11-20-listen-along-plan.md`](docs/process/2026-11-20-listen-along-plan.md).
 
+### A text with its questions
+
+`annotated-reading` shows a text beside its multiple-choice questions, a glossary and a
+translation. The example is
+[`05-annotated-reading`](lo-config/lo-00-example/exercises/05-annotated-reading/exercise.json);
+every field is in the [spec, §3](docs/specs/2026-12-22-annotated-reading-design.md). Only
+`text` and `questions` are required.
+
+- **Text:** one entry per stanza or paragraph, with `<br>` between lines.
+- **Notes:** a popup link whose whole label is a number in brackets, `[1]`. Notes start
+  hidden, and a button shows them. Any other popup link always shows.
+- **Glossary:** built from the hover words in the text, so there is nothing to write twice. A
+  card with an English definition needs `"lang": "en"` in its `hover.json`.
+- **Translation:** a popup with one paragraph per entry of the text, in the same order, and at
+  most one more for a credit line.
+- **Hints:** `hint` lists the words to highlight, copied exactly from **one** entry, `<br>`
+  included and note numbers left out. If the words occur twice in the text, quote more of the
+  line. The build stops and names the question when a hint does not match.
+- **Questions in English:** set `"questionsLang": "en"`; otherwise they are read as the
+  course's language.
+
+Use it on its own, not as a tab of an exercise set, where its columns have too little room.
+The text and the translation must be ones the course may publish: a poem being out of
+copyright does not make its translation so.
+
 ### Exercise options
 
 Any `exercise.json` may add an `options` object beside `content`. Every exercise type

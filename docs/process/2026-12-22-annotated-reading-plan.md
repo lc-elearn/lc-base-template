@@ -17,7 +17,7 @@ queries, CSS subgrid, Vitest, Playwright.
 
 **Spec:** [`docs/specs/2026-12-22-annotated-reading-design.md`](../specs/2026-12-22-annotated-reading-design.md)
 
-**Status:** approved by the maintainer, 2026-12-22, with deviations D1–D6; not built.
+**Status:** approved by the maintainer, 2026-12-22, with deviations D1–D6; built the same day on `feat/annotated-reading`.
 
 **Working copy:** a new branch `feat/annotated-reading`, cut from the commit that holds this
 plan. Ask the maintainer before every push, pull request and merge.

@@ -1,6 +1,6 @@
 # A text with its questions, glossary and translation: `annotated-reading` (E69)
 
-**Date:** 2026-12-22 · **Status:** approved by the maintainer, 2026-12-22; not built · **Plan:** [`2026-12-22-annotated-reading-plan.md`](../process/2026-12-22-annotated-reading-plan.md)
+**Date:** 2026-12-22 · **Status:** approved by the maintainer and built, 2026-12-22, with the deviations D1–D6 listed in the plan · **Plan:** [`2026-12-22-annotated-reading-plan.md`](../process/2026-12-22-annotated-reading-plan.md)
 **TODO:** §E69 · **Issue:** 224 (each text together with its own questions)
 **Builds on:** [`2026-06-19-exercise-engines-design.md`](2026-06-19-exercise-engines-design.md) (engines),
 [`lo-rich-text-modals.md`](lo-rich-text-modals.md) (notes and hover words)

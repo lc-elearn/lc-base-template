@@ -174,7 +174,7 @@ which gives "Brazilian Portuguese" for `pt-BR`, "European Portuguese" for `pt-PT
 - **Variants at the envelope, not inside each engine.** An exercise or block may hold
   one `content` per variety (`variants`, keyed by code); one without `variants` is
   shared by every variety. The build checks each variety's content with the type's own
-  schema. The switch picks the content before the engine sees it, so the 15 engines
+  schema. The switch picks the content before the engine sees it, so the 16 engines
   take their `lang` from the choice instead of `TARGET_LANG` and otherwise stay as they
   are. Changing variety remounts the exercise, so its answers reset.
 - **The switch.** One per lesson, at the top, plus an override on each exercise that

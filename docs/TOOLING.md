@@ -319,11 +319,11 @@ is too low`, and the guard fails closed, so every Claude edit was blocked — an
 **This is the one place the budget is written down.** Every other doc and comment that
 needs the number points here rather than restating it.
 
-| Asset                                                  | Budget (gzipped) | Measured 2026-12-21 | Headroom |
+| Asset                                                  | Budget (gzipped) | Measured 2026-12-22 | Headroom |
 | ------------------------------------------------------ | ---------------- | ------------------- | -------- |
-| `main-*.js`                                            | **< 145 kB**     | 140.89 kB           | 4.11 kB  |
-| `main-*.css`                                           | **< 25 kB**      | 18.98 kB            | 6.02 kB  |
-| `lo-schema-*.js`, the shared chunk every page preloads | tracked, no cap  | 44.30 kB            | —        |
+| `main-*.js`                                            | **< 145 kB**     | 142.97 kB           | 2.03 kB  |
+| `main-*.css`                                           | **< 25 kB**      | 19.56 kB            | 5.44 kB  |
+| `lo-schema-*.js`, the shared chunk every page preloads | tracked, no cap  | 44.49 kB            | —        |
 
 **How it is measured:** the gzip size Vite prints for a plain `bun run build` (default
 base, no `DEBUG`). Compare two builds made the same way, with the same toolchain, on the
@@ -331,7 +331,13 @@ same day; record `main` and the shared preloaded chunk together, since every pag
 both. Nothing tests the budget yet, so green CI does not mean it is met; an automated
 check is a follow-up (TODO E67).
 
-- **JS cap 141 → 145 kB (2026-12-22, maintainer): no build change yet.** Room for the
+- **Annotated reading (2026-12-22, TODO §E69): JS 140.90 → 142.97 kB, CSS 18.98 → 19.56 kB,
+  shared chunk 44.30 → 44.49 kB; the engine's own chunk is 2.98 kB.** The growth in `main` is
+  the type's static part (`src/exercises/static-parts.ts`: what a type shows before its engine
+  loads, and with no JavaScript), hover-card placement, labels and instructions. The checks on
+  the popups its text links to (`src/exercises/exercise-links.ts`) run in the Node reader only
+  and cost the browser nothing.
+- **JS cap 141 → 145 kB (2026-12-22, maintainer).** Room for the
   annotated-reading exercise (TODO §E69): its text must be on the page before the engine
   loads, so that part goes in `main`. A trial build of its plan measured 142.94 kB.
 - **CSS cap 19 → 25 kB (2026-12-21, maintainer): no build change, CSS 18.98 kB.**
@@ -398,7 +404,7 @@ check is a follow-up (TODO E67).
 - **Third review's fixes (2026-10-21, TODO §E28): JS 136.97 → 137.13 kB, CSS
   unchanged.** The playlist's gap handling and the reserved page names. Checking every
   exercise's content in the browser too would have cost 2.3 kB more (136.97 → 139.26):
-  the fifteen engine schemas, otherwise only in the lazy engine chunks. So only the Node
+  the sixteen engine schemas, otherwise only in the lazy engine chunks. So only the Node
   reader checks content, which the build and the dev pages use; the browser hydrates
   pages already checked.
 
@@ -657,7 +663,7 @@ check is a follow-up (TODO E67).
   `jsx-a11y` is the _lint half_ of that guard — it catches a11y bugs **as you
   type a component**, so every ported exercise is accessible from birth. The
   other half is now live as well: `src/guards/semantic-dom.ts` renders both pages
-  and all 15 engines and checks the spec §17 contract over the **assembled** DOM,
+  and all 16 engines and checks the spec §17 contract over the **assembled** DOM,
   which is where the composition questions a per-file lint rule cannot ask have
   answers. It is **not** axe or pa11y, as spec §17 originally predicted — both need a DOM,
   which would reverse the node-env decision above, and neither can express "one
@@ -1034,7 +1040,7 @@ stays on).`eslint.config.js` is locked by the config-protection hook, so it was
 ### Exercise foundation — shared utils + options _(Phase A, spec 2026-06-19)_
 
 - **What:** the React-free foundation under the exercise engines:
-  `src/config/exercise-types.ts` (the canonical kebab `type` keys — 12 ported, 15 since
+  `src/config/exercise-types.ts` (the canonical kebab `type` keys — 12 ported, 16 since
   the Phase C engines), the
   `options` block + `type` enum added to `lo-schema.ts`, and three pure utilities
   in `src/exercises/lib/` — `scoring.ts` (blank-grading helpers), `shuffle.ts`
@@ -1195,7 +1201,7 @@ stays on).`eslint.config.js` is locked by the config-protection hook, so it was
 - **What:** each engine's grading logic — the pure "is this answer correct, and what
   fills it on Show-answers" functions — was lifted out of the `*.tsx` component into a
   colocated `src/exercises/<engine>/<engine>-grading.ts` (e.g. `select-grading.ts`
-  exports `gradeSelect` + `fillSelectAnswers`). 12 of the 15 engines carry their own grading
+  exports `gradeSelect` + `fillSelectAnswers`). 12 of the 16 engines carry their own grading
   file, dictation and typed-transform share `text-entry/text-entry-grading.ts`, and only
   flashcards has none;
   the component imports the fns instead of inlining them.

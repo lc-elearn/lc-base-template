@@ -73,9 +73,9 @@ A course whose language runs right to left may use only the exercise engines lis
 between the markers below are written from it by `bun run docs:rtl-engines`, and a test
 fails if they disagree, so edit the list, never these lines. A lesson in such a course
 that names any other engine fails to load, naming the engine, the file and this section
-(`src/lo/rtl-gate.ts`). While the list is empty that is all 15 engines in
+(`src/lo/rtl-gate.ts`). While the list is empty that is all 16 engines in
 `EXERCISE_TYPE_KEYS`; engines join it in the approved engine waves across PRs 10–13
-(spec §10), and with the registry unchanged nine would remain unsupported after the six
+(spec §10), and with the registry unchanged ten would remain unsupported after the six
 planned for M1.
 
 <!-- rtl-engines:start -->
