@@ -44,7 +44,7 @@ export function AnnotatedReadingStatic({ config, children }: AnnotatedReadingSta
   const { text, source, hasTranslation } = content;
   return (
     <AnnotatedReadingFrame view="comprehension" entryCount={text.length}>
-      {hasNotes(text) ? <div className="annotated-reading-notes" /> : null}
+      {hasNotes(text, source) ? <div className="annotated-reading-notes" /> : null}
       <div className="annotated-reading-text">
         <AnnotatedText text={text} source={source} />
       </div>
