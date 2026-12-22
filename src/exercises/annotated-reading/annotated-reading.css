@@ -1,0 +1,101 @@
+/* annotated-reading.css — a text beside its questions, glossary and translation (E69).
+   Stacked until the exercise itself is 48rem wide, then two equal columns. */
+@layer components {
+  .annotated-reading {
+    container: annotated-reading / inline-size;
+  }
+
+  .annotated-reading-notes,
+  .annotated-reading-views {
+    min-block-size: 2rem;
+    margin-block-end: 1rem;
+  }
+
+  .annotated-reading-text,
+  .annotated-reading-panel {
+    min-inline-size: 0;
+  }
+
+  .annotated-reading-text > *,
+  .annotated-reading-translation > * {
+    margin-block-end: 1rem;
+  }
+
+  .hint-mark {
+    background-color: var(--hint-mark);
+    color: inherit;
+    box-shadow: 0 0.125rem 0 var(--hint-mark-line);
+  }
+
+  /* A link's own colour does not reach 4.5:1 on the dark tint; its underline stays. */
+  :is(.modal-link, .rich-text-link) .hint-mark {
+    color: var(--foreground);
+  }
+
+  .annotated-reading-glossary dt {
+    font-weight: 700;
+  }
+
+  .annotated-reading-glossary dd {
+    margin-block-end: 0.75rem;
+  }
+
+  @container annotated-reading (width >= 48rem) {
+    .annotated-reading-grid {
+      /* Clear of the sticky site header (4.5rem and its border), or the debug pages'. */
+      --annotated-reading-top: calc(var(--debug-header-height, 4.5625rem) + 1rem);
+
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 1.5rem;
+      align-items: start;
+    }
+
+    .annotated-reading-notes {
+      grid-area: 1 / 1;
+    }
+
+    .annotated-reading-views {
+      grid-area: 1 / 2;
+    }
+
+    .annotated-reading-panel {
+      grid-area: 2 / 2;
+    }
+
+    /* The text follows the window, and scrolls inside itself when it is taller. */
+    .annotated-reading-text {
+      /* A hover card fits in half the exercise, less the column's gap and padding. */
+      --hover-card-room: calc(50cqi - 3.5rem);
+
+      grid-area: 2 / 1;
+      position: sticky;
+      inset-block-start: var(--annotated-reading-top);
+      max-block-size: calc(100dvh - var(--annotated-reading-top) - 1rem);
+      overflow-y: auto;
+      padding-inline: 0.25rem 0.75rem;
+    }
+
+    .annotated-reading-text:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: -2px;
+    }
+
+    /* Translation: neither column scrolls; both share the grid's rows, so a stanza and its
+       translation start level however long either is. */
+    [data-view='translation'] .annotated-reading-text,
+    [data-view='translation'] .annotated-reading-translation:not([hidden]) {
+      display: grid;
+      grid-template-rows: subgrid;
+      grid-row: 2 / span var(--annotated-reading-rows);
+      align-self: stretch;
+      align-items: start;
+    }
+
+    [data-view='translation'] .annotated-reading-text {
+      position: static;
+      max-block-size: none;
+      overflow: visible;
+    }
+  }
+}

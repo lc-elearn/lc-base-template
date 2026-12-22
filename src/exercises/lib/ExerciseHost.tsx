@@ -17,10 +17,11 @@
  *
  * Spec: docs/process/2026-07-02-instructions-box-handover.md §3.
  */
-import { Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
 
 import { type ExerciseType } from '@/config/exercise-types';
 import { getExercise } from '@/exercises/lazy-registry';
+import { getStaticPart } from '@/exercises/static-parts';
 import { useIsHydrated } from '@/hooks/useIsHydrated';
 import { ExerciseErrorBoundary } from './ExerciseErrorBoundary';
 import { ExerciseInstructions } from './ExerciseInstructions';
@@ -74,6 +75,12 @@ export function ExerciseHost({
   const isHydrated = useIsHydrated();
   const flipCue = useFlipCue(progressId);
 
+  // Before the engine: the message alone, or inside the type's static part (E69). The same
+  // element is the server's markup, the first client render and the loading fallback.
+  const StaticPart = getStaticPart(type);
+  const beforeEngine = (message: ReactNode) =>
+    StaticPart === undefined ? message : <StaticPart config={config}>{message}</StaticPart>;
+
   // Every engine spans the column, like the instruction box above it. §D11 held them
   // to a 48rem track (widgets sized `width: 100%` stretched into empty space at the
   // 72rem frame); the maintainer moved them off it engine by engine (§D12, 2026-10-07/08)
@@ -90,13 +97,15 @@ export function ExerciseHost({
             // alert left, so rewording this text must update it too. The boundary
             // catches a chunk that fails to load or an engine that throws (TODO §E13b).
             <ExerciseErrorBoundary>
-              <Suspense fallback={<p className="text-muted-foreground">Loading…</p>}>
+              <Suspense fallback={beforeEngine(<p className="text-muted-foreground">Loading…</p>)}>
                 {/* eslint-disable-next-line react-hooks/static-components */}
                 <Engine config={config} progressId={progressId} />
               </Suspense>
             </ExerciseErrorBoundary>
           ) : (
-            <p className="text-muted-foreground">This exercise needs JavaScript to run.</p>
+            beforeEngine(
+              <p className="text-muted-foreground">This exercise needs JavaScript to run.</p>,
+            )
           )
         ) : (
           <p className="text-destructive">
