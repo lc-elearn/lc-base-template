@@ -70,7 +70,7 @@ survive a tab switch.
 
 ## Engines
 
-Fifteen engines ship. Each lives under `src/exercises/<engine>/` as pure logic
+Sixteen engines ship. Each lives under `src/exercises/<engine>/` as pure logic
 plus a thin React view, and is registered in `src/exercises/lazy-registry.ts`.
 Most have their own pure grader; dictation and typed-transform share one in
 `src/exercises/text-entry/`, and flashcards has a spaced-repetition scheduler
@@ -80,7 +80,9 @@ instead.
 - Typing: inline-gap, typed-transform, dictation
 - Matching: line-match, memory-match, word-spot
 - Ordering: word-order, phrase-reorder, drag-fill-gaps
-- Study and reading: flashcards, reading, conjugation
+- Study and reading: flashcards, reading, conjugation, annotated-reading (a text beside its
+  questions, glossary and translation; the text is in the static page, its questions need
+  JavaScript)
 
 A typed answer (inline-gap, typed-transform, dictation, conjugation) may accept several
 forms split by `|`, the first preferred: `[fato|facto::hint]`, `"answer": "fato|facto"`.
