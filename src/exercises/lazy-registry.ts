@@ -56,6 +56,7 @@ export const EXERCISE_REGISTRY: Partial<Record<ExerciseType, ExerciseComponent>>
   flashcards: lazy(() => import('./flashcards/FlashcardsExercise')),
   conjugation: lazy(() => import('./conjugation/ConjugationExercise')),
   reading: lazy(() => import('./reading/ReadingExercise')),
+  'annotated-reading': lazy(() => import('./annotated-reading/AnnotatedReadingExercise')),
 };
 
 /** Resolve an engine by type, or `undefined` if not yet registered. */

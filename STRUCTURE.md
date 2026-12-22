@@ -295,6 +295,7 @@ as far as the tree is concerned.
     ├── culp-syllabi/
     ├── docs/
     ├── exercises/
+    │   ├── annotated-reading/
     │   ├── conjugation/
     │   ├── dictation/
     │   ├── drag-fill-gaps/

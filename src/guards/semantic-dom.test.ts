@@ -423,7 +423,7 @@ describe('the rendered surface obeys §17', () => {
     expect(pages.every((rendered) => rendered.html.length > 1000)).toBe(true);
   });
 
-  it('validated a fixture for all 15 engines, not the 2 a default build prerenders', () => {
+  it('validated a fixture for all 16 engines, not the 2 a default build prerenders', () => {
     const types = new Set(fixtures.map((rendered) => rendered.engine));
     expect(types.size).toBe(EXERCISE_TYPE_KEYS.length);
     expect([...types].sort()).toEqual([...EXERCISE_TYPE_KEYS].sort());

@@ -74,7 +74,7 @@ export interface LoFileTree {
 /**
  * Which schema checks an exercise's content and options, by type: `exerciseConfigSchema` from
  * `src/exercises/exercise-schemas.ts`. Passed in rather than imported, so the browser
- * reader can leave fifteen schemas out of the main bundle (see `assembleLo`).
+ * reader can leave sixteen schemas out of the main bundle (see `assembleLo`).
  */
 export type ExerciseSchemaLookup = (type: ExerciseType) => z.ZodType;
 

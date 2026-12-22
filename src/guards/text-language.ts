@@ -84,6 +84,7 @@ function baseContexts(
 ): readonly LangContext[] {
   const rule = leaf.rule;
   if (rule === undefined || rule.language === 'none') return [];
+  if (leaf.fieldLang !== undefined) return [explicit(leaf.fieldLang)];
   if (rule.language === 'course') return [{ lang: courseLang, source: 'implicit' }];
   if (rule.language === 'english') return [ENGLISH];
   // Titles and popup titles: a segment is its own `lang`, else English (PR 2).
@@ -130,7 +131,8 @@ function unknownLangs(walk: WalkResult): UnknownLang[] {
     const isSegmentLang = leaf.rule?.format === 'title' && leaf.path.at(-1) === 'lang';
     const isPopupLang =
       leaf.path.length === 1 && leaf.path[0] === 'lang' && leaf.popupLang !== undefined;
-    if (!isSegmentLang && !isPopupLang) return [];
+    const isFieldLang = leaf.pattern === 'content.questionsLang';
+    if (!isSegmentLang && !isPopupLang && !isFieldLang) return [];
     try {
       langInfo(leaf.value);
       return [];

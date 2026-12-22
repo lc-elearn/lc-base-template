@@ -43,6 +43,8 @@ export interface TextLeaf {
   readonly segmentLang?: string;
   /** For a leaf of `modal.json` or `hover.json`: the popup's own `lang`, if it has one. */
   readonly popupLang?: string;
+  /** The language the rule's `langFrom` field names, if the file sets it (E69). */
+  readonly fieldLang?: string;
 }
 
 /**
@@ -129,6 +131,10 @@ export function classifyFile(file: string, json: unknown): TextLeaf[] {
     const pattern = patternOf(leafPath);
     const key = leafPath.at(-1);
     const rule = rules === undefined ? undefined : ruleFor(rules, pattern);
+    const fieldLang =
+      rule?.langFrom === undefined
+        ? undefined
+        : stringLeaves(json).find(([at]) => patternOf(at) === rule.langFrom)?.[1];
     const segmentLang =
       rule?.format === 'title' && key === 'text' ? langOfSegment(json, leafPath) : undefined;
     return {
@@ -140,6 +146,7 @@ export function classifyFile(file: string, json: unknown): TextLeaf[] {
       isAssetPath: typeof key === 'string' && (ASSET_KEYS as readonly string[]).includes(key),
       ...(segmentLang === undefined ? {} : { segmentLang }),
       ...(popupLang === undefined ? {} : { popupLang }),
+      ...(fieldLang === undefined ? {} : { fieldLang }),
     };
   });
 }

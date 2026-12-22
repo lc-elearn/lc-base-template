@@ -52,6 +52,7 @@ const EXERCISE_TASKS: Record<ExerciseType, string> = {
   flashcards: 'Read the card, then **Tap to flip** it over (or click it).',
   conjugation: 'Type the correct verb form for each person; press Enter to jump to the next one.',
   reading: 'Read the passage, then answer each question below it.',
+  'annotated-reading': 'Read the text, then answer the questions.',
 };
 
 /**
@@ -91,6 +92,8 @@ export const BUTTON_HELP: Record<ExerciseType, string> = {
     'Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct forms.',
   reading:
     'Select **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct choices.',
+  'annotated-reading':
+    'Choose **Check** to mark your answers, **Reset** to clear them, or **Show answers** to reveal the correct choices.',
 };
 
 /**

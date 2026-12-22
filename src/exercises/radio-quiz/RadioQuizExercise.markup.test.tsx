@@ -13,5 +13,5 @@ const maskIds = (html: string): string => html.replace(/_[rR]_[0-9a-zA-Z]*_/g, '
 test('the unshuffled fixture renders exactly as recorded', async () => {
   const config = { ...(radioQuizFixtures[0].config as object), options: { shuffle: false } };
   const html = maskIds(renderToStaticMarkup(<RadioQuizExercise config={config} />));
-  await expect(html).toMatchFileSnapshot('./__snapshots__/radio-quiz-markup.html');
+  await expect(html).toMatchFileSnapshot('./radio-quiz-markup.html');
 });

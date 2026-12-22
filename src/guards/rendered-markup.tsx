@@ -1,5 +1,5 @@
 /**
- * rendered-markup.tsx — the 26 documents guard h validates (buildlist 26, spec §17, §95).
+ * rendered-markup.tsx — the 28 documents guard h validates (buildlist 26, spec §17, §95).
  *
  * WHY THIS FILE EXISTS AT ALL, rather than guard h reading `dist/`. Guard h is the only
  * one of the nine whose subject is a built artefact, so the obvious implementation opens
@@ -20,18 +20,18 @@
  * which carries no §17 surface — `<html lang>` lives in the source `index.html`, and guard
  * h checks it there.
  *
- * WHY ALL 15 ENGINES AND NOT THE TWO THE PAGES USE (TODO §A-h decision 3). A default
+ * WHY ALL 16 ENGINES AND NOT THE TWO THE PAGES USE (TODO §A-h decision 3). A default
  * build prerenders `select` and `radio-quiz` — the only two types the example LO happens
  * to author. The other thirteen engines' markup appears in no built page at all; they
  * live in the showcase, behind `SHOWCASE=1`. A guard over the two pages would therefore
- * have covered 2 of 15 while reading as though it covered the lot, which is precisely the
+ * have covered 2 of 16 while reading as though it covered the lot, which is precisely the
  * staleness failure guard d exists to teach. So every showcase fixture is rendered too:
- * 24 fixtures across all 15 engines, plus the 2 pages.
+ * 26 fixtures across all 16 engines, plus the 2 pages.
  *
  * THE ENGINE MAP IS EXPLICIT, AND THAT IS THE POINT. `EXERCISE_REGISTRY` holds every
  * engine behind React `lazy()`, which cannot resolve during a static render — that is
  * exactly why `ExerciseHost` renders "This exercise needs JavaScript to run" on a static
- * page, so going through the host would validate that sentence 24 times and no engine at
+ * page, so going through the host would validate that sentence 26 times and no engine at
  * all. Reaching inside a lazy component's internals to force it would be a private React
  * field this guard would break on come the next upgrade. So the components are imported
  * eagerly here, and the second list that creates is closed the way guard e closes the
@@ -49,6 +49,8 @@ import { buildLoIndex } from '@/lo/lo-index';
 import { listLoSlugs, loadLo } from '@/lo/load-lo-disk';
 import { loSlugsByFolder, sortLoFolders } from '@/lo/lo-slug';
 import { SHOWCASE_FIXTURES } from '@/showcase/fixtures';
+import AnnotatedReadingExercise from '@/exercises/annotated-reading/AnnotatedReadingExercise';
+import { ShowcasePopups } from '@/showcase/ShowcasePopups';
 import ConjugationExercise from '@/exercises/conjugation/ConjugationExercise';
 import DictationExercise from '@/exercises/dictation/DictationExercise';
 import DragFillGapsExercise from '@/exercises/drag-fill-gaps/DragFillGapsExercise';
@@ -95,6 +97,7 @@ const ENGINES: Record<ExerciseType, ComponentType<{ config: unknown }>> = {
   flashcards: FlashcardsExercise,
   conjugation: ConjugationExercise,
   reading: ReadingExercise,
+  'annotated-reading': AnnotatedReadingExercise,
 };
 
 /**
@@ -142,7 +145,7 @@ export function renderGuardedPages(): RenderedDocument[] {
  *
  * Directly, not through `ExerciseHost`: the host's lazy boundary renders the
  * JavaScript-required notice under a static render, which is correct for a page and
- * useless for a guard — it would validate that sentence 24 times and no engine markup.
+ * useless for a guard — it would validate that sentence 26 times and no engine markup.
  */
 export function renderGuardedFixtures(): RenderedDocument[] {
   return SHOWCASE_FIXTURES.map((fixture) => {
@@ -157,7 +160,9 @@ export function renderGuardedFixtures(): RenderedDocument[] {
       kind: 'fragment' as const,
       html: renderToString(
         <StrictMode>
-          <Engine config={fixture.config} />
+          <ShowcasePopups>
+            <Engine config={fixture.config} />
+          </ShowcasePopups>
         </StrictMode>,
       ),
       engine: fixture.type,

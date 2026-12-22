@@ -4,6 +4,7 @@
  * prerender: keep parts small, and never import an engine or its schema here.
  */
 import type { ComponentType, ReactNode } from 'react';
+import { AnnotatedReadingStatic } from './annotated-reading/AnnotatedReadingStatic';
 import type { ExerciseType } from '@/config/exercise-types';
 
 export interface StaticPartProps {
@@ -12,7 +13,9 @@ export interface StaticPartProps {
   children: ReactNode;
 }
 
-const STATIC_PARTS: Partial<Record<ExerciseType, ComponentType<StaticPartProps>>> = {};
+const STATIC_PARTS: Partial<Record<ExerciseType, ComponentType<StaticPartProps>>> = {
+  'annotated-reading': AnnotatedReadingStatic,
+};
 
 export function getStaticPart(type: ExerciseType): ComponentType<StaticPartProps> | undefined {
   return STATIC_PARTS[type];

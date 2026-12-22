@@ -37,7 +37,7 @@
  * making "add your engine to the guard" a FOURTH step, which the guard could not
  * then check. Worse, an author who forgot it would get silence, which is guard d's
  * staleness trap exactly. The convention `src/exercises/<type>/<type>-schema.ts` is
- * already what all fifteen engines follow, so checking the convention needs no
+ * already what all sixteen engines follow, so checking the convention needs no
  * registration at all: a new engine is covered the moment its folder exists. The
  * accompanying test then IMPORTS each file and asserts it exports a real Zod schema,
  * because the contract's third step is "add a Zod schema", not "add a file named

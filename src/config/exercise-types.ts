@@ -30,6 +30,7 @@ export const EXERCISE_TYPE_KEYS = [
   'flashcards',
   'conjugation',
   'reading',
+  'annotated-reading',
 ] as const;
 
 /** A valid exercise engine key. */
