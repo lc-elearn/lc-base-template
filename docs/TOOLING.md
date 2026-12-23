@@ -1205,7 +1205,8 @@ stays on).`eslint.config.js` is locked by the config-protection hook, so it was
   fills it on Show-answers" functions — was lifted out of the `*.tsx` component into a
   colocated `src/exercises/<engine>/<engine>-grading.ts` (e.g. `select-grading.ts`
   exports `gradeSelect` + `fillSelectAnswers`). 12 of the 16 engines carry their own grading
-  file, dictation and typed-transform share `text-entry/text-entry-grading.ts`, and only
+  file, dictation and typed-transform share `text-entry/text-entry-grading.ts`,
+  annotated-reading uses radio-quiz's (through `lib/ChoiceQuestions.tsx`), and only
   flashcards has none;
   the component imports the fns instead of inlining them.
 - **Why:** grading is the one genuinely engine-specific pure function in each engine,

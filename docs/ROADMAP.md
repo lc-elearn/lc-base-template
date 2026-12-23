@@ -17,13 +17,14 @@ start.
 
 ## 1. Right-to-left languages (Persian, Arabic)
 
-**Status (2026-12-10).** Design spec's architecture approved in principle; PR 1 (the
-language resolver and generated language map) merged 2026-12-10 as
-[PR 204](https://github.com/lc-elearn/lc-base-template/pull/204) (`16d1356`). Later PRs, publishing,
+**Status (2026-12-23).** Picked up as E67: the design spec's architecture is approved in
+principle, PRs 1–5 are merged and PR 6 is in progress on its branch. Later PRs, publishing,
 M2 and M3 each need Ped's go-ahead. Spec:
 [`docs/specs/2026-12-08-rtl-design.md`](specs/2026-12-08-rtl-design.md), working notes in
 [`docs/process/RIGHT-TO-LEFT.md`](process/RIGHT-TO-LEFT.md). Where the spec and this
-section differ, the spec wins.
+section differ, the spec wins. The rest of this section is the October case for the work,
+written before it began: text direction and logical spacing have since landed (PRs 2 and
+4), so its **Today** and **Layout** are history. It shrinks to a pointer in PR 14.
 
 **Why.** The template teaches left-to-right languages only. A Persian or Arabic course
 built today would show its text without a direction: punctuation, digits and English

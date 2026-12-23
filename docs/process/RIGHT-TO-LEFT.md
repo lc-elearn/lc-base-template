@@ -26,13 +26,14 @@ go-ahead after Codex's reviews of all three checkpoints and of the pull request;
 `00b62c4`, tree `d5f43c9` (the approved tree), with CI and Pages green on `main` after the
 merge. A right-to-left course now fails to load any exercise whose engine is not in the
 [supported-engine list](#supported-engines) below, which is empty, so every engine is
-refused for now. **PR 6 is next**: not started, and it needs its own plan and Ped's
-go-ahead. The spec's §2 is the single list of decisions, so this file
+refused for now. **PR 6 (profiles and isolated builds) is in progress**, not merged:
+branch `claude/rtl-pr6-profiles`, whose plan (`2026-12-14-rtl-pr6-plan.md`, on that branch
+only) holds its checkpoint status; what is left needs Ped's go-ahead. The spec's §2 is the single list of decisions, so this file
 only summarises them.
 The work is tracked as E67 in [`TODO.md`](TODO.md); ROADMAP item 1 shrinks to a pointer in
 PR 14 (spec §10), as [`../ROADMAP.md`](../ROADMAP.md) says items do.
 
-Last updated 14 December 2026, after PR 5 merged as PR 217.
+Last updated 23 December 2026: PR 6 in progress on its branch.
 
 ## Decided so far
 
