@@ -173,6 +173,25 @@ export async function openExercise(page: Page, headingId: string): Promise<Locat
   return details;
 }
 
+/** An exercise's row of Show answers · Reset · Check (ExerciseFooter). */
+export function exerciseFooter(exercise: Locator): Locator {
+  return exercise.getByRole('group', { name: 'Exercise actions', exact: true });
+}
+
+/** The element draws the shared 2px keyboard outline (FOCUS_OUTLINE). */
+export async function expectFocusOutline(element: Locator): Promise<void> {
+  await expect(element).toHaveCSS('outline-style', 'solid');
+  await expect(element).toHaveCSS('outline-width', '2px');
+}
+
+/** The footer row holds focus, on screen and visibly. */
+export async function expectFocusOnFooter(exercise: Locator): Promise<void> {
+  const footer = exerciseFooter(exercise);
+  await expect(footer).toBeFocused();
+  await expect(footer).toBeInViewport();
+  await expectFocusOutline(footer);
+}
+
 /**
  * Runs axe with the WCAG tags above and fails listing every violation. `scope` is a CSS
  * selector that limits the run to one part of the page (the debug sandbox's `#palette`
