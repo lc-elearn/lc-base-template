@@ -224,6 +224,8 @@ is too low`, and the guard fails closed, so every Claude edit was blocked — an
   (`pages.spec.ts`); the choice pills' arrow keys move selection and focus together
   (`choice-keyboard.spec.ts`); `select` and `radio-quiz` go through answer, Check, edit,
   Show answers and Reset, and Tab moves between questions (`exercise-flows.spec.ts`);
+  Show answers and Reset by keyboard leave focus on the exercise's button row
+  (`exercise-footer-focus.spec.ts`); a tab panel shows keyboard focus (`tab-set.spec.ts`);
   axe passes with every accordion open, each popup open, a select dropdown open and the
   hover card open, in light and dark (`axe-open-states.spec.ts`); an engine whose chunk
   fails to load shows a reload notice while the other exercise still works
@@ -254,7 +256,8 @@ is too low`, and the guard fails closed, so every Claude edit was blocked — an
   answers" leaves every card in the grid with no stray transform; sequence audio
   scrubbed while playing shows the time it plays (TODO §E23), and its scrubber seeks
   from the keyboard (E25); a hover card stays inside a popup that scrolls
-  (`long-popup-hover`); and
+  (`long-popup-hover`); Show answers and Reset keep keyboard focus in every engine with
+  the shared footer (`exercise-footer-focus`); and
   the brand board shows real HEX values, holds its tokens in the folds and passes axe
   in both themes.
 - **One exclusion, WebKit only** (maintainer's decision, 2026-10-15): Base UI's
