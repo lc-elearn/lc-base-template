@@ -228,3 +228,556 @@ test('a play still loading can be cancelled, and starts nothing when the clip ar
   await expect(player.getByRole('button', { name: 'Pause audio' })).toBeVisible();
   expect(await played()).toBe(1);
 });
+
+/*
+ * K1 (WebKit correction plan revision 4, §7): a keyboard seek after real playback moves the media
+ * itself, forward and then back. The paused position comes from playback, so its range string can
+ * differ from the position React wrote (the case the keyboard test above rarely meets, since it
+ * usually pauses at 0). Each key is observed from before it is pressed: the range's keydown, input
+ * and change, and the player's emptied, loadstart, loadedmetadata, seeking and seeked, numbered in
+ * order. The baseline is read in the same page turn that starts the log, so nothing can fall
+ * between them. The seek is complete when the latest seeked follows every emptied, loadstart and
+ * seeking and stays the latest over two polls; the live player, the latest cycle and the log are
+ * then read once more, together. The evidence is attached to the report whatever the outcome; a
+ * failure to attach it fails the test.
+ */
+
+/** Seconds within which two media positions count as equal (a proposed bound, plan §7.3). */
+const EPSILON = 0.001;
+/** How far playback runs before the pause, in seconds. */
+const K1_PLAYED = 0.3;
+/** What the startup poll reads before any element has played: below every real position. */
+const PENDING = -1;
+/** `HTMLMediaElement.HAVE_METADATA`, for checks made outside the page. */
+const HAVE_METADATA = 1;
+const MASTER_RANGE = 'article#inline-gap-master .sequence-audio-controller input[type="range"]';
+const INVALIDATING = ['emptied', 'loadstart', 'seeking'];
+
+interface K1Entry {
+  seq: number;
+  type: string;
+  key?: string;
+  trusted?: boolean;
+  value?: string;
+  src?: string;
+  time?: number;
+  master?: number | null;
+  paused?: boolean;
+}
+
+interface K1Sample {
+  src: string;
+  time: number;
+  master: number | null;
+  paused: boolean;
+  seeking: boolean;
+  readyState: number;
+  slider: string;
+  played: number;
+}
+
+/** The sequence numbers the external judgement orders (K < I, I < R < C, I < L < C). */
+interface K1Order {
+  K: number | null;
+  I: number | null;
+  C: number | null;
+  changes: { seq: number; value?: string }[];
+  loads: number[];
+}
+
+interface K1Key {
+  key: string;
+  before: K1Sample | null;
+  log: K1Entry[];
+  /** `final`: taken in the final read with `live`; `fallback`: collected after an earlier error. */
+  logSource: 'final' | 'fallback' | null;
+  logError?: string;
+  completed: K1Entry | null;
+  live: K1Sample | null;
+  stillLatest: number | null;
+  laterInvalidating: number | null;
+  order: K1Order | null;
+}
+
+interface K1Evidence {
+  urls: string[] | null;
+  lengths: number[] | null;
+  startPair: K1Sample[];
+  start: K1Sample | null;
+  vulnerable: boolean | null;
+  keys: K1Key[];
+}
+
+type K1Window = {
+  playedAudio: HTMLMediaElement[];
+  k1Urls: string[];
+  k1Lengths: number[];
+  k1Read: (allowPending: boolean) => K1Sample | null;
+  k1?: { log: K1Entry[]; off: () => void };
+};
+
+/**
+ * Resolves the clips' full URLs, measures their lengths with one set of probes (before anything is
+ * observed) and installs the page's one reader. The reader returns null only when asked to and no
+ * element has played yet; more than one player, or no master range, is an error.
+ */
+function prepareK1(page: Page): Promise<{ urls: string[]; lengths: number[] }> {
+  return page.evaluate(
+    async ({ selector, clips }) => {
+      const w = window as unknown as K1Window;
+      const urls = clips.map((clip) => new URL(clip, document.baseURI).href);
+      const lengths = await Promise.all(
+        urls.map(
+          (url) =>
+            new Promise<number>((resolve) => {
+              const probe = new Audio(url);
+              probe.preload = 'metadata';
+              probe.addEventListener('loadedmetadata', () => resolve(probe.duration), {
+                once: true,
+              });
+            }),
+        ),
+      );
+      w.k1Urls = urls;
+      w.k1Lengths = lengths;
+      w.k1Read = (allowPending) => {
+        const played = w.playedAudio;
+        const range = document.querySelector<HTMLInputElement>(selector);
+        if (!range) throw new Error('K1: the master range is missing');
+        if (played.length === 0 && allowPending) return null;
+        if (played.length !== 1) throw new Error(`K1: ${played.length} players, expected one`);
+        const element = played[0];
+        const index = urls.indexOf(element.currentSrc);
+        return {
+          src: element.currentSrc,
+          time: element.currentTime,
+          master:
+            index < 0
+              ? null
+              : lengths.slice(0, index).reduce((sum, length) => sum + length, 0) +
+                element.currentTime,
+          paused: element.paused,
+          seeking: element.seeking,
+          readyState: element.readyState,
+          slider: range.value,
+          played: played.length,
+        };
+      };
+      return { urls, lengths };
+    },
+    { selector: MASTER_RANGE, clips: CLIPS },
+  );
+}
+
+/** The one player and the range, strictly: an error unless exactly one element has played. */
+async function readPlayer(page: Page): Promise<K1Sample> {
+  const sample = await page.evaluate(() => (window as unknown as K1Window).k1Read(false));
+  if (!sample) throw new Error('K1: the strict read returned nothing');
+  return sample;
+}
+
+/** As readPlayer, but null while nothing has played yet (the moment after the Play click). */
+function pendingRead(page: Page): Promise<K1Sample | null> {
+  return page.evaluate(() => (window as unknown as K1Window).k1Read(true));
+}
+
+/** Paused, settled and attributed, with the range agreeing with the media as numbers. */
+function validPaused(sample: K1Sample): boolean {
+  const slider = Number(sample.slider);
+  return (
+    sample.played === 1 &&
+    sample.paused &&
+    !sample.seeking &&
+    sample.readyState >= HAVE_METADATA &&
+    sample.master !== null &&
+    sample.slider !== '' &&
+    Number.isFinite(slider) &&
+    Math.abs(slider - sample.master) <= EPSILON
+  );
+}
+
+/** The same position: source and media time exactly, the range as a number. */
+function sameStart(a: K1Sample, b: K1Sample): boolean {
+  return a.src === b.src && a.master === b.master && Number(a.slider) === Number(b.slider);
+}
+
+/**
+ * Starts a fresh log for one key (the previous key's listeners are removed first) and returns the
+ * player as it is, read in the same page turn, so no event can fall between the two.
+ */
+async function arm(page: Page): Promise<K1Sample> {
+  const before = await page.evaluate((selector) => {
+    const w = window as unknown as K1Window;
+    w.k1?.off();
+    const sample = w.k1Read(false);
+    const element = w.playedAudio[0];
+    const range = document.querySelector<HTMLInputElement>(selector);
+    if (!sample || !range) throw new Error('K1: no player or no range to observe');
+    const log: K1Entry[] = [];
+    let seq = 0;
+    const master = () => {
+      const index = w.k1Urls.indexOf(element.currentSrc);
+      return index < 0
+        ? null
+        : w.k1Lengths.slice(0, index).reduce((sum, length) => sum + length, 0) +
+            element.currentTime;
+    };
+    const onRange = (event: Event) => {
+      seq += 1;
+      log.push({
+        seq,
+        type: event.type,
+        key: event instanceof KeyboardEvent ? event.key : undefined,
+        trusted: event.isTrusted,
+        value: range.value,
+      });
+    };
+    const onMedia = (event: Event) => {
+      seq += 1;
+      log.push({
+        seq,
+        type: event.type,
+        src: element.currentSrc,
+        time: element.currentTime,
+        master: master(),
+        paused: element.paused,
+      });
+    };
+    const listeners: [EventTarget, string, (event: Event) => void][] = [
+      ...['keydown', 'input', 'change'].map(
+        (type) => [range, type, onRange] as [EventTarget, string, (event: Event) => void],
+      ),
+      ...['emptied', 'loadstart', 'loadedmetadata', 'seeking', 'seeked'].map(
+        (type) => [element, type, onMedia] as [EventTarget, string, (event: Event) => void],
+      ),
+    ];
+    for (const [target, type, listener] of listeners) {
+      target.addEventListener(type, listener, true);
+    }
+    w.k1 = {
+      log,
+      off: () => {
+        for (const [target, type, listener] of listeners) {
+          target.removeEventListener(type, listener, true);
+        }
+      },
+    };
+    return sample;
+  }, MASTER_RANGE);
+  return before;
+}
+
+/** The latest seeked that follows every emptied, loadstart and seeking in the log, if any. */
+function latestCycle(page: Page): Promise<{ cycle: K1Entry | null; settled: boolean }> {
+  return page.evaluate((invalidating) => {
+    const w = window as unknown as K1Window;
+    const live = w.k1Read(false);
+    const log = w.k1?.log ?? [];
+    const last = log
+      .filter((entry) => invalidating.includes(entry.type))
+      .reduce((latest, entry) => Math.max(latest, entry.seq), 0);
+    const completed = log.filter((entry) => entry.type === 'seeked' && entry.seq > last);
+    return {
+      cycle: completed.at(-1) ?? null,
+      settled: !!live && !live.seeking && live.readyState >= HTMLMediaElement.HAVE_METADATA,
+    };
+  }, INVALIDATING);
+}
+
+/** The latest seeked that follows every invalidating event in `log`, if any (as latestCycle). */
+function latestSeeked(log: K1Entry[]): number | null {
+  const last = log
+    .filter((entry) => INVALIDATING.includes(entry.type))
+    .reduce((latest, entry) => Math.max(latest, entry.seq), 0);
+  return log.filter((entry) => entry.type === 'seeked' && entry.seq > last).at(-1)?.seq ?? null;
+}
+
+/**
+ * One page read after completion: the live player, the latest cycle's number, how many
+ * invalidating events came after the completed one, and the log itself, all from the same turn.
+ */
+function finalRead(
+  page: Page,
+  completedSeq: number,
+): Promise<{ live: K1Sample; latest: number | null; later: number; log: K1Entry[] }> {
+  return page.evaluate(
+    ({ invalidating, after }) => {
+      const w = window as unknown as K1Window;
+      const live = w.k1Read(false);
+      if (!live) throw new Error('K1: no player at the final read');
+      const log = w.k1?.log ?? [];
+      const last = log
+        .filter((entry) => invalidating.includes(entry.type))
+        .reduce((latest, entry) => Math.max(latest, entry.seq), 0);
+      const completed = log.filter((entry) => entry.type === 'seeked' && entry.seq > last);
+      return {
+        live,
+        latest: completed.at(-1)?.seq ?? null,
+        later: log.filter((entry) => invalidating.includes(entry.type) && entry.seq > after).length,
+        log,
+      };
+    },
+    { invalidating: INVALIDATING, after: completedSeq },
+  );
+}
+
+/** K, I, C and the changes and loads between, from the collected log (recorded, not judged). */
+function orderOf(record: K1Key): K1Order {
+  const { key, log, completed } = record;
+  const keydown = log.find((entry) => entry.type === 'keydown' && entry.key === key);
+  const input = keydown && log.find((entry) => entry.type === 'input' && entry.seq > keydown.seq);
+  const C = completed?.seq ?? null;
+  const I = input?.seq ?? null;
+  const between = (entry: K1Entry) => I !== null && entry.seq > I && (C === null || entry.seq < C);
+  return {
+    K: keydown?.seq ?? null,
+    I,
+    C,
+    changes: log
+      .filter((entry) => entry.type === 'change' && between(entry))
+      .map(({ seq, value }) => ({ seq, value })),
+    loads: log
+      .filter((entry) => ['emptied', 'loadstart'].includes(entry.type) && between(entry))
+      .map((entry) => entry.seq),
+  };
+}
+
+/**
+ * Arms, checks the armed baseline, presses one key and waits until one completed cycle stays the
+ * latest over two polls. The log comes from the final read; after an earlier failure it is
+ * collected in `finally` instead, and marked so.
+ */
+async function keySeek(
+  page: Page,
+  scrubber: Locator,
+  key: string,
+  evidence: K1Evidence,
+  checkBaseline: (before: K1Sample) => void,
+): Promise<K1Key> {
+  await expect(scrubber).toBeFocused();
+  await expect(scrubber).toBeEnabled();
+  const record: K1Key = {
+    key,
+    before: null,
+    log: [],
+    logSource: null,
+    completed: null,
+    live: null,
+    stillLatest: null,
+    laterInvalidating: null,
+    order: null,
+  };
+  evidence.keys.push(record);
+  try {
+    record.before = await arm(page);
+    checkBaseline(record.before);
+    await page.keyboard.press(key);
+    let previous: number | null = null;
+    await expect
+      .poll(
+        async () => {
+          const { cycle, settled } = await latestCycle(page);
+          const current = cycle && settled ? cycle.seq : null;
+          const stable = current !== null && current === previous;
+          previous = current;
+          if (stable) record.completed = cycle;
+          return stable;
+        },
+        { message: `K1 ${key}: the seek did not complete` },
+      )
+      .toBe(true);
+    const final = await finalRead(page, record.completed?.seq ?? Infinity);
+    record.live = final.live;
+    record.stillLatest = final.latest;
+    record.laterInvalidating = final.later;
+    record.log = final.log;
+    record.logSource = 'final';
+  } finally {
+    if (record.logSource !== 'final') {
+      record.log = await page
+        .evaluate(() => (window as unknown as K1Window).k1?.log ?? [])
+        .catch((error: unknown) => {
+          record.logError = String(error);
+          return [];
+        });
+      record.logSource = 'fallback';
+    }
+    record.order = orderOf(record);
+  }
+  return record;
+}
+
+/** The index of the clip a master time falls in, by the measured lengths (the controller's). */
+function clipIndexAt(lengths: number[], master: number): number {
+  let rest = master;
+  for (const [index, length] of lengths.entries()) {
+    if (rest <= length || index === lengths.length - 1) return index;
+    rest -= length;
+  }
+  return 0;
+}
+
+/** The product checks for one completed key: the media itself moved to the native target. */
+function expectMediaSeek(record: K1Key, direction: 1 | -1, urls: string[], lengths: number[]) {
+  const { key, log, completed, live } = record;
+  const before = record.before?.master ?? NaN;
+  const keydown = log.find((entry) => entry.type === 'keydown' && entry.key === key);
+  expect(keydown?.trusted, `${key}: a trusted keydown on the range`).toBe(true);
+  const input = log.find((entry) => entry.type === 'input' && entry.seq > (keydown?.seq ?? 0));
+  expect(input, `${key}: the range fired input after the key`).toBeDefined();
+  const target = Number(input?.value);
+  const delta = target - before;
+  expect(Math.sign(delta), `${key}: the native step's direction`).toBe(direction);
+  expect(Math.abs(delta), `${key}: the native step is more than noise`).toBeGreaterThan(
+    4 * EPSILON,
+  );
+  expect(completed, `${key}: a completed seek`).not.toBeNull();
+  expect(
+    log.find((entry) => entry.seq === completed?.seq),
+    `${key}: the collected log holds the completed seek`,
+  ).toStrictEqual(completed);
+  expect(
+    record.order?.loads.length,
+    `${key}: a load between the input and the completed seek`,
+  ).toBeGreaterThan(0);
+  expect(record.stillLatest, `${key}: the completed seek is still the latest`).toBe(completed?.seq);
+  expect(record.laterInvalidating, `${key}: nothing invalidated it afterwards`).toBe(0);
+  // The same two facts, recomputed from the retained log, which the final read took with `live`.
+  expect(record.logSource, `${key}: the log is the final read's`).toBe('final');
+  expect(latestSeeked(log), `${key}: the log's latest seek is the completed one`).toBe(
+    completed?.seq,
+  );
+  expect(
+    log.filter((entry) => INVALIDATING.includes(entry.type) && entry.seq > (completed?.seq ?? 0))
+      .length,
+    `${key}: the log shows nothing after the completed seek`,
+  ).toBe(0);
+  expect(live?.seeking, `${key}: not seeking at the final read`).toBe(false);
+  expect(live?.readyState, `${key}: metadata at the final read`).toBeGreaterThanOrEqual(
+    HAVE_METADATA,
+  );
+  expect(live?.src, `${key}: the live source is the completed seek's`).toBe(completed?.src);
+  expect(live?.paused, `${key}: still paused`).toBe(true);
+  expect(completed?.paused, `${key}: paused at the completed seek`).toBe(true);
+  const final = live?.master ?? NaN;
+  expect(Math.abs(final - (completed?.master ?? NaN))).toBeLessThanOrEqual(EPSILON);
+  expect(Math.abs(final - target), `${key}: the media reached the target`).toBeLessThanOrEqual(
+    EPSILON,
+  );
+  expect(Math.sign(final - before), `${key}: the media moved the key's way`).toBe(direction);
+  expect(Math.abs(final - before), `${key}: the media moved the whole step`).toBeGreaterThanOrEqual(
+    Math.abs(delta) - EPSILON,
+  );
+  expect(
+    Math.abs(Number(live?.slider) - final),
+    `${key}: the range shows the media`,
+  ).toBeLessThanOrEqual(EPSILON);
+  expect(live?.src, `${key}: the target's clip`).toBe(urls[clipIndexAt(lengths, target)]);
+  return final;
+}
+
+test('K1: a keyboard seek after real playback moves the media forward, then back', async ({
+  page,
+}, testInfo) => {
+  const evidence: K1Evidence = {
+    urls: null,
+    lengths: null,
+    startPair: [],
+    start: null,
+    vulnerable: null,
+    keys: [],
+  };
+  const attachment: { error?: string } = {};
+  try {
+    await recordPlayedElements(page);
+    await openShowcase(page);
+    const player = card(page, 'inline-gap-master').locator('.sequence-audio-controller');
+    const scrubber = player.getByRole('slider', { name: 'Audio progress' });
+    await expect.poll(() => scrubber.getAttribute('max')).not.toBe('0');
+    const { urls, lengths } = await prepareK1(page);
+    evidence.urls = urls;
+    evidence.lengths = lengths;
+
+    await player.getByRole('button', { name: 'Play audio' }).click();
+    // The click can return before play() is called (the first clip waits for its metadata): until
+    // then there is no player, and the poll reads PENDING.
+    await expect
+      .poll(async () => (await pendingRead(page))?.master ?? PENDING, {
+        message: 'K1 setup: playback reached the threshold',
+      })
+      .toBeGreaterThanOrEqual(K1_PLAYED);
+    await player.getByRole('button', { name: 'Pause audio' }).click();
+    await expect(player.getByRole('button', { name: 'Play audio' })).toBeVisible();
+
+    // A stable paused start: two valid samples in a row at the same position. An invalid sample
+    // starts the pair again. The range's string may differ from the media's: that is the condition.
+    let pair: K1Sample[] = [];
+    await expect
+      .poll(
+        async () => {
+          const now = await readPlayer(page);
+          const previous = pair.at(-1);
+          if (!validPaused(now)) pair = [];
+          else pair = previous && sameStart(previous, now) ? [previous, now] : [now];
+          return pair.length === 2;
+        },
+        { message: 'K1 setup: two valid paused samples in a row agree' },
+      )
+      .toBe(true);
+    evidence.startPair = pair;
+    const start = pair[1];
+    evidence.start = start;
+    const startMaster = start.master ?? NaN;
+    expect(startMaster, 'K1 setup: playback reached the threshold').toBeGreaterThanOrEqual(
+      K1_PLAYED,
+    );
+    const max = Number(await scrubber.getAttribute('max'));
+    expect(startMaster, 'K1 setup: room to move forward').toBeLessThanOrEqual(max / 2);
+    await expect(player.getByRole('button', { name: 'Play audio' })).toBeVisible();
+
+    await scrubber.focus();
+    const pageUp = await keySeek(page, scrubber, 'PageUp', evidence, (before) => {
+      expect(validPaused(before), 'K1 setup: the armed baseline is a valid paused start').toBe(
+        true,
+      );
+      expect(sameStart(start, before), 'K1 setup: the armed baseline is the stable start').toBe(
+        true,
+      );
+      // A clue, not proof: the range's string differs from the position's own.
+      evidence.vulnerable = before.slider !== String(before.master);
+      testInfo.annotations.push({
+        type: 'k1-vulnerable',
+        description: String(evidence.vulnerable),
+      });
+    });
+    const forward = expectMediaSeek(pageUp, 1, urls, lengths);
+    expect(forward).toBeGreaterThan(startMaster);
+    await expect(scrubber).toBeFocused();
+    await expect(player.getByRole('button', { name: 'Play audio' })).toBeVisible();
+
+    const arrowLeft = await keySeek(page, scrubber, 'ArrowLeft', evidence, (before) => {
+      expect(validPaused(before), 'K1: the armed ArrowLeft baseline is a valid paused one').toBe(
+        true,
+      );
+    });
+    const back = expectMediaSeek(arrowLeft, -1, urls, lengths);
+    expect(back).toBeLessThan(forward);
+    await expect(scrubber).toBeFocused();
+    await expect(player.getByRole('button', { name: 'Play audio' })).toBeVisible();
+  } finally {
+    // Never thrown from here: an error from the body stays the test's error.
+    await testInfo
+      .attach('k1-evidence.json', {
+        body: JSON.stringify(evidence, null, 2),
+        contentType: 'application/json',
+      })
+      .catch((error: unknown) => {
+        attachment.error = String(error);
+        testInfo.annotations.push({ type: 'k1-evidence-attach-error', description: String(error) });
+      });
+  }
+  // Reached only when the body passed: missing evidence is then a failure of its own.
+  if (attachment.error !== undefined) {
+    throw new Error(`K1 evidence: the attachment failed (${attachment.error})`);
+  }
+});

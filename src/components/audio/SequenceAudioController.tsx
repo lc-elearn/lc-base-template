@@ -34,6 +34,10 @@ interface ControllerState {
   // cancel it. UI only; the parent hears nothing until the clip starts (TODO §E35).
   playPending: boolean;
   scrubTime: number | null; // transient UI-only master time while scrubbing
+  // Where a keyboard seek is going, shown until its clip is ready. Without it React puts
+  // the range back to the old time, and WebKit's `change` after the key can then ask for
+  // that old time and undo the seek.
+  seekTarget: number | null;
 }
 
 export interface PlayItemOptions {
@@ -75,6 +79,7 @@ const INITIAL_STATE: ControllerState = {
   playState: 'stopped',
   playPending: false,
   scrubTime: null,
+  seekTarget: null,
 };
 
 const MS_PER_SECOND = 1000;
@@ -275,10 +280,16 @@ export function SequenceAudioController({
 
   /* ---------- Public API (via ref) ---------- */
 
-  const playItem = (index: number, opts: PlayItemOptions = {}) => {
+  /** `seekTarget` is internal, for a keyboard seek; any other request clears the last one. */
+  const playItem = (
+    index: number,
+    opts: PlayItemOptions = {},
+    seekTarget: number | null = null,
+  ) => {
     const audio = audioRef.current;
     const src = propsRef.current.sources[index];
     if (!audio || !src) return;
+    setState({ seekTarget });
 
     const { playSequence = false, offset = 0, autoplay } = opts;
     const requestsPlay = autoplay !== false;
@@ -291,6 +302,7 @@ export function SequenceAudioController({
 
     const start = () => {
       pendingStartRef.current = null;
+      setState({ seekTarget: null });
       try {
         audio.currentTime = offset || 0;
       } catch {
@@ -340,16 +352,20 @@ export function SequenceAudioController({
   /** True while a play the learner asked for waits on its clip's metadata. */
   const isPlayPending = () => wantsPlayRef.current && pendingStartRef.current !== null;
 
-  /** Seek within the overall sequence. */
-  const seekMaster = (masterTime: number) => {
+  /** Seek within the overall sequence; a keyboard seek also shows its target meanwhile. */
+  const seekMaster = (masterTime: number, seekTarget: number | null = null) => {
     const { playState } = stateRef.current;
     const { index, offset } = locateMasterTime(masterTime);
     // A play still waiting on its clip carries on from the new place.
-    playItem(index, {
-      autoplay: playState === 'playing' || isPlayPending(),
-      offset,
-      playSequence: stateRef.current.playSequence,
-    });
+    playItem(
+      index,
+      {
+        autoplay: playState === 'playing' || isPlayPending(),
+        offset,
+        playSequence: stateRef.current.playSequence,
+      },
+      seekTarget,
+    );
   };
 
   /* ---------- Master control ---------- */
@@ -477,6 +493,7 @@ export function SequenceAudioController({
     if (!audio || !pendingStartRef.current) return;
     audio.removeEventListener('loadedmetadata', pendingStartRef.current);
     pendingStartRef.current = null;
+    setState({ seekTarget: null });
     wantsPlayRef.current = false;
     if (stateRef.current.playState === 'playing') changePlayState('paused', { playPending: false });
     else setState({ playPending: false });
@@ -509,7 +526,7 @@ export function SequenceAudioController({
     } catch {
       // setPointerCapture can throw if the pointer is already released; ignore.
     }
-    setState((prev) => ({ scrubTime: prev.masterTime }));
+    setState((prev) => ({ scrubTime: prev.seekTarget ?? prev.masterTime }));
   };
 
   const moveScrub = (e: ReactPointerEvent<HTMLInputElement>) => {
@@ -530,7 +547,7 @@ export function SequenceAudioController({
     dropTimeRef.current = null;
     if (t === dropTime) return;
     // An arrow key, Home or End, or assistive tech: no drag to wait for, so seek now.
-    seekMaster(t);
+    seekMaster(t, t);
   };
 
   const endScrub = (e: ReactPointerEvent<HTMLInputElement>) => {
@@ -590,8 +607,8 @@ export function SequenceAudioController({
 
   /* ---------- Render ---------- */
 
-  const { masterTime, masterDuration, scrubTime, playState, playPending } = state;
-  const displayTime = scrubTime !== null ? scrubTime : masterTime;
+  const { masterTime, masterDuration, scrubTime, seekTarget, playState, playPending } = state;
+  const displayTime = scrubTime ?? seekTarget ?? masterTime;
   const isPlaying = playState === 'playing';
   // Loading is not playing: only the button changes, to cancel what was asked for.
   const isLoading = !isPlaying && playPending;
