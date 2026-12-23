@@ -17,7 +17,13 @@
  */
 import { expect, test, type Locator } from '@playwright/test';
 
-import { animationsSettled, exampleReady, expectPixels, type PixelPoint } from './support';
+import {
+  animationsSettled,
+  exampleReady,
+  expectFocusOutline,
+  expectPixels,
+  type PixelPoint,
+} from './support';
 
 /** The 2×2 squares at the tab's bottom corners: where the mitre cut the sides. */
 const BOTTOM_CORNERS: readonly PixelPoint[] = [
@@ -154,3 +160,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
   });
 }
+
+// 2026-12-23: a panel is a tab stop, so keyboard focus on it must show.
+test('Tab from the active tab reaches its panel, which draws the focus outline', async ({
+  page,
+}) => {
+  await page.goto('example.html');
+  await exampleReady(page);
+  const tab = page.locator('[role="tab"][aria-selected="true"]:visible').first();
+  const panel = page.locator(`[id="${await tab.getAttribute('aria-controls')}"]`);
+  await tab.focus();
+  await page.keyboard.press('Tab');
+  await expect(panel).toBeFocused();
+  await expectFocusOutline(panel);
+});

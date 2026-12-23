@@ -3,6 +3,7 @@
 import { Tabs as TabsPrimitive } from '@base-ui/react/tabs';
 import { cva, type VariantProps } from 'class-variance-authority';
 
+import { FOCUS_OUTLINE } from '@/components/shell/focus-outline';
 import { cn } from '@/lib/utils';
 
 function Tabs({ className, orientation = 'horizontal', ...props }: TabsPrimitive.Root.Props) {
@@ -62,11 +63,13 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
   );
 }
 
+// Local change (2026-12-23): the panel is a tab stop, so it draws the shared focus
+// outline in place of shadcn's `outline-none`. Tested in src/components/shell/TabSet.test.tsx.
 function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   return (
     <TabsPrimitive.Panel
       data-slot="tabs-content"
-      className={cn('flex-1 text-sm outline-none', className)}
+      className={cn('flex-1 text-sm', FOCUS_OUTLINE, className)}
       {...props}
     />
   );
