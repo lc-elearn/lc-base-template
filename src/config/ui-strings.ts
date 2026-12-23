@@ -73,6 +73,8 @@ export const UiStringsSchema = z.strictObject({
   // The other accepted answers under a revealed one (TODO §E54): "Also accepted: a · b".
   alsoAccepted: z.string().min(1),
   // Accessible names for controls with no readable text of their own
+  // (exerciseActions: the row of Show answers · Reset · Check, a group)
+  exerciseActions: z.string().min(1),
   blank: z.string().min(1),
   // The select engine's closed box before an answer is chosen (2026-12-09)
   selectPlaceholder: z.string().min(1),
@@ -150,6 +152,7 @@ const raw: UiStrings = {
   answerLabel: 'Answer:',
   answerKey: 'Highlighted: what differs from yours',
   alsoAccepted: 'Also accepted:',
+  exerciseActions: 'Exercise actions',
   blank: 'Blank',
   selectPlaceholder: 'Select answer',
   play: 'Play',

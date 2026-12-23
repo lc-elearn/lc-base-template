@@ -18,6 +18,9 @@
  * lives here. The footer owns ONLY chrome (buttons + labels); each engine keeps
  * its own status line and computes the booleans it passes in.
  *
+ * A button pressed from the keyboard that then goes away (Show answers, Reset) or is
+ * disabled (a completed Check) hands focus to the row: `useKeptFocus`.
+ *
  * All button text resolves through resolveLabel(key, labels) so a per-exercise
  * `labels` override wins over the global ui-strings default (§9).
  *
@@ -25,9 +28,11 @@
  */
 import { CircleCheck, Eye, RotateCcw } from 'lucide-react';
 
+import { FOCUS_OUTLINE } from '@/components/shell/focus-outline';
 import { Button } from '@/components/ui/button';
 import { resolveLabel, type UiStringsOverride } from '@/config/ui-strings';
 import { EXERCISE_BUTTONS } from './exercise-buttons';
+import { useKeptFocus } from './useKeptFocus';
 
 interface ExerciseFooterProps {
   /** Check handler (grade the current answers). Omit it for an engine that grades
@@ -56,22 +61,28 @@ export function ExerciseFooter({
   showAnswers,
   labels,
 }: ExerciseFooterProps) {
+  const { rowRef, keepFocus } = useKeptFocus<HTMLDivElement>();
   return (
-    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-4">
+    <div
+      ref={rowRef}
+      role="group"
+      aria-label={resolveLabel('exerciseActions', labels)}
+      className={`flex flex-wrap items-center justify-end gap-2 border-t border-border/60 pt-4 ${FOCUS_OUTLINE}`}
+    >
       {showAnswers ? (
-        <Button {...EXERCISE_BUTTONS.showAnswer} onClick={onShowAnswers}>
+        <Button {...EXERCISE_BUTTONS.showAnswer} onClick={keepFocus(onShowAnswers)}>
           <Eye />
           {resolveLabel('showAnswer', labels)}
         </Button>
       ) : null}
       {showReset ? (
-        <Button {...EXERCISE_BUTTONS.reset} onClick={onReset}>
+        <Button {...EXERCISE_BUTTONS.reset} onClick={keepFocus(onReset)}>
           <RotateCcw />
           {resolveLabel('reset', labels)}
         </Button>
       ) : null}
       {onCheck ? (
-        <Button {...EXERCISE_BUTTONS.check} onClick={onCheck} disabled={checkDisabled}>
+        <Button {...EXERCISE_BUTTONS.check} onClick={keepFocus(onCheck)} disabled={checkDisabled}>
           <CircleCheck />
           {resolveLabel('check', labels)}
         </Button>
