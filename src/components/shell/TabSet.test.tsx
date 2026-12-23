@@ -6,6 +6,8 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { FOCUS_OUTLINE } from './focus-outline';
 import { TabSet } from './TabSet';
 
 const TABS = [
@@ -92,4 +94,18 @@ test('prerenders each tab linked to its panel, and each panel to its tab', () =>
   expect(labelledBy).toEqual(tabIds);
   expect(new Set([...tabIds, ...panelIds]).size).toBe(4);
   expect(panelIds.every(Boolean)).toBe(true);
+});
+
+// 2026-12-23: a panel is a tab stop, and the stock `outline-none` hid keyboard focus on
+// one used without TabSet's own classes. Tested here, not beside the vendored file.
+test('a bare TabsContent draws the shared focus outline', () => {
+  const html = renderToStaticMarkup(
+    <Tabs defaultValue="a">
+      <TabsContent value="a">Panel</TabsContent>
+    </Tabs>,
+  );
+  const panel = /<div[^>]*data-slot="tabs-content"[^>]*>/.exec(html)?.[0] ?? '';
+
+  expect(panel).toContain(FOCUS_OUTLINE);
+  expect(panel).not.toMatch(/[\s"]outline-none/);
 });
