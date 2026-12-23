@@ -169,3 +169,19 @@ describe('the element each layout renders', () => {
     expect(html).toMatch(/<div[^>]*role="radiogroup"/);
   });
 });
+
+// 2026-12-23: a <button> centres its text, so a stacked answer on two lines looked
+// centred under one-line answers at the start edge.
+describe('ChoicePillGroup text alignment', () => {
+  const pill = (html: string) => /<button[^>]*class="([^"]*)"/.exec(html)?.[1].split(' ') ?? [];
+
+  test('a stacking pill starts every line at the start edge', () => {
+    expect(pill(renderToStaticMarkup(<ChoicePillGroup {...props} stacksWhenNarrow />))).toContain(
+      'text-start',
+    );
+  });
+
+  test('a pill in a sentence stays centred', () => {
+    expect(pill(renderToStaticMarkup(<ChoicePillGroup {...props} />))).not.toContain('text-start');
+  });
+});
