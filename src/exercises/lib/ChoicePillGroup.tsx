@@ -170,7 +170,9 @@ export function ChoicePillGroup({
     pillRefs.current[nextIndex]?.focus();
   };
 
-  const pillLayout = stacksWhenNarrow ? 'px-3' : PILL_ROW;
+  // `text-start`: a <button> centres its text, so an answer wrapped onto two lines looked
+  // centred in a list of one-line answers at the start edge (2026-12-23).
+  const pillLayout = stacksWhenNarrow ? 'px-3 text-start' : PILL_ROW;
 
   // The row sits inside a sentence (inline-choice), where only phrasing content is
   // allowed, so it is a <span>; it is inline-flex either way. The stacking group is

@@ -1,7 +1,8 @@
 /**
  * RadioQuizExercise.markup.test.tsx — the engine's exact markup, recorded before its question
  * list moved to lib/ChoiceQuestions (E69). The maintainer's rule: nothing about the questions
- * changes. Generated ids are masked; unshuffled, since the shuffle is seeded from an id.
+ * changes. Updated 2026-12-23 for the footer row's name and focus outline, and `text-start` on
+ * each pill (a wrapped answer starts at the start edge). Generated ids are masked; unshuffled, since the shuffle is seeded from an id.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
